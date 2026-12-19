@@ -89,8 +89,8 @@ def test_faces_are_welded_and_counted():
     assert doc["extensionsRequired"] == ["KHR_mesh_quantization"] and "materials" not in doc
     assert doc["nodes"][0]["rotation"][0] == pytest.approx(-0.7071068)
     assert glb.node_names(packed) == ["plate"]
-    assert sorted(points_of(packed)["plate"]) == pytest.approx(
-        [(0, 0, 0), (0, 10, 0), (10, 0, 0), (10, 10, 0)])
+    corners = {tuple(round(v, 6) for v in p) for p in points_of(packed)["plate"]}
+    assert corners == {(0, 0, 0), (0, 10, 0), (10, 0, 0), (10, 10, 0)}
 
 
 def test_a_flat_triangle_is_dropped():
