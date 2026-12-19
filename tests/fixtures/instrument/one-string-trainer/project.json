@@ -262,7 +262,6 @@
           ]
         },
         "polarity": "female",
-        "size_key": "fret-slot-test",
         "symmetry": 2
       },
       {
@@ -296,7 +295,6 @@
           ]
         },
         "polarity": "female",
-        "size_key": "fret-slot-test",
         "symmetry": 2
       },
       {
@@ -330,7 +328,6 @@
           ]
         },
         "polarity": "female",
-        "size_key": "fret-slot-test",
         "symmetry": 2
       },
       {
@@ -364,7 +361,6 @@
           ]
         },
         "polarity": "female",
-        "size_key": "fret-slot-test",
         "symmetry": 2
       },
       {
@@ -398,7 +394,6 @@
           ]
         },
         "polarity": "female",
-        "size_key": "fret-slot-test",
         "symmetry": 2
       },
       {
@@ -431,7 +426,6 @@
           ]
         },
         "polarity": "female",
-        "size_key": "string-end-test",
         "symmetry": 1
       }
     ],
