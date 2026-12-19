@@ -358,6 +358,7 @@ def _evaluate(doc: dict, block: dict, entry: dict, given: dict, readable: dict) 
         }
     if "saddle" in entry:
         out["saddle"] = list(vector("saddle", entry["saddle"]))
+        out["toward_saddle"] = list(_nut(doc, block, given)[1])
     return out
 
 
@@ -583,7 +584,8 @@ def resolve(doc: dict, values: dict | None = None) -> list[dict]:
 
     ``values`` are parameter values over the manifest defaults. Positions are in the
     cartridge's model frame, in millimetres. A percussion sound carries its ``note``; a
-    string carries ``saddle`` beside its contact (its nut end). Raises ``ValueError`` when
+    string carries ``saddle`` beside its contact (its nut end), and ``toward_saddle``, the
+    unit direction frets are measured in. Raises ``ValueError`` when
     the declaration does not evaluate there, and returns ``[]`` without a block.
     """
     if not isinstance(doc, dict) or "instrument" not in doc:

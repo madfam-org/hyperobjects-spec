@@ -165,6 +165,13 @@ def test_a_later_minor_is_checked_and_noted(doc):
     has(notes, "instrument-parts/1.4", "instrument-parts/1.0")
 
 
+def test_a_measured_cartridge_says_when_and_where(doc):
+    doc["instrument"]["measured"] = {"on": "2027-01-31", "record": "docs/measured.md"}
+    assert problems(doc) == []
+    doc["instrument"]["measured"] = {"on": "soon", "record": ""}
+    assert len(problems(doc)) == 2
+
+
 def test_every_part_is_accounted_for_once(doc):
     doc["instrument"]["structure"] = ["board", "bridge"]
     found = problems(doc)
@@ -224,6 +231,7 @@ def test_resolve_evaluates_everything(doc):
     assert string["contact"]["origin"] == [0.0, 0.0, 8.0]
     assert string["contact"]["interface"] == "string_1_nut"
     assert string["saddle"] == [100.0, 0.0, 8.0]
+    assert string["toward_saddle"] == [1.0, 0.0, 0.0]
     assert found["fret_3"]["contact"]["origin"][0] == pytest.approx(
         ins.fret_distance(100, 3), abs=1e-5)
     assert found["snare"]["sound"] == {"percussion": "acoustic-snare", "note": 38}

@@ -60,6 +60,7 @@ parameter points and the same tie to the graph. The role names are its own. An a
 | `structure` | The parts that carry no playable: a base, a heel. A part id, or `{"part": id, "present_when": expr}`. **Every part of the cartridge is listed here or carries a playable.** |
 | `let` | Named derived numbers the vectors may read, exactly as an interface's `let` ([ASSEMBLIES.md](ASSEMBLIES.md#let-derived-values)). This is how a vector reads a `select`. |
 | `nut` | Where every string's vibrating length starts, and the direction in which frets are measured. Required when a part uses the string law. |
+| `measured` | `{"on": date, "record": where}`, only once a unit has been built and measured. **Absent means unmeasured**: the cartridge claims nothing about how it sounds or plays, and a twin built from it says so. |
 | `playables` | One entry per target a player can play. |
 
 Several playables may sit on one part. A fingerboard is one part and carries every fret; that
