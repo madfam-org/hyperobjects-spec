@@ -1,0 +1,64 @@
+{
+  "key": "test-string",
+  "parameters": [
+    {
+      "id": "length_mm",
+      "default": 120,
+      "min": 50,
+      "max": 900
+    },
+    {
+      "id": "diameter_mm",
+      "default": 1,
+      "min": 0.2,
+      "max": 10
+    }
+  ],
+  "interfaces": [
+    {
+      "id": "nut_end",
+      "geometry_type": "custom",
+      "polarity": "male",
+      "size_key": "string-end-test",
+      "symmetry": 1,
+      "parameters": [],
+      "frame": {
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "x_axis": [
+          1,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "envelope": {
+    "parameters": [
+      "length_mm",
+      "diameter_mm"
+    ],
+    "solids": [
+      {
+        "shape": "cylinder",
+        "base": [
+          0,
+          0,
+          0
+        ],
+        "axis": "x",
+        "radius": "diameter_mm / 2",
+        "length": "length_mm",
+        "from": []
+      }
+    ]
+  }
+}

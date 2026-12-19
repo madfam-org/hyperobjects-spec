@@ -47,6 +47,7 @@ from .conformance import check_cartridge
 from .geometry import OPENSCAD_TIMEOUT_S
 from .mesh_gate import CHECKS as MESH_GATE_CHECKS
 from .parity import AABB_WARN_BAND, PARITY_TOLERANCE, PLACEMENT_NOTE_BAND
+from .twin.cli import add_twin_parser
 
 
 def _cmd_check(args) -> int:
@@ -652,6 +653,7 @@ def main(argv: list[str] | None = None) -> int:
     p_bcheck.set_defaults(func=_cmd_bundle_check)
 
     add_assembly_parser(sub, "y4d-spec")
+    add_twin_parser(sub)
 
     add_lexicon_parser(sub, "y4d-spec")
     add_vocabulary_parser(sub, "y4d-spec")

@@ -1,0 +1,125 @@
+{
+  "format": "hyperobjects.assembly",
+  "format_version": "1.0.0",
+  "slug": "trainer-assembly",
+  "kind": "product",
+  "name": {
+    "en": "Trainer, strung",
+    "es": "Entrenador encordado"
+  },
+  "license": "CERN-OHL-W-2.0",
+  "root": "trainer",
+  "components": [
+    {
+      "id": "trainer",
+      "source": {
+        "type": "cartridge",
+        "commons": "solid",
+        "slug": "one-string-trainer",
+        "mode": "trainer",
+        "part": null,
+        "parameters": {}
+      }
+    },
+    {
+      "id": "string_1",
+      "source": {
+        "type": "standard",
+        "key": "test-string",
+        "parameters": {
+          "length_mm": 120
+        }
+      }
+    },
+    {
+      "id": "wire_1",
+      "source": {
+        "type": "standard",
+        "key": "test-fret-wire"
+      }
+    },
+    {
+      "id": "wire_2",
+      "source": {
+        "type": "standard",
+        "key": "test-fret-wire"
+      }
+    },
+    {
+      "id": "wire_3",
+      "source": {
+        "type": "standard",
+        "key": "test-fret-wire"
+      }
+    },
+    {
+      "id": "wire_4",
+      "source": {
+        "type": "standard",
+        "key": "test-fret-wire"
+      }
+    }
+  ],
+  "mates": [
+    {
+      "id": "m_string",
+      "a": {
+        "component": "trainer",
+        "interface": "string_1_nut"
+      },
+      "b": {
+        "component": "string_1",
+        "interface": "nut_end"
+      },
+      "rotation_index": 0
+    },
+    {
+      "id": "m_wire_1",
+      "a": {
+        "component": "trainer",
+        "interface": "fret_1"
+      },
+      "b": {
+        "component": "wire_1",
+        "interface": "seat"
+      },
+      "rotation_index": 0
+    },
+    {
+      "id": "m_wire_2",
+      "a": {
+        "component": "trainer",
+        "interface": "fret_2"
+      },
+      "b": {
+        "component": "wire_2",
+        "interface": "seat"
+      },
+      "rotation_index": 0
+    },
+    {
+      "id": "m_wire_3",
+      "a": {
+        "component": "trainer",
+        "interface": "fret_3"
+      },
+      "b": {
+        "component": "wire_3",
+        "interface": "seat"
+      },
+      "rotation_index": 0
+    },
+    {
+      "id": "m_wire_4",
+      "a": {
+        "component": "trainer",
+        "interface": "fret_4"
+      },
+      "b": {
+        "component": "wire_4",
+        "interface": "seat"
+      },
+      "rotation_index": 0
+    }
+  ]
+}

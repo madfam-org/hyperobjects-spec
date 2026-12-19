@@ -36,6 +36,7 @@ as a note until a whole-commons false-positive analysis is written down (CHANGEL
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 
@@ -43,6 +44,7 @@ __all__ = [
     "MAX_FORMULA_LENGTH",
     "MAX_TOKENS",
     "RULE_ID",
+    "broken_constraints",
     "constraint_dialect_notes",
     "expression_problems",
 ]
@@ -272,6 +274,126 @@ def expression_problems(expression: str, parameters: dict[str, object] | None = 
                 f"the dialect has no strings, so the rule throws there"
             )
     return problems
+
+
+class _Evaluator(_Parser):
+    """The same grammar, with the arithmetic: what safeFormula.ts returns, as a float or a
+    bool. Both sides of ``&&`` and ``||`` are read, so a name that does not resolve is found
+    whichever side decides."""
+
+    def __init__(self, tokens: list[_Token], values: dict[str, object]):
+        super().__init__(tokens)
+        self.values = values
+
+    def evaluate(self) -> float | bool:
+        result = self._conditional()
+        if self._current().type != "eof":
+            raise _DialectError(f"has an unexpected trailing token '{self._current().value}'")
+        return result
+
+    def _conditional(self):
+        condition = self._or()
+        if self._current().type != "question":
+            return condition
+        self.cursor += 1
+        yes = self._conditional()
+        if self._current().type != "colon":
+            raise _DialectError("has a `?` with no matching `:`")
+        self.cursor += 1
+        no = self._conditional()
+        return yes if condition else no
+
+    def _or(self):
+        left = self._and()
+        while self._match("||"):
+            right = self._and()
+            left = bool(left) or bool(right)
+        return left
+
+    def _and(self):
+        left = self._comparison()
+        while self._match("&&"):
+            right = self._comparison()
+            left = bool(left) and bool(right)
+        return left
+
+    def _comparison(self):
+        left = self._additive()
+        while self._current().type == "operator" and self._current().value in _COMPARISON:
+            op = self._current().value
+            self.cursor += 1
+            right = self._additive()
+            left = {"<": left < right, "<=": left <= right, ">": left > right,
+                    ">=": left >= right}.get(op, (left == right) == op.startswith("="))
+        return left
+
+    def _additive(self):
+        left = self._multiplicative()
+        while self._current().type == "operator" and self._current().value in ("+", "-"):
+            op = self._current().value
+            self.cursor += 1
+            right = self._multiplicative()
+            left = left + right if op == "+" else left - right
+        return left
+
+    def _multiplicative(self):
+        left = self._unary()
+        while self._current().type == "operator" and self._current().value in ("*", "/", "%"):
+            op = self._current().value
+            self.cursor += 1
+            right = self._unary()
+            if op == "*":
+                left = left * right
+            elif right == 0:
+                raise _DialectError("divides by zero")
+            else:
+                left = left / right if op == "/" else math.fmod(left, right)
+        return left
+
+    def _unary(self):
+        if self._match("!"):
+            return not self._unary()
+        if self._match("-"):
+            return -self._unary()
+        if self._match("+"):
+            return +self._unary()
+        return self._primary()
+
+    def _primary(self):
+        token = self._current()
+        if token.type == "leftParen":
+            self.cursor += 1
+            result = self._conditional()
+            if self._current().type != "rightParen":
+                raise _DialectError("has an unclosed `(`")
+            self.cursor += 1
+            return result
+        super()._primary()  # moves past the token, or refuses it in safeFormula's words
+        if token.type == "number":
+            return float(token.value)
+        value = self.values.get(token.value)
+        if not _js_number_ok(value):
+            raise _DialectError(f"reads '{token.value}', which has no number here ({value!r})")
+        if isinstance(value, str):
+            text = value.strip()
+            return float(int(text, 0)) if _JS_RADIX.match(text) else float(text)
+        return float(value)
+
+
+def broken_constraints(doc: dict, values: dict[str, object]) -> list[tuple[str, str]]:
+    """``(severity, what is wrong)`` for every constraint that does not hold at ``values``
+    (every parameter's value there). A constraint that cannot be evaluated is one of them:
+    nothing showed that it holds. Severity is ``error`` unless the manifest says otherwise."""
+    found = []
+    for constraint in doc.get("constraints") or []:
+        formula = constraint.get("expression") or constraint.get("rule") or ""
+        severity = constraint.get("severity", "error")
+        try:
+            if not _Evaluator(_tokenize(formula), values).evaluate():
+                found.append((severity, f"'{formula}' does not hold"))
+        except _DialectError as exc:
+            found.append((severity, f"'{formula}' {exc}"))
+    return found
 
 
 def constraint_dialect_notes(doc: dict) -> list[str]:

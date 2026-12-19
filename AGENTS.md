@@ -372,6 +372,18 @@ redundant edge that would report one of the other two failures twice.
   nothing, so no rule has to defend itself against a field of the wrong type.
 - The summary clause is `instrument=P/M ok, unverified=U, failures=F` (`P + U + F = M`).
 
+## Twin packs (`y4d_spec.twin`) — read before touching it
+
+- **What it is.** `y4d-spec twin build` writes a model with named nodes, the data of
+  `instrument.twin.v1` and its provenance. Contract: `docs/TWIN_PACKS.md`.
+- **`glb.py` is standard library only** and stays so: it is tested without a CAD kernel.
+- **Refuse, never repair.** A check that fails raises `TwinError` with every reason and nothing is
+  written. Do not add a flag that writes anyway.
+- **A change to a field's meaning is `instrument.twin.v2`.** Consumers commit packs and read them for
+  years; a new optional field is not a new version.
+- **Provenance never carries a credential or a local path.** A remote that is not an https address is
+  recorded as null.
+
 ## Every declared parameter must be referenced (G-DEADPARAM)
 
 A `parameters[]` entry no source reads is a **conformance failure**: the UI offers a

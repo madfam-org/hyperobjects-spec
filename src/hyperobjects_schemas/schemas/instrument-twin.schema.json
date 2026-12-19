@@ -1,0 +1,438 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://madfam.io/schemas/instrument-twin.schema.json",
+  "title": "Instrument twin data (instrument.twin.v1)",
+  "description": "The data file of a twin pack: what a player can play on the model beside it, evaluated at one preset. Every position is in millimetres in the twin's frame, the frame of the model's nodes under its root. Written by `y4d-spec twin build` from the `instrument` blocks of the cartridges it renders (docs/TWIN_PACKS.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract",
+    "slug",
+    "preset",
+    "units",
+    "status",
+    "model",
+    "nodes",
+    "playables"
+  ],
+  "properties": {
+    "contract": {
+      "const": "instrument.twin.v1"
+    },
+    "slug": {
+      "type": "string",
+      "minLength": 1
+    },
+    "preset": {
+      "type": "string",
+      "minLength": 1
+    },
+    "units": {
+      "const": "mm"
+    },
+    "status": {
+      "enum": [
+        "unmeasured",
+        "measured"
+      ],
+      "description": "`unmeasured`: no unit of every cartridge here has been built and measured, and nothing is claimed about how it sounds or plays."
+    },
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "sha256"
+      ],
+      "properties": {
+        "file": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "source"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source": {
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "slug",
+                  "part"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "cartridge"
+                  },
+                  "slug": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "part": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "key"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "standard"
+                  },
+                  "key": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "type",
+                  "name"
+                ],
+                "properties": {
+                  "type": {
+                    "const": "external"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "description": "Every node of the model under its root, and what it was drawn from."
+    },
+    "playables": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/playable"
+      }
+    }
+  },
+  "$defs": {
+    "vector": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "type": "number"
+      }
+    },
+    "sound": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "note"
+          ],
+          "properties": {
+            "note": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 127
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "percussion",
+            "note"
+          ],
+          "properties": {
+            "percussion": {
+              "type": "string",
+              "minLength": 1
+            },
+            "note": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 127
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "law",
+            "open_note",
+            "scale_length"
+          ],
+          "properties": {
+            "law": {
+              "const": "equal_tempered_string"
+            },
+            "open_note": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 127
+            },
+            "scale_length": {
+              "type": "number"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "law",
+            "index",
+            "scale_length"
+          ],
+          "properties": {
+            "law": {
+              "const": "equal_tempered_string"
+            },
+            "index": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "scale_length": {
+              "type": "number"
+            }
+          }
+        }
+      ]
+    },
+    "movement": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode"
+          ],
+          "properties": {
+            "mode": {
+              "enum": [
+                "fixed",
+                "transverse_vibration",
+                "strike"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "direction",
+            "depth"
+          ],
+          "properties": {
+            "mode": {
+              "const": "travel"
+            },
+            "direction": {
+              "$ref": "#/$defs/vector"
+            },
+            "depth": {
+              "type": "number"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "origin",
+            "direction",
+            "depth"
+          ],
+          "properties": {
+            "mode": {
+              "const": "hinge"
+            },
+            "origin": {
+              "$ref": "#/$defs/vector"
+            },
+            "direction": {
+              "$ref": "#/$defs/vector"
+            },
+            "depth": {
+              "type": "number"
+            }
+          }
+        }
+      ]
+    },
+    "fret": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "fret",
+        "index",
+        "note",
+        "distance",
+        "point"
+      ],
+      "properties": {
+        "fret": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The id of the fret playable."
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "note": {
+          "type": "integer",
+          "description": "The MIDI note of this string stopped here."
+        },
+        "distance": {
+          "type": "number",
+          "description": "From the string's nut end, along the string."
+        },
+        "point": {
+          "$ref": "#/$defs/vector",
+          "description": "Where the string crosses the fret, with the string at rest."
+        }
+      }
+    },
+    "playable": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "node",
+        "role",
+        "movement",
+        "contact",
+        "played_by"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The playable's id in its cartridge. With `component`, unique in the twin."
+        },
+        "component": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The assembly's component that declares it. Absent in a twin of one cartridge."
+        },
+        "node": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The node of the model that is played: what to light, move or vibrate."
+        },
+        "role": {
+          "enum": [
+            "string",
+            "fret",
+            "key",
+            "pad",
+            "bar",
+            "tine",
+            "valve",
+            "tone_hole",
+            "pedal",
+            "button",
+            "slide"
+          ]
+        },
+        "label": {},
+        "sound": {
+          "$ref": "#/$defs/sound"
+        },
+        "movement": {
+          "$ref": "#/$defs/movement"
+        },
+        "contact": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "origin",
+            "normal"
+          ],
+          "properties": {
+            "origin": {
+              "$ref": "#/$defs/vector"
+            },
+            "normal": {
+              "$ref": "#/$defs/vector"
+            }
+          }
+        },
+        "played_by": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "saddle": {
+          "$ref": "#/$defs/vector",
+          "description": "Strings only: where the vibrating length ends. `contact.origin` is where it starts."
+        },
+        "frets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/fret"
+          },
+          "description": "Strings only: every fret of the twin, nearest the nut first. Empty on a fretless instrument."
+        }
+      },
+      "if": {
+        "properties": {
+          "role": {
+            "const": "string"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "sound",
+          "saddle",
+          "frets"
+        ]
+      },
+      "else": {
+        "properties": {
+          "saddle": false,
+          "frets": false
+        }
+      }
+    }
+  }
+}

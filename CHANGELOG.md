@@ -6,6 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Twin packs: `y4d-spec twin build` (contract `instrument.twin.v1`, 0.25.0)
+
+- **`y4d-spec twin build <cartridge or assembly.json> [--preset FILE] --out DIR`** renders a
+  cartridge, or an ASM-1 assembly with every component in its place, into one GLB with a named
+  node per part, a data file that says where everything a player touches is, and a
+  `PROVENANCE.json`. Contract: `docs/TWIN_PACKS.md`; schema: `instrument-twin`.
+- **Bought parts are drawn from their envelopes**, as named nodes. A playable declared at an
+  interface where an assembly mates a component is played on that component's node.
+- **Every string lists the place of every fret**, in millimetres.
+- **It refuses rather than write something wrong:** a constraint that does not hold, a part that is
+  not a valid solid, an assembly that does not check, a playable on no node, a fret off its law.
+- `y4d_spec.constraint_dialect.broken_constraints` evaluates a manifest's constraints at a
+  parameter point, in the Studio's own dialect.
+- Generalised from MADFAM's own twin scripts, offered under this repository's licence by their
+  author. CadQuery stays in the `geometry` extra.
+
 ### The playable-part vocabulary (`instrument-parts/1.0`, 0.24.0)
 
 A solid cartridge that is a musical instrument, or a part of one, can now say which of its
