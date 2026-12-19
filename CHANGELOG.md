@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
-### The device-control vocabulary (`device-controls/1.0`, 0.22.0)
+### The device-control vocabulary (`device-controls/1.0`, 0.23.0)
 
 A solid cartridge that models a device a person operates can now say which of its parts is
 a control and what the control sends, in a `device` block of its manifest. Contract:
