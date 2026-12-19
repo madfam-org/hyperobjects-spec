@@ -26,6 +26,7 @@ this module, so there is no healthy cartridge for a rule to misfire on.
 
 from __future__ import annotations
 
+import datetime
 import json
 import math
 from collections.abc import Iterator
@@ -46,6 +47,7 @@ from ..frame_eval import (
     resolve_parameters,
 )
 from ..part_declarations import (
+    axis,
     env,
     graph_names,
     is_expr,
@@ -71,6 +73,7 @@ __all__ = [
     "VOCABULARY",
     "InstrumentCheck",
     "fret_distance",
+    "point_problems",
     "graph_rules",
     "manifest_rules",
     "percussion_notes",
@@ -168,9 +171,12 @@ def _interface(entry: dict) -> str | None:
 # ── pass 1: the manifest alone ───────────────────────────────────────────────────────
 
 
-def _version_note(block: dict) -> list[str]:
-    minor = int(block["vocabulary"].rsplit(".", 1)[1])
-    if minor <= KNOWN_MINOR:
+def _version_note(block: object) -> list[str]:
+    declared = block.get("vocabulary") if isinstance(block, dict) else None
+    if not isinstance(declared, str) or not declared.startswith(f"{VOCABULARY}/1."):
+        return []
+    minor = declared.rsplit(".", 1)[1]
+    if not minor.isdigit() or int(minor) <= KNOWN_MINOR:
         return []
     return [
         f"{RULE_ID}: the declaration is written in {block['vocabulary']}; this keystone knows "
@@ -208,6 +214,24 @@ def _part_problems(doc: dict, block: dict) -> list[str]:
                 f"{RULE_ID}: part '{pid}' carries no playable and is not listed in "
                 "instrument.structure; every part of an instrument cartridge is one or the other"
             )
+    return out
+
+
+def _measured_problems(doc: dict, block: dict) -> list[str]:
+    """``measured`` is a claim about one built unit: a real day, and a preset it was built to."""
+    measured = block.get("measured")
+    if measured is None:
+        return []
+    out = []
+    try:
+        datetime.date.fromisoformat(measured["on"])
+    except ValueError:
+        out.append(f"{RULE_ID}: measured.on '{measured['on']}' is not a day of the calendar")
+    if measured["preset"] not in preset_values(doc):
+        out.append(
+            f"{RULE_ID}: measured.preset '{measured['preset']}' is not a preset of this "
+            "cartridge; a measurement is of a unit built to one size"
+        )
     return out
 
 
@@ -392,6 +416,58 @@ def _law_problems(entry: dict, nut: tuple[tuple, tuple]) -> list[str]:
     return out
 
 
+def _movement_problems(entry: dict) -> list[str]:
+    """A part that travels when it is played does not travel toward the player."""
+    direction = axis(entry["movement"].get("axis"))
+    if direction is None or entry["contact"]["normal"][direction[0]] * direction[1] <= 1e-9:
+        return []
+    return [f"movement.axis {entry['movement']['axis']} points along the contact's normal, "
+            "toward the player; a part moves away from what plays it, or across it"]
+
+
+def point_problems(doc: dict, values: dict | None = None,
+                   parts: set[str] | None = None) -> list[str]:
+    """What is wrong with the declaration at one parameter point: numbers, the law, and the
+    frets and strings against each other. ``parts`` limits it to the parts a mode shows.
+
+    ``values`` may be any point, not only one ``check`` visits: the twin-pack builder asks this
+    at the point it builds."""
+    block = _block(doc)
+    if block is None:
+        return []
+    given = values or {}
+    readable = env(scope(doc), given)
+    out: list[str] = []
+    frets: dict[int, str] = {}
+    scales: dict[float, str] = {}
+    for entry in block["playables"]:
+        if parts is not None and entry["part"] not in parts:
+            continue
+        who = f"playable '{entry['id']}'"
+        try:
+            if not present(entry, readable):
+                continue
+            here = _evaluate(doc, block, entry, given, readable)
+            out += [f"{who}: {p}" for p in _movement_problems(here)]
+            if "law" not in here.get("sound", {}):
+                continue
+            out += [f"{who}: {p}" for p in _law_problems(here, _nut(doc, block, given))]
+        except (core.GraphCoreError, ValueError) as exc:
+            out.append(f"{who}: {exc}")
+            continue
+        scales.setdefault(here["sound"]["scale_length"], entry["id"])
+        if entry["role"] == "fret":
+            index = entry["sound"]["index"]
+            if index in frets:
+                out.append(f"{who}: fret {index} is also '{frets[index]}'")
+            frets[index] = entry["id"]
+    if len(scales) > 1:
+        stated = ", ".join(f"{s:g} mm ('{who}')" for s, who in sorted(scales.items()))
+        out.append(f"the strings and frets state different scale lengths: {stated}; one nut and "
+                   "one set of frets serve one scale length")
+    return out
+
+
 def _point_rules(doc: dict, block: dict) -> list[str]:
     out: list[str] = []
     defaults = scope(doc)
@@ -406,26 +482,8 @@ def _point_rules(doc: dict, block: dict) -> list[str]:
                     f"declaration says it is absent there (present_when "
                     f"'{entry['present_when']}' is false)"
                 )
-        frets: dict[int, str] = {}
-        for entry in block["playables"]:
-            if entry["part"] not in listed[mode_id]:
-                continue
-            who = f"{RULE_ID}: playable '{entry['id']}' at {here}"
-            try:
-                if not present(entry, readable):
-                    continue
-                at_point = _evaluate(doc, block, entry, given, readable)
-                if "law" in at_point.get("sound", {}):
-                    out += [f"{who}: {p}" for p in
-                            _law_problems(at_point, _nut(doc, block, given))]
-            except (core.GraphCoreError, ValueError) as exc:
-                out.append(f"{who}: {exc}")
-                continue
-            if entry["role"] == "fret":
-                index = entry["sound"]["index"]
-                if index in frets:
-                    out.append(f"{who}: fret {index} is also '{frets[index]}'")
-                frets[index] = entry["id"]
+        out += [f"{RULE_ID}: {here}: {problem}"
+                for problem in point_problems(doc, given, listed[mode_id])]
     return out
 
 
@@ -435,11 +493,13 @@ def manifest_rules(doc: dict) -> tuple[list[str], list[str]]:
         return [], []
     problems = _schema_problems(doc["instrument"])
     if problems:
-        return problems, []  # every later rule reads the shape the schema promises
+        # Every later rule reads the shape the schema promises. A later minor's new role or
+        # field lands here, and the note says why it is not known.
+        return problems, _version_note(doc["instrument"])
     from ..semantic_rules import let_problems
 
     block = doc["instrument"]
-    problems += _part_problems(doc, block)
+    problems += _part_problems(doc, block) + _measured_problems(doc, block)
     if "let" in block:
         problems += let_problems(f"{RULE_ID}:", block["let"], doc)
     problems += _entry_problems(doc, block)
@@ -461,6 +521,13 @@ def graph_rules(cartridge_dir: Path, doc: dict) -> tuple[list[str], list[str]]:
     if block is None:
         return [], []
     problems: list[str] = []
+    record = block.get("measured", {}).get("record", "https://")
+    if not record.startswith("https://"):
+        root = Path(cartridge_dir).resolve()
+        path = (root / record).resolve()
+        if root not in path.parents or not path.is_file():
+            problems.append(f"{RULE_ID}: measured.record '{record}' is neither a file of this "
+                            "cartridge nor an https address")
     played = {p["part"] for p in block["playables"]}
     for mode in modes(doc):
         shown = [pid for pid in mode_parts(mode) if pid in played]

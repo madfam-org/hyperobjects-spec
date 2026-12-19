@@ -163,13 +163,49 @@ def test_a_later_minor_is_checked_and_noted(doc):
     found, notes = ins.manifest_rules(doc)
     assert found == []
     has(notes, "instrument-parts/1.4", "instrument-parts/1.0")
+    playable(doc, "snare")["role"] = "gong"  # what a later minor might add
+    found, notes = ins.manifest_rules(doc)
+    has(found, "schema", "'gong' is not one of")
+    has(notes, "instrument-parts/1.4")
 
 
 def test_a_measured_cartridge_says_when_and_where(doc):
-    doc["instrument"]["measured"] = {"on": "2027-01-31", "record": "docs/measured.md"}
-    assert problems(doc) == []
-    doc["instrument"]["measured"] = {"on": "soon", "record": ""}
+    doc["instrument"]["measured"] = {"on": "2027-01-31", "preset": "three_frets",
+                                     "record": "https://example.org/measured"}
+    assert problems(doc) == [] and ins.graph_rules(CARTRIDGE, doc)[0] == []
+    doc["instrument"]["measured"].update(on="2027-02-31", preset="four", record="../trainer.py")
+    has(problems(doc), "'2027-02-31' is not a day")
+    has(problems(doc), "'four' is not a preset")
+    has(ins.graph_rules(CARTRIDGE, doc)[0], "'../trainer.py' is neither a file")
+    doc["instrument"]["measured"]["record"] = "trainer.py"
+    assert ins.graph_rules(CARTRIDGE, doc)[0] == []
+    doc["instrument"]["measured"] = {"on": "soon", "preset": "three_frets", "record": ""}
     assert len(problems(doc)) == 2
+
+
+def test_strings_and_frets_state_one_scale_length(doc):
+    """Each is where its own scale puts it, and they are two instruments."""
+    string = playable(doc, "string_1")
+    string["sound"]["scale_length"] = {"expr": "scale_length + 10"}
+    string["saddle"][0] = "scale_length + 10"
+    has(problems(doc), "different scale lengths", "120 mm ('fret_1')", "130 mm ('string_1')")
+
+
+@pytest.mark.parametrize(("axis", "refused"), [("-z", False), ("+x", False), ("+z", True)])
+def test_a_part_does_not_travel_toward_the_player(doc, axis, refused):
+    playable(doc, "key_c")["movement"] = {"axis": axis, "depth": 4}
+    assert bool(problems(doc)) is refused
+    if refused:
+        has(problems(doc), "key_c", "toward the player")
+
+
+def test_any_point_can_be_asked(doc):
+    assert ins.point_problems(doc, {"scale_length": 173}) == []
+    playable(doc, "string_1")["saddle"][0] = "120"
+    assert problems(doc)  # the preset's 100 mm shows it
+    doc["presets"] = []
+    assert problems(doc) == []  # the defaults do not
+    has(ins.point_problems(doc, {"scale_length": 173}), "string_1", "the saddle end")
 
 
 def test_every_part_is_accounted_for_once(doc):

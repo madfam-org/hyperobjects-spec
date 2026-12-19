@@ -87,6 +87,7 @@
       "additionalProperties": false,
       "required": [
         "on",
+        "preset",
         "record"
       ],
       "properties": {
@@ -95,10 +96,15 @@
           "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
           "description": "The date the unit was measured."
         },
+        "preset": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The preset the unit was built to. A twin at any other size stays unmeasured."
+        },
         "record": {
           "type": "string",
           "minLength": 1,
-          "description": "Where the measurements are written down: a file of the cartridge or a URL."
+          "description": "Where the measurements are written down: a file of the cartridge or an https address."
         }
       },
       "description": "Present only once a unit has been built from this cartridge and measured. Absent means unmeasured: the cartridge claims nothing about how it sounds or plays."

@@ -56,11 +56,11 @@ parameter points and the same tie to the graph. The role names are its own. An a
 
 | Key | Meaning |
 | :-- | :-- |
-| `vocabulary` | `instrument-parts/1.<minor>`. A keystone that knows an earlier minor checks what it knows and says so in a note. |
+| `vocabulary` | `instrument-parts/1.<minor>`. A keystone that knows an earlier minor says so in a note; a role or a field it does not know is a schema failure. |
 | `structure` | The parts that carry no playable: a base, a heel. A part id, or `{"part": id, "present_when": expr}`. **Every part of the cartridge is listed here or carries a playable.** |
 | `let` | Named derived numbers the vectors may read, exactly as an interface's `let` ([ASSEMBLIES.md](ASSEMBLIES.md#let-derived-values)). This is how a vector reads a `select`. |
 | `nut` | Where every string's vibrating length starts, and the direction in which frets are measured. Required when a part uses the string law. |
-| `measured` | `{"on": date, "record": where}`, only once a unit has been built and measured. **Absent means unmeasured**: the cartridge claims nothing about how it sounds or plays, and a twin built from it says so. |
+| `measured` | `{"on": day, "preset": id, "record": where}`, only once a unit has been built to that preset and measured; `record` is a file of the cartridge or an https address. **Absent means unmeasured**: the cartridge claims nothing about how it sounds or plays, and a twin built from it says so. A twin at any other size stays unmeasured too. |
 | `playables` | One entry per target a player can play. |
 
 Several playables may sit on one part. A fingerboard is one part and carries every fret; that
@@ -105,7 +105,7 @@ button that sounds one note on the push and another on the pull. Both are later 
 | Form | Meaning |
 | :-- | :-- |
 | `{"note": n}` | A MIDI note number, 0 to 127. Middle C is 60. |
-| `{"percussion": "closed-hi-hat"}` | A sound of the General MIDI percussion key map (notes 35 to 81), by name. A kick is the same number wherever a chart comes from. |
+| `{"percussion": "closed-hi-hat"}` | A sound of the General MIDI percussion key map (notes 35 to 81), by name. The kick of a drum kit is `electric-bass-drum`, note 36. |
 | `{"law": "equal_tempered_string", …}` | A pitch that depends on where the string is stopped. |
 
 ### The law `equal_tempered_string`
@@ -175,7 +175,9 @@ nothing else is judged.
 | contact | the interface does not exist, has no frame, or sits on another part |
 | no nut | a playable uses the string law and the block has no `nut` |
 | number | at a mode's defaults or at a preset: a note that is not a whole number from 0 to 127; a depth or a scale length that is not above 0 |
-| **the law** | at each of those points: a fret that is not at `d(n)`; a string that does not start at the nut or does not end one scale length from it; two present frets with one index |
+| **the law** | at each of those points: a fret that is not at `d(n)`; a string that does not start at the nut or does not end one scale length from it; two present frets with one index; strings and frets that state different scale lengths |
+| movement | an `axis` that points along the contact's normal, toward the player |
+| measured | a day that is not in the calendar, a preset the cartridge lacks, or a record that is neither its file nor an https address |
 
 **From the cartridge directory:** a mode that shows a playable part names a graph, and the graph
 outputs the part.
@@ -199,12 +201,13 @@ Every failure is a failure from birth: no cartridge carried the block before the
 ## 6. For a program that reads the block
 
 ```python
-from y4d_spec.instrument import fret_distance, resolve
+from y4d_spec.instrument import fret_distance, point_problems, resolve
 
 for target in resolve(manifest, values):   # only what is present at these parameters
     target["contact"]["origin"]            # millimetres, in the cartridge's model frame
     target["sound"]                        # a percussion sound carries its note
 fret_distance(650, 12)                     # 325.0
+point_problems(manifest, values)           # the law at a point `check` did not visit
 ```
 
 ## 7. Versioning
