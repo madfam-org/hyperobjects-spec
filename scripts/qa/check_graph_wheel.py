@@ -24,6 +24,7 @@ from zipfile import ZipFile
 REPO = Path(__file__).resolve().parents[2]
 SCHEMA_DIR = REPO / "src" / "hyperobjects_schemas" / "schemas"
 INPUT_CODES = "y4d_spec/device/input-codes.json"
+PERCUSSION = "y4d_spec/instrument/gm-percussion.json"
 LOAD_INPUT_CODES = """
 import json, sys
 from pathlib import Path
@@ -93,6 +94,8 @@ def main() -> None:
         print(f"schema wheel: verified {len(schemas)} bundled schemas")
 
         _check_input_codes(wheel)
+        if wheel.read(PERCUSSION) != (REPO / "src" / PERCUSSION).read_bytes():
+            raise SystemExit(f"percussion table in wheel differs from source: {PERCUSSION}")
 
 
 if __name__ == "__main__":

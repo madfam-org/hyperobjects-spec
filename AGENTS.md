@@ -356,6 +356,22 @@ redundant edge that would report one of the other two failures twice.
 - The summary clause is `device=P/M ok, unverified=U, failures=F` (`P + U + F = M`),
   printed only when a declaration was checked against renders.
 
+## The playable-part vocabulary (`y4d_spec.instrument`) — read before touching it
+
+- **What it is.** An `instrument` block in a solid manifest says which part is a string, a
+  fret, a key or a pad, what it sounds, how it moves and where it is touched. Contract:
+  `docs/INSTRUMENT_PARTS.md`. Nothing runs on a manifest without the block.
+- **`y4d_spec.part_declarations` is shared** with the device controls: reading a manifest, not
+  judging it. A role or a finding never goes there.
+- **The law checks the literal.** The frame grammar has no power function on purpose. Do not add
+  one to make a fret easier to write; a cartridge writes the coefficient and the law refuses a
+  wrong one. A new law is a new name with its own formula, documented and tested.
+- **Two dialects.** Vectors are frame-grammar strings and read the block's `let`; every other
+  number is `{"expr"}` in the graph core's dialect.
+- **The schema first.** The manifest pass stops at a wrong shape, and the other passes read
+  nothing, so no rule has to defend itself against a field of the wrong type.
+- The summary clause is `instrument=P/M ok, unverified=U, failures=F` (`P + U + F = M`).
+
 ## Every declared parameter must be referenced (G-DEADPARAM)
 
 A `parameters[]` entry no source reads is a **conformance failure**: the UI offers a

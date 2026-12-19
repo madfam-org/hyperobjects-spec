@@ -1,0 +1,684 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://madfam.io/schemas/instrument-parts.schema.json",
+  "title": "Playable-part declaration (instrument-parts 1.0)",
+  "description": "The `instrument` block of a solid cartridge manifest: which of the cartridge's parts a player plays, what each one sounds, how it moves, where it is touched and by what. A consumer reads it, or the twin pack built from it, to light a target, move a part and place a hand. The shape is checked here; the declaration is checked against the cartridge's parts, modes, presets, graph and rendered meshes by `y4d_spec.instrument` (docs/INSTRUMENT_PARTS.md).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "vocabulary",
+    "structure",
+    "playables"
+  ],
+  "properties": {
+    "vocabulary": {
+      "type": "string",
+      "pattern": "^instrument-parts/1\\.(0|[1-9]\\d*)$",
+      "description": "The vocabulary and the version the declaration is written in, `instrument-parts/1.0`."
+    },
+    "structure": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/partId"
+          },
+          {
+            "$ref": "#/$defs/structurePart"
+          }
+        ]
+      },
+      "description": "The parts that carry no playable declaration. Every part of the cartridge is listed here or named by a playable."
+    },
+    "let": {
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "param",
+              "map"
+            ],
+            "properties": {
+              "param": {
+                "type": "string",
+                "minLength": 1
+              },
+              "map": {
+                "type": "object",
+                "minProperties": 1,
+                "additionalProperties": {
+                  "type": "number"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "description": "Named derived numbers the vectors of this block may read, exactly as an interface's `let` (docs/ASSEMBLIES.md)."
+    },
+    "nut": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "origin",
+        "toward_saddle"
+      ],
+      "properties": {
+        "origin": {
+          "$ref": "#/$defs/vector"
+        },
+        "toward_saddle": {
+          "$ref": "#/$defs/vector"
+        }
+      },
+      "description": "Where every string's vibrating length starts, and the direction along which frets are measured. Required when a part is declared with the `equal_tempered_string` law."
+    },
+    "playables": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/playable"
+      }
+    }
+  },
+  "$defs": {
+    "partId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "i18nString": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1
+        },
+        {
+          "type": "object",
+          "required": [
+            "en"
+          ],
+          "properties": {
+            "en": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      ]
+    },
+    "exprSource": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "number": {
+      "description": "A number, or an expression over the cartridge's parameters in the graph core's dialect (docs/GRAPH_CORE.md).",
+      "oneOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "expr"
+          ],
+          "properties": {
+            "expr": {
+              "$ref": "#/$defs/exprSource"
+            }
+          }
+        }
+      ]
+    },
+    "axis": {
+      "type": "string",
+      "enum": [
+        "+x",
+        "-x",
+        "+y",
+        "-y",
+        "+z",
+        "-z"
+      ],
+      "description": "A direction along one axis of the cartridge's model frame."
+    },
+    "structurePart": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "part"
+      ],
+      "properties": {
+        "part": {
+          "$ref": "#/$defs/partId"
+        },
+        "present_when": {
+          "$ref": "#/$defs/exprSource",
+          "description": "An expression over the cartridge's parameters. The part exists where it is true. Absent means always."
+        }
+      }
+    },
+    "vector": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": {
+        "oneOf": [
+          {
+            "type": "number"
+          },
+          {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256
+          }
+        ]
+      },
+      "description": "Three components in the frame grammar (docs/ASSEMBLIES.md, \"Frame expressions\"), in the part's model frame: numbers, or expressions over the parameters and this block's `let` names."
+    },
+    "noteSound": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "note"
+      ],
+      "properties": {
+        "note": {
+          "$ref": "#/$defs/number",
+          "description": "A MIDI note number, 0 to 127; middle C is 60."
+        }
+      }
+    },
+    "percussionSound": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "percussion"
+      ],
+      "properties": {
+        "percussion": {
+          "type": "string",
+          "minLength": 1,
+          "description": "A sound of the General MIDI percussion key map, by its name in `gm-percussion.json`: `acoustic-bass-drum` is note 35, `closed-hi-hat` 42."
+        }
+      }
+    },
+    "fixedSound": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/noteSound"
+        },
+        {
+          "$ref": "#/$defs/percussionSound"
+        }
+      ]
+    },
+    "stringSound": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "law",
+        "open_note",
+        "scale_length"
+      ],
+      "properties": {
+        "law": {
+          "const": "equal_tempered_string"
+        },
+        "open_note": {
+          "$ref": "#/$defs/number",
+          "description": "The MIDI note of the open string."
+        },
+        "scale_length": {
+          "$ref": "#/$defs/number",
+          "description": "From the nut to the saddle along `nut.toward_saddle`, in millimetres."
+        }
+      }
+    },
+    "fretSound": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "law",
+        "index",
+        "scale_length"
+      ],
+      "properties": {
+        "law": {
+          "const": "equal_tempered_string"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 48,
+          "description": "Which fret it is, counted from the nut: the semitones it adds to the open string."
+        },
+        "scale_length": {
+          "$ref": "#/$defs/number"
+        }
+      }
+    },
+    "movement": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "axis",
+            "depth"
+          ],
+          "properties": {
+            "axis": {
+              "$ref": "#/$defs/axis",
+              "description": "The direction the part moves when it is played."
+            },
+            "depth": {
+              "$ref": "#/$defs/number",
+              "description": "How far it moves along `axis`, in millimetres."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode"
+          ],
+          "properties": {
+            "mode": {
+              "enum": [
+                "fixed",
+                "transverse_vibration",
+                "strike"
+              ],
+              "description": "`fixed`: it does not move. `transverse_vibration`: it vibrates across its length. `strike`: it is struck along the contact's normal and flexes back."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "mode",
+            "origin",
+            "direction",
+            "depth"
+          ],
+          "properties": {
+            "mode": {
+              "const": "hinge"
+            },
+            "origin": {
+              "$ref": "#/$defs/vector",
+              "description": "A point on the hinge line."
+            },
+            "direction": {
+              "$ref": "#/$defs/vector",
+              "description": "The hinge line's direction: the part turns about it by the right-hand rule when it is played."
+            },
+            "depth": {
+              "$ref": "#/$defs/number",
+              "description": "How far the contact point travels, in millimetres."
+            }
+          }
+        }
+      ]
+    },
+    "contact": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "interface"
+          ],
+          "properties": {
+            "interface": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The id of one of the cartridge's framed `cdg_interfaces`, on the same part. In an assembly, the component mated there is the part that is played: a bought string or fret wire."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "origin",
+            "normal"
+          ],
+          "properties": {
+            "origin": {
+              "$ref": "#/$defs/vector"
+            },
+            "normal": {
+              "$ref": "#/$defs/vector"
+            }
+          }
+        }
+      ],
+      "description": "Where the part is touched: a point, and the direction that points away from the part toward the player. For a string the point is its nut end."
+    },
+    "playable": {
+      "type": "object",
+      "required": [
+        "id",
+        "part",
+        "role",
+        "movement",
+        "contact",
+        "played_by"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "description": "The name a consumer uses for this target. Unique in the cartridge. Several playables may sit on one part: every fret of a fingerboard does."
+        },
+        "part": {
+          "$ref": "#/$defs/partId",
+          "description": "The part it is on, as in the manifest's `parts[]` and the graph's `outputs`."
+        },
+        "role": {
+          "enum": [
+            "string",
+            "fret",
+            "key",
+            "pad",
+            "bar",
+            "tine",
+            "valve",
+            "tone_hole",
+            "pedal",
+            "button",
+            "slide"
+          ]
+        },
+        "label": {
+          "$ref": "#/$defs/i18nString"
+        },
+        "present_when": {
+          "$ref": "#/$defs/exprSource",
+          "description": "An expression over the cartridge's parameters. The playable exists where it is true. Absent means always."
+        },
+        "parameters": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "description": "The parameters that size or place it."
+        },
+        "movement": {
+          "$ref": "#/$defs/movement"
+        },
+        "contact": {
+          "$ref": "#/$defs/contact"
+        },
+        "played_by": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "finger",
+              "thumb",
+              "palm",
+              "stick",
+              "mallet",
+              "foot",
+              "breath",
+              "bow"
+            ]
+          },
+          "description": "What plays it. More than one when a player may choose."
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "enum": [
+                  "string"
+                ]
+              }
+            },
+            "required": [
+              "role"
+            ]
+          },
+          "then": {
+            "required": [
+              "sound",
+              "saddle"
+            ],
+            "properties": {
+              "id": true,
+              "part": true,
+              "role": true,
+              "label": true,
+              "present_when": true,
+              "parameters": true,
+              "movement": {
+                "properties": {
+                  "mode": {
+                    "const": "transverse_vibration"
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              },
+              "contact": true,
+              "played_by": true,
+              "sound": {
+                "$ref": "#/$defs/stringSound"
+              },
+              "saddle": {
+                "$ref": "#/$defs/vector",
+                "description": "Where the vibrating length ends."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "enum": [
+                  "fret"
+                ]
+              }
+            },
+            "required": [
+              "role"
+            ]
+          },
+          "then": {
+            "required": [
+              "sound"
+            ],
+            "properties": {
+              "id": true,
+              "part": true,
+              "role": true,
+              "label": true,
+              "present_when": true,
+              "parameters": true,
+              "movement": {
+                "properties": {
+                  "mode": {
+                    "const": "fixed"
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              },
+              "contact": true,
+              "played_by": true,
+              "sound": {
+                "$ref": "#/$defs/fretSound"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "enum": [
+                  "key",
+                  "pad",
+                  "bar",
+                  "tine"
+                ]
+              }
+            },
+            "required": [
+              "role"
+            ]
+          },
+          "then": {
+            "required": [
+              "sound"
+            ],
+            "properties": {
+              "id": true,
+              "part": true,
+              "role": true,
+              "label": true,
+              "present_when": true,
+              "parameters": true,
+              "movement": true,
+              "contact": true,
+              "played_by": true,
+              "sound": {
+                "$ref": "#/$defs/fixedSound"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "enum": [
+                  "pedal",
+                  "button"
+                ]
+              }
+            },
+            "required": [
+              "role"
+            ]
+          },
+          "then": {
+            "required": [],
+            "properties": {
+              "id": true,
+              "part": true,
+              "role": true,
+              "label": true,
+              "present_when": true,
+              "parameters": true,
+              "movement": true,
+              "contact": true,
+              "played_by": true,
+              "sound": {
+                "$ref": "#/$defs/fixedSound"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "enum": [
+                  "valve",
+                  "slide"
+                ]
+              }
+            },
+            "required": [
+              "role"
+            ]
+          },
+          "then": {
+            "required": [],
+            "properties": {
+              "id": true,
+              "part": true,
+              "role": true,
+              "label": true,
+              "present_when": true,
+              "parameters": true,
+              "movement": true,
+              "contact": true,
+              "played_by": true
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "enum": [
+                  "tone_hole"
+                ]
+              }
+            },
+            "required": [
+              "role"
+            ]
+          },
+          "then": {
+            "required": [],
+            "properties": {
+              "id": true,
+              "part": true,
+              "role": true,
+              "label": true,
+              "present_when": true,
+              "parameters": true,
+              "movement": {
+                "properties": {
+                  "mode": {
+                    "const": "fixed"
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              },
+              "contact": true,
+              "played_by": true
+            },
+            "additionalProperties": false
+          }
+        }
+      ]
+    }
+  }
+}
