@@ -45,6 +45,17 @@ platform renders with CadQuery 2.8.0, so CI re-exports with an older kernel than
 a user downloads. Moving the pin is a separate decision (the cap exists for CPython 3.13
 wheels).
 
+### The `music` domain
+
+`hyperobject.domain` gains one value, `music`: musical instruments, their parts and the
+accessories made for playing or keeping them. The list stays closed, now at sixteen values,
+in both of the places the manifest schema carries it. Additive: no manifest that validated
+before changes verdict.
+
+A commons can file a cartridge under `music` once its `SPEC_PIN` includes this change. The
+solid commons' instrument accessories move to it after that, one cartridge at a time; none
+is moved here.
+
 ### `y4d-spec check` no longer stops on a graph whose `nodes` is not a list
 
 `default_drift.graph_binding_literals` iterated `graph["nodes"]` without checking its type,

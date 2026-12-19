@@ -78,6 +78,7 @@
                 "consumer",
                 "electronics",
                 "play",
+                "music",
                 "hybrid"
               ]
             },
@@ -1284,9 +1285,10 @@
             "consumer",
             "electronics",
             "play",
+            "music",
             "hybrid"
           ],
-          "description": "Primary deployment domain per the Hyperobject taxonomy."
+          "description": "Primary deployment domain per the Hyperobject taxonomy. `music` is for musical instruments, their parts and the accessories made for playing or keeping them."
         },
         "cdg_interfaces": {
           "type": "array",
