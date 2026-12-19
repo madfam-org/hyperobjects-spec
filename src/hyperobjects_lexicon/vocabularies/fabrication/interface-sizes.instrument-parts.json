@@ -30,7 +30,7 @@
           "value": 0.584,
           "unit": "mm",
           "source": 0,
-          "note": "0.023 in, recommended for a 0.020 in tang by both sources"
+          "note": "0.023 in: source 0 recommends it for a 0.020 in tang, and source 1 for its own wire"
         },
         "tang_width": {
           "value": 0.508,
@@ -203,7 +203,7 @@
           "url": "https://richterguitar.com/classical-guitar/parts-of-the-classical-guitar-names-descriptions-images/",
           "accessed": "2026-12-19",
           "supports": "most standard classical necks: 52 mm wide at the nut, 650 mm scale length, 19 frets, joined to the body at the 12th fret; most fingerboards are flat",
-          "publisher": "Richter Guitar (a teacher's site)"
+          "publisher": "Guitar teacher's site"
         }
       ],
       "notes": "Neutral on both sides would not say which is the neck; here the neck is female and the fingerboard male. Framed 20 mm from the nut toward the saddle, x toward the saddle, symmetry 1."
@@ -247,7 +247,7 @@
           "url": "https://richterguitar.com/classical-guitar/parts-of-the-classical-guitar-names-descriptions-images/",
           "accessed": "2026-12-19",
           "supports": "most standard classical necks: 52 mm wide at the nut, 650 mm scale length, 19 frets, joined to the body at the 12th fret; most fingerboards are flat",
-          "publisher": "Richter Guitar (a teacher's site)"
+          "publisher": "Guitar teacher's site"
         }
       ],
       "notes": "Female is the neck, male the nut. Framed at the middle of the nut's thickness on the centreline, x toward the saddle, symmetry 1."

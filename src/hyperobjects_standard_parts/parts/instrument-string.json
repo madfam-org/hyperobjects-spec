@@ -46,7 +46,7 @@
       "url": "https://richterguitar.com/classical-guitar/parts-of-the-classical-guitar-names-descriptions-images/",
       "accessed": "2026-12-19",
       "supports": "most standard classical necks: 52 mm wide at the nut, 650 mm scale length, 19 frets, joined to the body at the 12th fret; most fingerboards are flat",
-      "publisher": "Richter Guitar (a teacher's site)"
+      "publisher": "Guitar teacher's site"
     }
   ],
   "frame_convention": "Origin on the string's axis at its nut end, the string straight. +x runs along the string to the saddle end at x = length_mm. +z points away from the fingerboard, toward the player. Only the vibrating length is modelled: what runs on to the tuner and behind the saddle is not.",

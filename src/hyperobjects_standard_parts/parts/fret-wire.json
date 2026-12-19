@@ -66,7 +66,7 @@
       "value": 0.584,
       "unit": "mm",
       "source": 0,
-      "note": "0.023 in, the slot for a 0.020 in tang; source 1 recommends the same"
+      "note": "0.023 in, the slot for a 0.020 in tang; source 1 recommends it for its wire with this crown"
     },
     "tang_depth": {
       "value": 1.27,
