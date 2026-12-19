@@ -1,0 +1,221 @@
+{
+  "spec_version": 1,
+  "key": "instrument-string",
+  "category": "musical-instrument",
+  "name": {
+    "en": "Instrument string",
+    "es": "Cuerda de instrumento",
+    "fr": "Corde d'instrument",
+    "pt": "Corda de instrumento"
+  },
+  "description": {
+    "en": "The vibrating length of one string of a plucked instrument, between the nut and the saddle, at its gauge. Plain or wound; nylon or steel: the material and the winding are not facts of this entry.",
+    "es": "La longitud vibrante de una cuerda de un instrumento pulsado, entre la cejuela y el hueso del puente, con su calibre. Lisa o entorchada, de nylon o de acero: el material y el entorchado no son datos de esta entrada.",
+    "fr": "La longueur vibrante d'une corde d'instrument à cordes pincées, entre le sillet de tête et celui du chevalet, à son tirant. Nue ou filée, en nylon ou en acier : la matière et le filage ne sont pas des faits de cette fiche.",
+    "pt": "O comprimento vibrante de uma corda de um instrumento dedilhado, entre a pestana e o rastilho, com o seu calibre. Lisa ou fiada, de nylon ou de aço: o material e o fiado não são factos desta ficha."
+  },
+  "governing": {
+    "kind": "class",
+    "designation": "String of a plucked instrument, by gauge and vibrating length",
+    "source": 0
+  },
+  "sources": [
+    {
+      "title": "Classical nylon guitar strings, a string maker's gauge table",
+      "url": "https://www.martinguitar.com/strings/classical/classical-nylon-guitar-strings.html",
+      "accessed": "2026-12-19",
+      "supports": "normal and hard tension: E .028, B .032, G .040, D .030, A .035, E .043 in",
+      "publisher": "String maker"
+    },
+    {
+      "title": "Which strings a retailer fits to its classical guitars",
+      "url": "https://www.artistguitars.com.au/blog/what-strings-are-on-your-artist-guitar/1713",
+      "accessed": "2026-12-19",
+      "supports": "a normal tension classical set: .028, .0322, .0403, .029, .035, .043 in",
+      "publisher": "Guitar retailer"
+    },
+    {
+      "title": "Scale length and neck size, a classical guitar dealer's guide",
+      "url": "https://www.xguitars.com/pages/scale-length-and-neck-size",
+      "accessed": "2026-12-19",
+      "supports": "the standard full-size classical guitar is 650 mm and 52 mm",
+      "publisher": "Classical guitar dealer"
+    },
+    {
+      "title": "Parts of the classical guitar",
+      "url": "https://richterguitar.com/classical-guitar/parts-of-the-classical-guitar-names-descriptions-images/",
+      "accessed": "2026-12-19",
+      "supports": "most standard classical necks: 52 mm wide at the nut, 650 mm scale length, 19 frets, joined to the body at the 12th fret; most fingerboards are flat",
+      "publisher": "Richter Guitar (a teacher's site)"
+    }
+  ],
+  "frame_convention": "Origin on the string's axis at its nut end, the string straight. +x runs along the string to the saddle end at x = length_mm. +z points away from the fingerboard, toward the player. Only the vibrating length is modelled: what runs on to the tuner and behind the saddle is not.",
+  "dimensions": {
+    "classical_gauge_1": {
+      "value": 0.711,
+      "unit": "mm",
+      "source": 0,
+      "note": ".028 in, the first string of a classical set; source 1 agrees"
+    },
+    "classical_gauge_2": {
+      "value": 0.813,
+      "unit": "mm",
+      "source": 0,
+      "note": ".032 in; .0322 in in source 1"
+    },
+    "classical_gauge_3": {
+      "value": 1.016,
+      "unit": "mm",
+      "source": 0,
+      "note": ".040 in; .0403 in in source 1"
+    },
+    "classical_gauge_4": {
+      "value": 0.762,
+      "unit": "mm",
+      "source": 0,
+      "note": ".030 in, wound; .029 in in source 1"
+    },
+    "classical_gauge_5": {
+      "value": 0.889,
+      "unit": "mm",
+      "source": 0,
+      "note": ".035 in, wound; source 1 agrees"
+    },
+    "classical_gauge_6": {
+      "value": 1.092,
+      "unit": "mm",
+      "source": 0,
+      "note": ".043 in, wound; source 1 agrees"
+    },
+    "classical_scale_length": {
+      "value": 650,
+      "unit": "mm",
+      "source": 2,
+      "note": "the full-size classical guitar; source 3 agrees"
+    }
+  },
+  "parameters": [
+    {
+      "id": "length_mm",
+      "type": "number",
+      "label": {
+        "en": "Vibrating length",
+        "es": "Longitud vibrante",
+        "fr": "Longueur vibrante",
+        "pt": "Comprimento vibrante"
+      },
+      "default": 650,
+      "min": 200,
+      "max": 1000,
+      "unit": "mm",
+      "note": "The default is the full-size classical scale length (source 2). The range is a convention."
+    },
+    {
+      "id": "diameter_mm",
+      "type": "number",
+      "label": {
+        "en": "Diameter",
+        "es": "Diámetro",
+        "fr": "Diamètre",
+        "pt": "Diâmetro"
+      },
+      "default": 0.711,
+      "min": 0.15,
+      "max": 3.5,
+      "unit": "mm",
+      "note": "The default is the first string of a classical set (source 0). The range is a convention."
+    }
+  ],
+  "interfaces": [
+    {
+      "id": "nut_end",
+      "label": {
+        "en": "Nut end",
+        "es": "Extremo de la cejuela",
+        "fr": "Extrémité côté sillet",
+        "pt": "Extremidade da pestana"
+      },
+      "geometry_type": "custom",
+      "size_key": "string-line",
+      "polarity": "male",
+      "symmetry": 1,
+      "frame": {
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "x_axis": [
+          1,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "id": "saddle_end",
+      "label": {
+        "en": "Saddle end",
+        "es": "Extremo del hueso",
+        "fr": "Extrémité côté chevalet",
+        "pt": "Extremidade do rastilho"
+      },
+      "geometry_type": "custom",
+      "size_key": "string-line",
+      "polarity": "male",
+      "symmetry": 1,
+      "parameters": [
+        "length_mm"
+      ],
+      "frame": {
+        "origin": [
+          "length_mm",
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "x_axis": [
+          1,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "envelope": {
+    "solids": [
+      {
+        "shape": "cylinder",
+        "base": [
+          0,
+          0,
+          0
+        ],
+        "axis": "x",
+        "radius": "diameter_mm / 2",
+        "length": "length_mm",
+        "from": [
+          "classical_gauge_1",
+          "classical_scale_length"
+        ]
+      }
+    ],
+    "parameters": [
+      "length_mm",
+      "diameter_mm"
+    ],
+    "note": "The string's gauge over its vibrating length, straight. The winding, the ball or tie and the runs past the nut and the saddle are left out."
+  },
+  "review_status": {
+    "state": "generated"
+  }
+}

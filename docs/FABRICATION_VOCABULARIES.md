@@ -21,7 +21,10 @@ and AAA cells and their contacts, SD cards, optical discs, the UMD cartridge, ar
 pushbuttons); `interface-sizes.machine-elements.json` holds the eight keys of machine structure,
 drives and display mounts the commons cartridges' size-key maps need (`square-tube-80mm`,
 `shaft-19mm-key-6mm`, `pin-10mm`, `m8-screw-joint`, `m6-screw-joint`, `m10-screw-joint`,
-`vesa-mis-d-75`, `vesa-mis-d-100`). The sheet commons' processes and material classes ship the same way, as data
+`vesa-mis-d-75`, `vesa-mis-d-100`);
+`interface-sizes.instrument-parts.json` holds the five keys of the parts of plucked string
+instruments (`fret-slot-0.6mm`, `string-line`, `tuner-hole-10mm`, `fingerboard-glue-face`,
+`nut-seat`). The sheet commons' processes and material classes ship the same way, as data
 nothing enforces yet: `processes.sheet.json` (`drag_knife`, `die_cut`, `crease`,
 `score`, `perforate`, `emboss_deboss`, `foil_stamp`, `print`; laser-cut paper is the
 existing `laser_2d`) and `material-classes.sheet.json` (`paper`, `board`, `eva-foam`,
