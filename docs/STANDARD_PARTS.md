@@ -406,8 +406,8 @@ command, so CI's Vocabulary step covers it with no workflow change:
 ```
 $ y4d-spec vocab
 …
-y4d-spec vocab standard-parts: parts=72 interfaces=159 failures=0
-standard_parts_status: parts=72 interfaces=159 dimensions=518 parameters=40 classes=26 review: signed=0 draft=72
+y4d-spec vocab standard-parts: parts=75 interfaces=163 failures=0
+standard_parts_status: parts=75 interfaces=163 dimensions=541 parameters=43 classes=29 review: signed=0 draft=75
 ```
 
 1. Schema-valid; the file is named for its `key`.

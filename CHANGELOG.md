@@ -65,7 +65,9 @@ found no other crash site. No rule changes.
 - What the sources do not give is left out and said so (`docs/STANDARD_PARTS.md`, "The bought
   parts of a fretted neck").
 
-Data only: no rule changes and no version bump.
+Data only: no rule changes and no version bump. `y4d-spec vocab`: standard parts go from 72 to
+75, fabrication entries from 165 to 170, interface-sizes from 94 to 99 entries and from 298 to
+306 cited dimensions.
 
 ### Graph core 1.0.1: the part parameter and a wrapper's foreign bindings (0.21.1)
 

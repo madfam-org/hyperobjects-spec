@@ -173,6 +173,7 @@ def test_axis_interfaces_put_the_body_on_the_side_their_polarity_says():
         "arcade-button-30mm.panel_mount": +1,
         "optical-disc-cd-120mm.centre_hole": -1,   # the hole runs +z from the read-out side,
         "optical-disc-dvd-120mm.centre_hole": -1,  # normal −z toward the hub
+        "tuning-machine.mount": +1,        # the post runs +z from the housing's seat
         "f-type-port.coupling": -1,        # as sma-bulkhead-jack.coupling: the nut covers the
                                            # thread behind the port's front face
     }
