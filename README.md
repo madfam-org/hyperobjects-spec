@@ -979,6 +979,14 @@ equal-tempered law puts it for its scale length, to 0.05 mm, at the defaults and
 preset. With `--render`, each contact is on its part and faces the player, and the summary
 carries `instrument=P/M ok, unverified=U, failures=F`.
 
+### Twin packs: an instrument as a program plays it
+
+`y4d-spec twin build <cartridge or assembly.json> --preset <file> --out <dir>` renders a cartridge
+or an assembly into one small GLB with a named node per part, a `twin.json` with the place of every
+string, fret, key and pad in millimetres, and a `PROVENANCE.json`. Bought parts are drawn from their
+catalogue envelopes. It refuses, and writes nothing, when a constraint fails or a declaration does
+not match the model. It needs the geometry extra. Contract: [`docs/TWIN_PACKS.md`](docs/TWIN_PACKS.md).
+
 ---
 
 ## Render environment
