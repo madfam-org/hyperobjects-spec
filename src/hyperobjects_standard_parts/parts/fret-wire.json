@@ -1,0 +1,178 @@
+{
+  "spec_version": 1,
+  "key": "fret-wire",
+  "category": "musical-instrument",
+  "name": {
+    "en": "Fret wire, 2.03 × 1.09 mm crown",
+    "es": "Alambre para trastes, corona de 2.03 × 1.09 mm",
+    "fr": "Fil de frette, couronne de 2,03 × 1,09 mm",
+    "pt": "Arame de traste, coroa de 2,03 × 1,09 mm"
+  },
+  "description": {
+    "en": "One fret: a length of drawn T-section wire, its crown on the fingerboard and its tang in the slot. The crown of .080 × .043 in that suppliers call medium and fit to many acoustic and classical guitars.",
+    "es": "Un traste: un tramo de alambre estirado de sección en T, con la corona sobre el diapasón y la espiga en la ranura. La corona de .080 × .043 pulgadas que los proveedores llaman mediana y montan en muchas guitarras acústicas y clásicas.",
+    "fr": "Une frette : une longueur de fil étiré à section en T, la couronne sur la touche et le pied dans la rainure. La couronne de .080 × .043 pouce que les fournisseurs appellent moyenne et posent sur beaucoup de guitares acoustiques et classiques.",
+    "pt": "Um traste: um comprimento de arame trefilado de secção em T, com a coroa sobre a escala e a espiga na ranhura. A coroa de .080 × .043 polegada que os fornecedores chamam média e montam em muitas violas acústicas e clássicas."
+  },
+  "governing": {
+    "kind": "class",
+    "designation": "Fret wire with a .080 × .043 in (2.03 × 1.09 mm) crown",
+    "source": 0
+  },
+  "sources": [
+    {
+      "title": "Fret wire specification table, a wire mill's page",
+      "url": "https://jescarmusic.com/pages/fret-wire-specifications",
+      "accessed": "2026-12-19",
+      "supports": "most profiles have a standard 0.020 in tang width, for a 0.023 in slot; a .080 × .043 in (2.03 × 1.09 mm) crown with a 0.0200 in tang; 25-piece sets are 2.75 in long",
+      "publisher": "Fret wire mill"
+    },
+    {
+      "title": "Medium/medium nickel-silver fret wire, a luthier supplier's listing",
+      "url": "https://www.cbgitty.com/guitar-instrument-parts/medium-medium-nickel-silver-fret-wire-6-ft/",
+      "accessed": "2026-12-19",
+      "supports": "crown height .043 in (1.09 mm), crown width .080 in (2.03 mm), tang depth .050 in (1.27 mm); a .023 in slot is recommended",
+      "publisher": "Luthier supplier"
+    },
+    {
+      "title": "Fret wire, 2.03 mm crown, larger tang, a guitar maker's shop listing",
+      "url": "https://www.chrisalsopguitar.co.uk/shop/guitar-tools/guitar-fret-wire-PF001-203-largerTang",
+      "accessed": "2026-12-19",
+      "supports": "crown width 2.03 mm, crown height 1.09 mm, tang height 1.91 mm, tang width at the base 0.55 mm; slot depth about 1.9 mm",
+      "publisher": "Guitar maker"
+    }
+  ],
+  "frame_convention": "Origin on the seat plane, the crown's underside, at the wire's mid-length and mid-width. +x runs along the wire, +z up through the crown, and the tang runs down to −z. The wire is straight; pressed into a curved fingerboard a real one is bent to it.",
+  "dimensions": {
+    "crown_width": {
+      "value": 2.03,
+      "unit": "mm",
+      "source": 0,
+      "note": ".080 in; three sources agree"
+    },
+    "crown_height": {
+      "value": 1.09,
+      "unit": "mm",
+      "source": 0,
+      "note": ".043 in; three sources agree"
+    },
+    "tang_width": {
+      "value": 0.508,
+      "unit": "mm",
+      "source": 0,
+      "note": "0.0200 in, without the barbs; source 2's larger tang is 0.55 mm at its base"
+    },
+    "slot_width": {
+      "value": 0.584,
+      "unit": "mm",
+      "source": 0,
+      "note": "0.023 in, the slot for a 0.020 in tang; source 1 recommends it for its wire with this crown"
+    },
+    "tang_depth": {
+      "value": 1.27,
+      "unit": "mm",
+      "source": 1,
+      "note": ".050 in on this listing. Wires with this crown differ: source 2 is 1.91 mm, so cut the slot for the wire in hand"
+    },
+    "set_length": {
+      "value": 69.85,
+      "unit": "mm",
+      "source": 0,
+      "note": "2.75 in, the length of a piece in a 25-piece set"
+    }
+  },
+  "parameters": [
+    {
+      "id": "length_mm",
+      "type": "number",
+      "label": {
+        "en": "Cut length",
+        "es": "Longitud de corte",
+        "fr": "Longueur de coupe",
+        "pt": "Comprimento de corte"
+      },
+      "default": 52,
+      "min": 20,
+      "max": 100,
+      "unit": "mm",
+      "note": "A convention: the width of a classical fingerboard at the nut. A fret is cut to the width of the fingerboard where it sits."
+    }
+  ],
+  "interfaces": [
+    {
+      "id": "seat",
+      "label": {
+        "en": "Crown seat and tang",
+        "es": "Asiento de la corona y espiga",
+        "fr": "Assise de la couronne et pied",
+        "pt": "Assento da coroa e espiga"
+      },
+      "geometry_type": "rail",
+      "size_key": "fret-slot-0.6mm",
+      "polarity": "male",
+      "symmetry": 2,
+      "frame": {
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          -1
+        ],
+        "x_axis": [
+          1,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "envelope": {
+    "solids": [
+      {
+        "shape": "box",
+        "min": [
+          "-length_mm / 2",
+          -1.015,
+          0
+        ],
+        "max": [
+          "length_mm / 2",
+          1.015,
+          1.09
+        ],
+        "from": [
+          "crown_width",
+          "crown_height"
+        ]
+      },
+      {
+        "shape": "box",
+        "min": [
+          "-length_mm / 2",
+          -0.254,
+          -1.27
+        ],
+        "max": [
+          "length_mm / 2",
+          0.254,
+          0
+        ],
+        "from": [
+          "tang_width",
+          "tang_depth"
+        ]
+      }
+    ],
+    "parameters": [
+      "length_mm"
+    ],
+    "note": "The crown's bounding box over the cut length, and the tang below it. The crown's dome, the tang's barbs and the bend to a curved fingerboard are left out: no source read gives the dome's section."
+  },
+  "review_status": {
+    "state": "generated"
+  }
+}

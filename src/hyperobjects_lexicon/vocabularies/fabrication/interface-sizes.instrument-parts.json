@@ -1,0 +1,256 @@
+{
+  "spec_version": 1,
+  "vocabulary": "interface-sizes",
+  "description": "Supplement of the interface-sizes vocabulary: the size keys of the parts of plucked string instruments (a fret in its slot, a string at its end, a tuning machine in its hole, a fingerboard on its neck and a nut on its seat). Same rules as the base: two interfaces mate only when their resolved size keys are EQUAL, and every dimension cites a public source. Merged into interface-sizes when the vocabulary is loaded.",
+  "review": {
+    "state": "generated",
+    "note": "Keys, labels and definitions drafted in one pass by an agent on 2026-12-19. No language facet has had a native review; Spanish is the bar a reviewer should read first. Facts were read from the cited sources on the access date."
+  },
+  "entries": [
+    {
+      "key": "fret-slot-0.6mm",
+      "label": {
+        "en": "Fret slot, 0.6 mm",
+        "es": "Ranura para traste de 0.6 mm",
+        "fr": "Rainure de frette de 0,6 mm",
+        "pt": "Ranhura de traste de 0,6 mm"
+      },
+      "definition": {
+        "en": "The slot of a fingerboard that takes the tang of a fret wire with a 0.020 in tang, and that tang. The key fixes the slot's width; its depth follows the wire in hand.",
+        "es": "La ranura de un diapasón que recibe la espiga de un alambre para trastes con espiga de 0.020 pulgadas, y esa espiga. La clave fija el ancho de la ranura; la profundidad depende del alambre que se use.",
+        "fr": "La rainure d'une touche qui reçoit le pied d'un fil de frette à pied de 0,020 pouce, et ce pied. La clé fixe la largeur de la rainure ; sa profondeur suit le fil employé.",
+        "pt": "A ranhura de uma escala que recebe a espiga de um arame de traste com espiga de 0,020 polegada, e essa espiga. A chave fixa a largura da ranhura; a profundidade segue o arame usado."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "rail",
+      "dimensions": {
+        "slot_width": {
+          "value": 0.584,
+          "unit": "mm",
+          "source": 0,
+          "note": "0.023 in: source 0 recommends it for a 0.020 in tang, and source 1 for its own wire"
+        },
+        "tang_width": {
+          "value": 0.508,
+          "unit": "mm",
+          "source": 0,
+          "note": "0.020 in"
+        }
+      },
+      "sources": [
+        {
+          "title": "Fret wire specification table, a wire mill's page",
+          "url": "https://jescarmusic.com/pages/fret-wire-specifications",
+          "accessed": "2026-12-19",
+          "supports": "most profiles have a standard 0.020 in tang width, for a 0.023 in slot; a .080 × .043 in (2.03 × 1.09 mm) crown with a 0.0200 in tang; 25-piece sets are 2.75 in long",
+          "publisher": "Fret wire mill"
+        },
+        {
+          "title": "Medium/medium nickel-silver fret wire, a luthier supplier's listing",
+          "url": "https://www.cbgitty.com/guitar-instrument-parts/medium-medium-nickel-silver-fret-wire-6-ft/",
+          "accessed": "2026-12-19",
+          "supports": "crown height .043 in (1.09 mm), crown width .080 in (2.03 mm), tang depth .050 in (1.27 mm); a .023 in slot is recommended",
+          "publisher": "Luthier supplier"
+        }
+      ],
+      "notes": "Framed on the fingerboard's face over the slot's middle: the crown's underside seats there. Female is the slot, male the wire. Symmetry 2: a fret can go in either way round."
+    },
+    {
+      "key": "string-line",
+      "label": {
+        "en": "String end",
+        "es": "Extremo de cuerda",
+        "fr": "Extrémité de corde",
+        "pt": "Extremidade de corda"
+      },
+      "definition": {
+        "en": "Where the vibrating length of a string begins or ends, and the instrument's statement of that point. The key fixes no gauge and no tuning.",
+        "es": "Donde empieza o termina la longitud vibrante de una cuerda, y el punto que el instrumento declara para ello. La clave no fija calibre ni afinación.",
+        "fr": "Le point où commence ou finit la longueur vibrante d'une corde, et l'énoncé de ce point par l'instrument. La clé ne fixe ni tirant ni accord.",
+        "pt": "Onde começa ou acaba o comprimento vibrante de uma corda, e o ponto que o instrumento declara para isso. A chave não fixa calibre nem afinação."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "custom",
+      "dimensions": {
+        "thinnest_classical": {
+          "value": 0.711,
+          "unit": "mm",
+          "source": 0,
+          "note": ".028 in, the thinnest string of a classical set: an example, not a limit"
+        },
+        "thickest_classical": {
+          "value": 1.092,
+          "unit": "mm",
+          "source": 0,
+          "note": ".043 in, the thickest: an example, not a limit"
+        }
+      },
+      "sources": [
+        {
+          "title": "Classical nylon guitar strings, a string maker's gauge table",
+          "url": "https://www.martinguitar.com/strings/classical/classical-nylon-guitar-strings.html",
+          "accessed": "2026-12-19",
+          "supports": "normal and hard tension: E .028, B .032, G .040, D .030, A .035, E .043 in",
+          "publisher": "String maker"
+        },
+        {
+          "title": "Which strings a retailer fits to its classical guitars",
+          "url": "https://www.artistguitars.com.au/blog/what-strings-are-on-your-artist-guitar/1713",
+          "accessed": "2026-12-19",
+          "supports": "a normal tension classical set: .028, .0322, .0403, .029, .035, .043 in",
+          "publisher": "Guitar retailer"
+        }
+      ],
+      "notes": "Female is the instrument's point, male the string. Framed on the string's axis with the normal away from the fingerboard on the instrument's side and x toward the saddle, so symmetry 1. The point is in the air above the neck, so no render can verify the frame against a face."
+    },
+    {
+      "key": "tuner-hole-10mm",
+      "label": {
+        "en": "Tuning machine hole, 10 mm",
+        "es": "Barreno para maquinaria de 10 mm",
+        "fr": "Trou de mécanique de 10 mm",
+        "pt": "Furo de tarraxa de 10 mm"
+      },
+      "definition": {
+        "en": "The round hole through a solid headstock for a modern tuning machine, and the shank and seat of that machine.",
+        "es": "El barreno redondo que atraviesa un clavijero macizo para una maquinaria moderna, y el vástago y el asiento de esa maquinaria.",
+        "fr": "Le trou rond à travers une tête pleine pour une mécanique moderne, et la tige et l'assise de cette mécanique.",
+        "pt": "O furo redondo que atravessa uma cabeça maciça para uma tarraxa moderna, e a haste e o assento dessa tarraxa."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "socket",
+      "dimensions": {
+        "hole_diameter": {
+          "value": 10,
+          "unit": "mm",
+          "source": 0,
+          "note": "sold as 10 mm or 13/32 in (10.3 mm)"
+        }
+      },
+      "sources": [
+        {
+          "title": "Closed tuning machine for a 10 mm hole, the manufacturer's dimension drawing (revision of 2020-10-03)",
+          "url": "https://docs.hipshotproducts.com/6EN0_CLASSIC_CLOSED_DIMENSIONS.pdf",
+          "accessed": "2026-12-19",
+          "supports": "string post hole 13/32 in (10 mm); housing 0.529 in (13.4 mm) by 0.891 in (22.6 mm) with its screw ear and 0.356 in (9.0 mm) deep; post centre to the housing's far edge 0.472 in (12.0 mm); post centre to screw hole 0.313 in (7.9 mm); from the housing's seat to the string hole 19, 20 or 21 mm; from the string hole to the post's tip 0.217 in (5.5 mm); headstock 0.500 in (12.7 mm) thick at least and 14.7, 15.7 or 16.0 mm at most; tolerance ±.005 in",
+          "publisher": "Tuning machine manufacturer"
+        },
+        {
+          "title": "Peghead hole sizes, a tuning machine manufacturer's support page",
+          "url": "https://hipshot.zendesk.com/hc/en-us/articles/360020922232-How-do-I-know-the-size-of-my-peghead-hole",
+          "accessed": "2026-12-19",
+          "supports": "13/32 in (10 mm) is the modern standard hole size for most contemporary tuners; 11/32 in (8.5 mm) the vintage one",
+          "publisher": "Tuning machine manufacturer"
+        },
+        {
+          "title": "Non-locking guitar tuning machines, 3 + 3, a second manufacturer's specification",
+          "url": "https://www.guyker.com/products/1-set-guyker-guitar-machine-heads-big-handle-tuners-gold/",
+          "accessed": "2026-12-19",
+          "supports": "peg hole 10 mm; string post diameter 6 mm; largest string gauge 1.8 mm",
+          "publisher": "A second tuning machine manufacturer"
+        }
+      ],
+      "notes": "Framed on the back of the headstock, where the housing seats, with the normal out of the back on the female side. Symmetry 1: the button must point past the edge. The 8.5 mm vintage hole is another key, not written yet."
+    },
+    {
+      "key": "fingerboard-glue-face",
+      "label": {
+        "en": "Fingerboard glue face",
+        "es": "Cara de pegado del diapasón",
+        "fr": "Face de collage de la touche",
+        "pt": "Face de colagem da escala"
+      },
+      "definition": {
+        "en": "The flat top of a neck and the flat underside of its fingerboard, framed on the centreline. The key fixes that the faces are flat and where they are framed, not their width: the two parts state their own.",
+        "es": "La cara superior plana de un mástil y la cara inferior plana de su diapasón, con el marco en la línea central. La clave fija que las caras son planas y dónde se enmarcan, no su ancho: cada pieza declara el suyo.",
+        "fr": "Le dessus plat d'un manche et le dessous plat de sa touche, repérés sur l'axe. La clé fixe que les faces sont planes et où elles sont repérées, pas leur largeur : chaque pièce énonce la sienne.",
+        "pt": "A face superior plana de um braço e a face inferior plana da sua escala, referenciadas na linha central. A chave fixa que as faces são planas e onde se referenciam, não a largura: cada peça declara a sua."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "classical_width_at_nut": {
+          "value": 52,
+          "unit": "mm",
+          "source": 0,
+          "note": "the usual classical width: an example, not a limit; source 1 agrees"
+        },
+        "classical_width_at_12th_fret": {
+          "value": 62,
+          "unit": "mm",
+          "source": 0,
+          "note": "an example, not a limit"
+        }
+      },
+      "sources": [
+        {
+          "title": "A fretted fingerboard product for classical guitars, its specification",
+          "url": "https://www.microtonalguitar.org/product-page/adjustable-microtonal-classical-guitar-fretboard",
+          "accessed": "2026-12-19",
+          "supports": "19 frets; 52 mm at the nut, 62 mm at the 12th fret, 66 mm at the sound hole; 650 mm scale; 450 mm long, 6 mm thick",
+          "publisher": "Instrument maker"
+        },
+        {
+          "title": "Parts of the classical guitar",
+          "url": "https://richterguitar.com/classical-guitar/parts-of-the-classical-guitar-names-descriptions-images/",
+          "accessed": "2026-12-19",
+          "supports": "most standard classical necks: 52 mm wide at the nut, 650 mm scale length, 19 frets, joined to the body at the 12th fret; most fingerboards are flat",
+          "publisher": "Guitar teacher's site"
+        }
+      ],
+      "notes": "Neutral on both sides would not say which is the neck; here the neck is female and the fingerboard male. Framed 20 mm from the nut toward the saddle, x toward the saddle, symmetry 1."
+    },
+    {
+      "key": "nut-seat",
+      "label": {
+        "en": "Nut seat",
+        "es": "Asiento de la cejuela",
+        "fr": "Assise du sillet",
+        "pt": "Assento da pestana"
+      },
+      "definition": {
+        "en": "The flat ledge at the head end of a fingerboard where the nut stands, and the nut's underside. The key fixes no width and no thickness.",
+        "es": "La repisa plana al extremo del clavijero, junto al diapasón, donde se apoya la cejuela, y la cara inferior de la cejuela. La clave no fija ancho ni espesor.",
+        "fr": "Le replat à l'extrémité de la touche, côté tête, où se tient le sillet, et le dessous du sillet. La clé ne fixe ni largeur ni épaisseur.",
+        "pt": "O ressalto plano na ponta da escala, do lado da cabeça, onde assenta a pestana, e a face inferior da pestana. A chave não fixa largura nem espessura."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "classical_width": {
+          "value": 52,
+          "unit": "mm",
+          "source": 0,
+          "note": "the usual classical nut: an example, not a limit; source 1 agrees"
+        }
+      },
+      "sources": [
+        {
+          "title": "Scale length and neck size, a classical guitar dealer's guide",
+          "url": "https://www.xguitars.com/pages/scale-length-and-neck-size",
+          "accessed": "2026-12-19",
+          "supports": "the standard full-size classical guitar is 650 mm and 52 mm",
+          "publisher": "Classical guitar dealer"
+        },
+        {
+          "title": "Parts of the classical guitar",
+          "url": "https://richterguitar.com/classical-guitar/parts-of-the-classical-guitar-names-descriptions-images/",
+          "accessed": "2026-12-19",
+          "supports": "most standard classical necks: 52 mm wide at the nut, 650 mm scale length, 19 frets, joined to the body at the 12th fret; most fingerboards are flat",
+          "publisher": "Guitar teacher's site"
+        }
+      ],
+      "notes": "Female is the neck, male the nut. Framed at the middle of the nut's thickness on the centreline, x toward the saddle, symmetry 1."
+    }
+  ]
+}

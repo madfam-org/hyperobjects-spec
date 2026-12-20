@@ -1,0 +1,212 @@
+{
+  "spec_version": 1,
+  "key": "tuning-machine",
+  "category": "musical-instrument",
+  "name": {
+    "en": "Tuning machine, closed, for a 10 mm hole",
+    "es": "Maquinaria de afinación cerrada, para barreno de 10 mm",
+    "fr": "Mécanique d'accordage fermée, pour trou de 10 mm",
+    "pt": "Tarraxa fechada, para furo de 10 mm"
+  },
+  "description": {
+    "en": "One geared tuner for a solid headstock: a closed housing on the back, held by a nut on the front and one screw, with a post that stands up through the face. The drawing read is of a post whose string hole is 19 mm above the housing's seat.",
+    "es": "Un afinador con engranes para un clavijero macizo: una caja cerrada por detrás, sujeta con una tuerca al frente y un tornillo, con un poste que asoma por la cara. El plano consultado es de un poste con el orificio de la cuerda a 19 mm del asiento de la caja.",
+    "fr": "Une mécanique à engrenage pour tête pleine : un carter fermé à l'arrière, tenu par un écrou à l'avant et une vis, avec un axe qui dépasse de la face. Le plan lu est celui d'un axe dont le trou de corde est à 19 mm de l'assise du carter.",
+    "pt": "Uma tarraxa com engrenagem para uma cabeça maciça: uma caixa fechada atrás, presa por uma porca à frente e um parafuso, com um poste que sai pela face. O desenho lido é de um poste com o furo da corda a 19 mm do assento da caixa."
+  },
+  "governing": {
+    "kind": "class",
+    "designation": "Closed tuning machine for a 13/32 in (10 mm) headstock hole",
+    "source": 0
+  },
+  "sources": [
+    {
+      "title": "Closed tuning machine for a 10 mm hole, the manufacturer's dimension drawing (revision of 2020-10-03)",
+      "url": "https://docs.hipshotproducts.com/6EN0_CLASSIC_CLOSED_DIMENSIONS.pdf",
+      "accessed": "2026-12-19",
+      "supports": "string post hole 13/32 in (10 mm); housing 0.529 in (13.4 mm) by 0.891 in (22.6 mm) with its screw ear and 0.356 in (9.0 mm) deep; post centre to the housing's far edge 0.472 in (12.0 mm); post centre to screw hole 0.313 in (7.9 mm); from the housing's seat to the string hole 19, 20 or 21 mm; from the string hole to the post's tip 0.217 in (5.5 mm); headstock 0.500 in (12.7 mm) thick at least and 14.7, 15.7 or 16.0 mm at most; tolerance ±.005 in",
+      "publisher": "Tuning machine manufacturer"
+    },
+    {
+      "title": "Peghead hole sizes, a tuning machine manufacturer's support page",
+      "url": "https://hipshot.zendesk.com/hc/en-us/articles/360020922232-How-do-I-know-the-size-of-my-peghead-hole",
+      "accessed": "2026-12-19",
+      "supports": "13/32 in (10 mm) is the modern standard hole size for most contemporary tuners; 11/32 in (8.5 mm) the vintage one",
+      "publisher": "Tuning machine manufacturer"
+    },
+    {
+      "title": "Non-locking guitar tuning machines, 3 + 3, a second manufacturer's specification",
+      "url": "https://www.guyker.com/products/1-set-guyker-guitar-machine-heads-big-handle-tuners-gold/",
+      "accessed": "2026-12-19",
+      "supports": "peg hole 10 mm; string post diameter 6 mm; largest string gauge 1.8 mm",
+      "publisher": "A second tuning machine manufacturer"
+    }
+  ],
+  "frame_convention": "Origin on the post's axis, on the housing's seat: the face that lies on the back of the headstock. +z runs up the post, through the headstock to the front. The housing is at z < 0 and reaches 12 mm from the post toward −x; the button is on the −y side, past the edge of the headstock.",
+  "dimensions": {
+    "hole_diameter": {
+      "value": 10,
+      "unit": "mm",
+      "source": 0,
+      "note": "13/32 in, 10.3 mm exactly; the modern standard (source 1), and source 2 agrees"
+    },
+    "housing_height": {
+      "value": 13.4,
+      "unit": "mm",
+      "source": 0,
+      "note": "0.529 in across the housing, along the button's shaft; the post is at its middle"
+    },
+    "housing_reach": {
+      "value": 12.0,
+      "unit": "mm",
+      "source": 0,
+      "note": "0.472 in from the post's centre to the housing's far edge"
+    },
+    "housing_depth": {
+      "value": 9.0,
+      "unit": "mm",
+      "source": 0,
+      "note": "0.356 in"
+    },
+    "screw_offset": {
+      "value": 7.9,
+      "unit": "mm",
+      "source": 0,
+      "note": "0.313 in from the post's centre to the screw hole's"
+    },
+    "string_hole_height": {
+      "value": 19.0,
+      "unit": "mm",
+      "source": 0,
+      "note": "0.748 in from the housing's seat, the shortest of three posts (19, 20 and 21)"
+    },
+    "post_tip": {
+      "value": 5.5,
+      "unit": "mm",
+      "source": 0,
+      "note": "0.217 in from the string hole to the post's tip"
+    },
+    "headstock_min": {
+      "value": 12.7,
+      "unit": "mm",
+      "source": 0,
+      "note": "0.500 in, the thinnest headstock it clamps"
+    },
+    "headstock_max": {
+      "value": 14.7,
+      "unit": "mm",
+      "source": 0,
+      "note": "0.580 in, the thickest for the 19 mm post"
+    },
+    "post_diameter": {
+      "value": 6,
+      "unit": "mm",
+      "source": 2,
+      "note": "a second maker's figure: the drawing of source 0 does not state it"
+    }
+  },
+  "interfaces": [
+    {
+      "id": "mount",
+      "label": {
+        "en": "Post and housing seat",
+        "es": "Poste y asiento de la caja",
+        "fr": "Axe et assise du carter",
+        "pt": "Poste e assento da caixa"
+      },
+      "geometry_type": "socket",
+      "size_key": "tuner-hole-10mm",
+      "polarity": "male",
+      "symmetry": 1,
+      "frame": {
+        "origin": [
+          0,
+          0,
+          0
+        ],
+        "normal": [
+          0,
+          0,
+          1
+        ],
+        "x_axis": [
+          1,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "envelope": {
+    "solids": [
+      {
+        "shape": "box",
+        "min": [
+          -12.0,
+          -6.7,
+          -9.0
+        ],
+        "max": [
+          0,
+          6.7,
+          0
+        ],
+        "from": [
+          "housing_reach",
+          "housing_height",
+          "housing_depth"
+        ]
+      },
+      {
+        "shape": "cylinder",
+        "base": [
+          0,
+          0,
+          -9.0
+        ],
+        "axis": "z",
+        "radius": 6.7,
+        "length": 9.0,
+        "from": [
+          "housing_height",
+          "housing_depth"
+        ]
+      },
+      {
+        "shape": "cylinder",
+        "base": [
+          0,
+          0,
+          0
+        ],
+        "axis": "z",
+        "radius": 5,
+        "length": 12.7,
+        "from": [
+          "hole_diameter",
+          "headstock_min"
+        ]
+      },
+      {
+        "shape": "cylinder",
+        "base": [
+          0,
+          0,
+          0
+        ],
+        "axis": "z",
+        "radius": 3,
+        "length": 24.5,
+        "from": [
+          "post_diameter",
+          "string_hole_height",
+          "post_tip"
+        ]
+      }
+    ],
+    "note": "The housing, rounded about the post; the shank that fills the hole through the thinnest headstock; and the post to its tip. The button and its shaft, the screw ear and the front nut and washer are left out: no source read gives their sizes on this part."
+  },
+  "review_status": {
+    "state": "generated"
+  }
+}

@@ -58,7 +58,7 @@
         "battery",
         "magnet",
         "cord",
-        "media"
+        "media", "musical-instrument"
       ]
     },
     "status": {

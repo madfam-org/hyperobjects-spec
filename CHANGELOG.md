@@ -54,6 +54,21 @@ reports the malformed document as itself. A type-mutation sweep of every top-lev
 the first node of three graph fixtures, through `all_structure_rules` and `check_cartridge`,
 found no other crash site. No rule changes.
 
+### Standard parts for a fretted neck: a string, a fret wire, a tuning machine
+
+- **Three entries** in the standard-parts catalog, in a new category `musical-instrument`:
+  `fret-wire` (a 2.03 × 1.09 mm crown, `length_mm`), `instrument-string` (`length_mm`,
+  `diameter_mm`) and `tuning-machine` (closed, for a 10 mm hole). Each has an envelope of cited
+  dimensions, so an assembly checks them for collision and a program can draw them.
+- **Five size keys** in a new supplement, `interface-sizes.instrument-parts.json`:
+  `fret-slot-0.6mm`, `string-line`, `tuner-hole-10mm`, `fingerboard-glue-face` and `nut-seat`.
+- What the sources do not give is left out and said so (`docs/STANDARD_PARTS.md`, "The bought
+  parts of a fretted neck").
+
+Data only: no rule changes and no version bump. `y4d-spec vocab`: standard parts go from 72 to
+75, fabrication entries from 165 to 170, interface-sizes from 94 to 99 entries and from 298 to
+306 cited dimensions.
+
 ### Graph core 1.0.1: the part parameter and a wrapper's foreign bindings (0.21.1)
 
 The RFC 0067 P1 pre-check ran the keystone's 1.2 rules over a mechanical wrapper for every

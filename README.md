@@ -1748,12 +1748,12 @@ interface sizes are one), validated by their own schema
 <!-- counts:fabrication-status:start -->
 ```
 $ y4d-spec vocab   # second verdict
-y4d-spec vocab fabrication: vocabularies=5 entries=165 failures=0
+y4d-spec vocab fabrication: vocabularies=5 entries=170 failures=0
 fabrication_status[processes]: entries=15 cited=14 dimensions=0 provisional=0 review: signed=0 draft=15
 fabrication_status[material-classes]: entries=26 cited=26 dimensions=0 provisional=0 review: signed=0 draft=26
 fabrication_status[process-parameters]: entries=17 cited=17 dimensions=0 provisional=0 review: signed=0 draft=17
 fabrication_status[fabrication-capabilities]: entries=13 cited=2 dimensions=0 provisional=0 review: signed=0 draft=13
-fabrication_status[interface-sizes]: entries=94 cited=94 dimensions=298 provisional=6 review: signed=0 draft=94
+fabrication_status[interface-sizes]: entries=99 cited=99 dimensions=306 provisional=6 review: signed=0 draft=99
 ```
 <!-- counts:fabrication-status:end -->
 
@@ -1801,7 +1801,7 @@ frames = interface_frames(load_part("extrusion-2020"),
 
 The lane — schema, citations, membership of every `size_key`, frames evaluating at the
 defaults and at every parameter bound, exact unit and orthogonal axes — is the third
-verdict of `y4d-spec vocab` (`vocab standard-parts: parts=72 interfaces=159 failures=0`).
+verdict of `y4d-spec vocab` (`vocab standard-parts: parts=75 interfaces=163 failures=0`).
 [`docs/STANDARD_PARTS.md`](docs/STANDARD_PARTS.md) has the per-part table, the polarity
 convention and how to add a part.
 

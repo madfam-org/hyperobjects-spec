@@ -152,6 +152,9 @@ size key's.
 | `sd-card`, `microsd-card` | standard (category `media`; cited through maker datasheets) | `body` → `sd-card` / `microsd-card` male, sym 1 | — | Transcend, Swissbit; Kingston, Transcend |
 | `optical-disc-cd-120mm`, `optical-disc-dvd-120mm` | standard (category `media`) | `centre_hole` → `optical-disc-centre-hole-15mm` female, sym 0<br>`outline` → `optical-disc-120mm` male, sym 0 | — | Ecma (ECMA-130, ECMA-267) |
 | `umd-cartridge` | standard (category `media`) | `case` → `umd-cartridge` male, sym 1 | — | Ecma (ECMA-365) |
+| `fret-wire` | class (category `musical-instrument`) | `seat` → `fret-slot-0.6mm` male, sym 2 | `length_mm` | a wire mill, a luthier supplier, a guitar maker |
+| `instrument-string` | class (category `musical-instrument`) | `nut_end`, `saddle_end` → `string-line` male, sym 1 | `length_mm`, `diameter_mm` | a string maker, a retailer, two guides |
+| `tuning-machine` | class (category `musical-instrument`) | `mount` → `tuner-hole-10mm` male, sym 1 | — | a manufacturer's drawing, a second maker |
 
 ### Paper electronics and paper fastening (the sheet commons)
 
@@ -212,6 +215,28 @@ The twenty-five size keys these parts need ship in their own supplement,
 as the CR2032's do, so a reversed cell cannot mate its bay. A CD and a DVD share
 `optical-disc-120mm` and `optical-disc-centre-hole-15mm`, because both standards give the
 same diameter, hole and maximum rim thickness.
+
+### The bought parts of a fretted neck
+
+Three parts a guitar, a bass and a ukulele neck are bought with, not made: the fret wire, the
+strings and the tuning machines. They are `standard` components of an instrument's assembly, so
+they reach its bill of materials and never its print list, and `y4d-spec` draws them from their
+envelopes. The category `musical-instrument` is new, for them.
+
+- **`fret-wire`.** The crown of .080 × .043 in (2.03 × 1.09 mm), on which three sources agree, with
+  the common 0.020 in tang in a 0.023 in slot. The depth of the tang is where wires with this
+  crown differ: 1.27 mm on the listing the entry follows, 1.91 mm on another. The envelope is
+  straight; pressed into a curved fingerboard a real wire is bent to it.
+- **`instrument-string`.** The vibrating length, as a cylinder at the string's gauge. The six gauges
+  of a classical set are dimensions of the entry; `diameter_mm` and `length_mm` are the choice.
+- **`tuning-machine`.** A closed machine for the modern 10 mm hole, from one manufacturer's dimension
+  drawing; the post's diameter, which that drawing leaves out, is a second maker's. Its button is
+  not drawn: no source read gives its size on this part.
+- **Not written yet** (no source read publishes the facts well enough): the section of a fret's
+  dome, a tuner's button and nut, tuners for a slotted head and for the 8.5 mm hole, bass tuners,
+  steel and bass string sets, a truss rod.
+
+Their five size keys ship in `interface-sizes.instrument-parts.json`.
 
 ### The blind joint (2020 frames joined without brackets)
 
@@ -298,6 +323,9 @@ Frame conventions, in brief (each entry's `frame_convention` is the full stateme
 | `optical-disc-cd-120mm`, `optical-disc-dvd-120mm` | centre of the hole on the read-out side; +z through to the label side |
 | `umd-cartridge` | centre of the L3 × L1 bounding rectangle on one main face; ECMA-365 Figure 7's front view looks along −z, +y toward the R1 arc |
 | `arcade-button-24mm`, `arcade-button-30mm` | centre of the bezel's underside; +z up out of the panel |
+| `fret-wire` | the crown's underside at mid-length; +x along the wire, +z up through the crown |
+| `instrument-string` | the string's axis at its nut end; +x to the saddle end at `length_mm`, +z away from the fingerboard |
+| `tuning-machine` | the post's axis on the housing's seat (the back of the headstock); +z up the post to the front, the housing toward −x, the button toward −y |
 
 ### Interface sizes added for the catalog
 
@@ -359,6 +387,17 @@ rest on one maker's figures):
 | `optical-disc-centre-hole-15mm` | Ø15.0 (+0.1 CD, +0.15 DVD) | ECMA-130, ECMA-267 |
 | `umd-cartridge` | case 65 × 64 × 4.35 max | ECMA-365 |
 
+The five keys of the parts of plucked string instruments ship in
+`interface-sizes.instrument-parts.json`:
+
+| Key | Facts | Source |
+|---|---|---|
+| `fret-slot-0.6mm` | slot 0.023 in (0.584) for a 0.020 in (0.508) tang; sym 2 | a wire mill, a luthier supplier |
+| `string-line` | where a vibrating length begins or ends; gauges .028 to .043 in as examples, not limits; sym 1 | a string maker, a retailer |
+| `tuner-hole-10mm` | hole 10 mm, framed on the back of the headstock; sym 1 | a manufacturer's drawing and support page |
+| `fingerboard-glue-face` | flat faces, framed 20 mm from the nut on the centreline; widths as examples; sym 1 | two guides |
+| `nut-seat` | flat ledge, framed at the middle of the nut's thickness; sym 1 | two guides |
+
 ## What the lane checks
 
 `hyperobjects_standard_parts.check` runs as the third verdict of the existing `vocab`
@@ -367,8 +406,8 @@ command, so CI's Vocabulary step covers it with no workflow change:
 ```
 $ y4d-spec vocab
 …
-y4d-spec vocab standard-parts: parts=72 interfaces=159 failures=0
-standard_parts_status: parts=72 interfaces=159 dimensions=518 parameters=40 classes=26 review: signed=0 draft=72
+y4d-spec vocab standard-parts: parts=75 interfaces=163 failures=0
+standard_parts_status: parts=75 interfaces=163 dimensions=541 parameters=43 classes=29 review: signed=0 draft=75
 ```
 
 1. Schema-valid; the file is named for its `key`.
@@ -459,6 +498,9 @@ no cited dimension bounds is left out and `note` says so — never guessed.
 | `cell-aa`, `cell-aaa` | a cylinder at the maximum diameter and height | the pip and shoulder as separate steps |
 | `sd-card`, `microsd-card`, `umd-cartridge` | a box at the nominal (the UMD's bounding, maximum-thickness) size | chamfers, notches, the slider, the UMD's arcs and holes |
 | `optical-disc-cd-120mm`, `optical-disc-dvd-120mm` | a cylinder at Ø120 and the 1.5 maximum rim height | the centre hole |
+| `fret-wire` | the crown's bounding box over `length_mm`, and the tang below it | the crown's dome, the tang's barbs, the bend to a curved board |
+| `instrument-string` | a cylinder at `diameter_mm` over `length_mm` | the winding, the ball or tie, the runs past the nut and the saddle |
+| `tuning-machine` | the housing, the shank through the thinnest headstock, the post to its tip | the button and its shaft, the screw ear, the front nut |
 
 **No envelope yet** (no source the entry cites bounds the body): `microswitch-d2f` (no
 body height), `tnut-2020-m5` and `tnut-2020-m3` (no nut height under the face), `motor-2207` (whether
