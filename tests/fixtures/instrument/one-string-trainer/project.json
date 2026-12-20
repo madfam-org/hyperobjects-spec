@@ -1,0 +1,685 @@
+{
+  "project": {
+    "name": "One-String Trainer",
+    "slug": "one-string-trainer",
+    "version": "1.0.0",
+    "engine": "cadquery",
+    "difficulty": "beginner",
+    "description": {
+      "en": "A test cartridge for the playable-part vocabulary: one string over a board with up to five frets, one hinged key and one pad.",
+      "es": "Un cartucho de prueba para el vocabulario de partes tocables: una cuerda sobre un diapasón de hasta cinco trastes, una tecla con bisagra y un parche."
+    },
+    "thumbnail": "/projects/dual-block.webp",
+    "tags": [
+      "test",
+      "fixture",
+      "hyperobject",
+      "commons"
+    ],
+    "attribution": {
+      "author": "Innovaciones MADFAM",
+      "license": "CERN-OHL-W-2.0"
+    },
+    "hyperobject": {
+      "is_hyperobject": true
+    }
+  },
+  "modes": [
+    {
+      "id": "trainer",
+      "label": {
+        "en": "Trainer",
+        "es": "Entrenador"
+      },
+      "scad_file": "trainer.py",
+      "cq_file": "trainer.py",
+      "graph_file": "trainer.graph.json",
+      "parts": [
+        "base",
+        "board",
+        "key",
+        "pad"
+      ],
+      "estimate": {
+        "base_time": 5,
+        "per_unit": 1,
+        "per_part": 3
+      }
+    }
+  ],
+  "parts": [
+    {
+      "id": "base",
+      "label": {
+        "en": "Base",
+        "es": "Base"
+      },
+      "render_mode": 0,
+      "color": "#8899aa"
+    },
+    {
+      "id": "board",
+      "label": {
+        "en": "Board",
+        "es": "Diapasón"
+      },
+      "render_mode": 1,
+      "color": "#8899aa"
+    },
+    {
+      "id": "key",
+      "label": {
+        "en": "Key",
+        "es": "Tecla"
+      },
+      "render_mode": 2,
+      "color": "#8899aa"
+    },
+    {
+      "id": "pad",
+      "label": {
+        "en": "Pad",
+        "es": "Parche"
+      },
+      "render_mode": 3,
+      "color": "#8899aa"
+    }
+  ],
+  "parameter_groups": [
+    {
+      "id": "size",
+      "label": {
+        "en": "Size",
+        "es": "Tamaño"
+      }
+    }
+  ],
+  "parameters": [
+    {
+      "id": "scale_length",
+      "type": "slider",
+      "default": 120.0,
+      "min": 80.0,
+      "max": 200.0,
+      "step": 1.0,
+      "group": "size",
+      "label": {
+        "en": "Scale length (mm)",
+        "es": "Longitud de escala (mm)"
+      },
+      "tooltip": {
+        "en": "Scale length (mm)",
+        "es": "Longitud de escala (mm)"
+      }
+    },
+    {
+      "id": "fret_count",
+      "type": "slider",
+      "default": 4,
+      "min": 3,
+      "max": 5,
+      "step": 1,
+      "group": "size",
+      "label": {
+        "en": "Frets",
+        "es": "Trastes"
+      },
+      "tooltip": {
+        "en": "Frets",
+        "es": "Trastes"
+      }
+    },
+    {
+      "id": "board_t",
+      "type": "slider",
+      "default": 6.0,
+      "min": 4.0,
+      "max": 10.0,
+      "step": 0.5,
+      "group": "size",
+      "label": {
+        "en": "Board thickness (mm)",
+        "es": "Espesor del diapasón (mm)"
+      },
+      "tooltip": {
+        "en": "Board thickness (mm)",
+        "es": "Espesor del diapasón (mm)"
+      }
+    },
+    {
+      "id": "key_dip",
+      "type": "slider",
+      "default": 4.0,
+      "min": 1.0,
+      "max": 8.0,
+      "step": 0.5,
+      "group": "size",
+      "label": {
+        "en": "Key dip (mm)",
+        "es": "Recorrido de la tecla (mm)"
+      },
+      "tooltip": {
+        "en": "Key dip (mm)",
+        "es": "Recorrido de la tecla (mm)"
+      }
+    },
+    {
+      "id": "open_note",
+      "type": "slider",
+      "default": 60,
+      "min": 30,
+      "max": 90,
+      "step": 1,
+      "group": "size",
+      "label": {
+        "en": "Open note (MIDI)",
+        "es": "Nota al aire (MIDI)"
+      },
+      "tooltip": {
+        "en": "Open note (MIDI)",
+        "es": "Nota al aire (MIDI)"
+      },
+      "intentionally_unused": {
+        "reason": "Read by the instrument declaration, not by the geometry: it names a pitch."
+      }
+    }
+  ],
+  "presets": [
+    {
+      "id": "three_frets",
+      "mode": "trainer",
+      "label": {
+        "en": "Three frets",
+        "es": "Tres trastes"
+      },
+      "values": {
+        "fret_count": 3,
+        "scale_length": 100.0
+      }
+    }
+  ],
+  "constraints": [
+    {
+      "expression": "board_t >= 4",
+      "message": {
+        "en": "The board is too thin for its fret slots",
+        "es": "El diapasón es muy delgado para sus ranuras"
+      },
+      "severity": "error",
+      "applies_to": [
+        "board_t"
+      ]
+    }
+  ],
+  "camera_views": [
+    {
+      "id": "iso",
+      "label": {
+        "en": "Isometric",
+        "es": "Isométrico"
+      },
+      "position": [
+        150,
+        -150,
+        120
+      ]
+    }
+  ],
+  "export_formats": [
+    "stl"
+  ],
+  "hyperobject": {
+    "domain": "commercial",
+    "cdg_interfaces": [
+      {
+        "id": "fret_1",
+        "label": {
+          "en": "Fret slot 1",
+          "es": "Ranura del traste 1"
+        },
+        "geometry_type": "rail",
+        "parameters": [
+          "scale_length",
+          "fret_count",
+          "board_t"
+        ],
+        "frame": {
+          "part": "board",
+          "origin": [
+            "scale_length * 0.05612569",
+            0,
+            "board_t"
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ],
+          "x_axis": [
+            0,
+            1,
+            0
+          ]
+        },
+        "polarity": "female",
+        "symmetry": 2
+      },
+      {
+        "id": "fret_2",
+        "label": {
+          "en": "Fret slot 2",
+          "es": "Ranura del traste 2"
+        },
+        "geometry_type": "rail",
+        "parameters": [
+          "scale_length",
+          "fret_count",
+          "board_t"
+        ],
+        "frame": {
+          "part": "board",
+          "origin": [
+            "scale_length * 0.10910128",
+            0,
+            "board_t"
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ],
+          "x_axis": [
+            0,
+            1,
+            0
+          ]
+        },
+        "polarity": "female",
+        "symmetry": 2
+      },
+      {
+        "id": "fret_3",
+        "label": {
+          "en": "Fret slot 3",
+          "es": "Ranura del traste 3"
+        },
+        "geometry_type": "rail",
+        "parameters": [
+          "scale_length",
+          "fret_count",
+          "board_t"
+        ],
+        "frame": {
+          "part": "board",
+          "origin": [
+            "scale_length * 0.15910358",
+            0,
+            "board_t"
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ],
+          "x_axis": [
+            0,
+            1,
+            0
+          ]
+        },
+        "polarity": "female",
+        "symmetry": 2
+      },
+      {
+        "id": "fret_4",
+        "label": {
+          "en": "Fret slot 4",
+          "es": "Ranura del traste 4"
+        },
+        "geometry_type": "rail",
+        "parameters": [
+          "scale_length",
+          "fret_count",
+          "board_t"
+        ],
+        "frame": {
+          "part": "board",
+          "origin": [
+            "iif(fret_count >= 4, scale_length * 0.20629947, scale_length * 0.05612569)",
+            0,
+            "board_t"
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ],
+          "x_axis": [
+            0,
+            1,
+            0
+          ]
+        },
+        "polarity": "female",
+        "symmetry": 2
+      },
+      {
+        "id": "fret_5",
+        "label": {
+          "en": "Fret slot 5",
+          "es": "Ranura del traste 5"
+        },
+        "geometry_type": "rail",
+        "parameters": [
+          "scale_length",
+          "fret_count",
+          "board_t"
+        ],
+        "frame": {
+          "part": "board",
+          "origin": [
+            "iif(fret_count >= 5, scale_length * 0.25084646, scale_length * 0.05612569)",
+            0,
+            "board_t"
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ],
+          "x_axis": [
+            0,
+            1,
+            0
+          ]
+        },
+        "polarity": "female",
+        "symmetry": 2
+      },
+      {
+        "id": "string_1_nut",
+        "label": {
+          "en": "String, nut end",
+          "es": "Cuerda, extremo de la cejuela"
+        },
+        "geometry_type": "custom",
+        "parameters": [
+          "scale_length",
+          "board_t"
+        ],
+        "frame": {
+          "part": "board",
+          "origin": [
+            0,
+            0,
+            "board_t + 2"
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ],
+          "x_axis": [
+            1,
+            0,
+            0
+          ]
+        },
+        "polarity": "female",
+        "symmetry": 1
+      }
+    ],
+    "material_awareness": {
+      "shrinkage_compensation": false,
+      "recycled_material_toggle": false,
+      "tolerance_by_material": false
+    },
+    "societal_benefit": {
+      "en": "A test fixture.",
+      "es": "Un cartucho de prueba."
+    },
+    "commons_license": "CERN-OHL-W-2.0"
+  },
+  "instrument": {
+    "vocabulary": "instrument-parts/1.0",
+    "structure": [
+      "base"
+    ],
+    "let": {
+      "top": "board_t"
+    },
+    "nut": {
+      "origin": [
+        0,
+        0,
+        "top"
+      ],
+      "toward_saddle": [
+        1,
+        0,
+        0
+      ]
+    },
+    "playables": [
+      {
+        "id": "string_1",
+        "part": "board",
+        "role": "string",
+        "label": {
+          "en": "String",
+          "es": "Cuerda"
+        },
+        "sound": {
+          "law": "equal_tempered_string",
+          "open_note": {
+            "expr": "open_note"
+          },
+          "scale_length": {
+            "expr": "scale_length"
+          }
+        },
+        "movement": {
+          "mode": "transverse_vibration"
+        },
+        "contact": {
+          "interface": "string_1_nut"
+        },
+        "saddle": [
+          "scale_length",
+          0,
+          "top + 2"
+        ],
+        "played_by": [
+          "finger",
+          "thumb"
+        ]
+      },
+      {
+        "id": "fret_1",
+        "part": "board",
+        "role": "fret",
+        "sound": {
+          "law": "equal_tempered_string",
+          "index": 1,
+          "scale_length": {
+            "expr": "scale_length"
+          }
+        },
+        "movement": {
+          "mode": "fixed"
+        },
+        "contact": {
+          "interface": "fret_1"
+        },
+        "played_by": [
+          "finger"
+        ]
+      },
+      {
+        "id": "fret_2",
+        "part": "board",
+        "role": "fret",
+        "sound": {
+          "law": "equal_tempered_string",
+          "index": 2,
+          "scale_length": {
+            "expr": "scale_length"
+          }
+        },
+        "movement": {
+          "mode": "fixed"
+        },
+        "contact": {
+          "interface": "fret_2"
+        },
+        "played_by": [
+          "finger"
+        ]
+      },
+      {
+        "id": "fret_3",
+        "part": "board",
+        "role": "fret",
+        "sound": {
+          "law": "equal_tempered_string",
+          "index": 3,
+          "scale_length": {
+            "expr": "scale_length"
+          }
+        },
+        "movement": {
+          "mode": "fixed"
+        },
+        "contact": {
+          "interface": "fret_3"
+        },
+        "played_by": [
+          "finger"
+        ]
+      },
+      {
+        "id": "fret_4",
+        "part": "board",
+        "role": "fret",
+        "sound": {
+          "law": "equal_tempered_string",
+          "index": 4,
+          "scale_length": {
+            "expr": "scale_length"
+          }
+        },
+        "movement": {
+          "mode": "fixed"
+        },
+        "contact": {
+          "interface": "fret_4"
+        },
+        "played_by": [
+          "finger"
+        ],
+        "present_when": "fret_count >= 4"
+      },
+      {
+        "id": "fret_5",
+        "part": "board",
+        "role": "fret",
+        "sound": {
+          "law": "equal_tempered_string",
+          "index": 5,
+          "scale_length": {
+            "expr": "scale_length"
+          }
+        },
+        "movement": {
+          "mode": "fixed"
+        },
+        "contact": {
+          "interface": "fret_5"
+        },
+        "played_by": [
+          "finger"
+        ],
+        "present_when": "fret_count >= 5"
+      },
+      {
+        "id": "key_c",
+        "part": "key",
+        "role": "key",
+        "sound": {
+          "note": 60
+        },
+        "movement": {
+          "mode": "hinge",
+          "origin": [
+            0,
+            60,
+            6
+          ],
+          "direction": [
+            1,
+            0,
+            0
+          ],
+          "depth": {
+            "expr": "key_dip"
+          }
+        },
+        "contact": {
+          "origin": [
+            0,
+            35,
+            6
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ]
+        },
+        "played_by": [
+          "finger"
+        ],
+        "parameters": [
+          "key_dip"
+        ]
+      },
+      {
+        "id": "snare",
+        "part": "pad",
+        "role": "pad",
+        "sound": {
+          "percussion": "acoustic-snare"
+        },
+        "movement": {
+          "mode": "strike"
+        },
+        "contact": {
+          "origin": [
+            60,
+            45,
+            4
+          ],
+          "normal": [
+            0,
+            0,
+            1
+          ]
+        },
+        "played_by": [
+          "stick"
+        ]
+      }
+    ]
+  },
+  "verification": {
+    "stages": {
+      "geometry": {
+        "checks": {
+          "body_count": {
+            "expected": 1
+          }
+        }
+      }
+    }
+  }
+}

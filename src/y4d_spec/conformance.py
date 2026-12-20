@@ -73,6 +73,9 @@ class CartridgeResult:
     #: (y4d_spec.device). Empty without --render, and empty on a manifest with no
     #: `device` block.
     device: list = field(default_factory=list)
+    #: One InstrumentCheck per (playable, rendered point) from the playable-part pass
+    #: (y4d_spec.instrument). Empty without --render or without an `instrument` block.
+    instrument: list = field(default_factory=list)
     #: One LicenseBodyVerdict per LICENSE*/COPYING* the cartridge ships
     #: (structure.shipped_license_bodies). Their findings are in `notes`;
     #: they never affect `ok`.
@@ -168,6 +171,12 @@ def check_manifest(doc: dict) -> CartridgeResult:
     device_problems, device_notes = device_manifest_rules(doc)
     problems.extend(device_problems)
     notes.extend(device_notes)
+    # The playable-part vocabulary (y4d_spec.instrument): nothing without the block.
+    from .instrument import manifest_rules as instrument_manifest_rules
+
+    instrument_problems, instrument_notes = instrument_manifest_rules(doc)
+    problems.extend(instrument_problems)
+    notes.extend(instrument_notes)
     return CartridgeResult(slug=slug, ok=not problems, problems=problems, notes=notes)
 
 
@@ -274,6 +283,11 @@ def check_cartridge(
     device_problems, device_notes = device_graph_rules(path, doc)
     result.problems.extend(device_problems)
     result.notes.extend(device_notes)
+    # So is the part a playable sits on (y4d_spec.instrument).
+    from .instrument import graph_rules as instrument_graph_rules
+    from .instrument import render_checks as instrument_render_checks
+
+    result.problems.extend(instrument_graph_rules(path, doc)[0])
     result.license_bodies = structure.shipped_license_bodies(path, doc)
     for verdict in result.license_bodies:
         result.notes.extend(verdict.notes())
@@ -362,6 +376,14 @@ def check_cartridge(
                 + f"): {note}"
                 for note in dc.notes
             )
+
+        # The playable-part pass: each contact against the mesh of its part.
+        result.instrument = instrument_render_checks(doc, result.renders)
+        for ic in result.instrument:
+            if ic.status == "fail":
+                result.problems.append(ic.summary)
+            elif ic.status == "unverified":
+                result.notes.append(ic.summary)
 
         # body-count is NOTE ONLY (y4d_spec.body_count): rendered connected bodies
         # against the declared count, per render. It never adds a problem.

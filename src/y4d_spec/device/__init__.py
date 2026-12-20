@@ -39,7 +39,6 @@ cap is tall, a control in several bodies) are notes.
 from __future__ import annotations
 
 import json
-import math
 from dataclasses import dataclass
 from functools import cache
 from importlib import resources
@@ -47,6 +46,24 @@ from pathlib import Path
 
 import hyperobject_graph as core
 from hyperobjects_schemas import load as load_schema
+
+from ..part_declarations import axis as _axis
+from ..part_declarations import env as _env
+from ..part_declarations import gap as _gap
+from ..part_declarations import graph_names as _graph_names
+from ..part_declarations import is_expr as _is_expr
+from ..part_declarations import mode_parts as _mode_parts
+from ..part_declarations import modes as _modes
+from ..part_declarations import number as _number
+from ..part_declarations import overlap as _overlap
+from ..part_declarations import parse as _parse
+from ..part_declarations import points as _points
+from ..part_declarations import present as _present
+from ..part_declarations import preset_values as _preset_values
+from ..part_declarations import read_graph as _read_graph
+from ..part_declarations import scope as _scope
+from ..part_declarations import structure_entries as _structure_entries
+from ..part_declarations import where as _where
 
 __all__ = [
     "DeviceCheck",
@@ -69,7 +86,6 @@ VOCABULARY = "device-controls"
 KNOWN_MINOR = 0
 SCHEMA = "device-controls"
 ROLES = ("button", "stick", "trigger", "switch", "screen", "light", "port", "motor")
-GRAPH_FILE_SUFFIX = ".graph.json"
 
 #: Conventions of the render pass (labelled, as every tolerance in this package is).
 #: How near a control's bounding box must come to the surface of its host's, from
@@ -80,9 +96,6 @@ GRAPH_FILE_SUFFIX = ".graph.json"
 DETACHED_MM = 1.0
 #: Pixels are called non-square when the two pitches differ by more than this fraction.
 PIXEL_ASPECT_BAND = 0.02
-
-_AXES = {"x": 0, "y": 1, "z": 2}
-
 
 @cache
 def input_codes() -> dict:
@@ -97,14 +110,6 @@ def _code_type(name: str) -> str | None:
         if name in names:
             return ev
     return None
-
-
-def _axis(spec: object) -> tuple[int, int] | None:
-    """``"+z"`` → ``(2, +1)``; None for anything that is not one of the six directions
-    (the schema has already refused it; no pass may crash on it)."""
-    if not isinstance(spec, str) or len(spec) != 2 or spec[0] not in "+-" or spec[1] not in _AXES:
-        return None
-    return _AXES[spec[1]], (1 if spec[0] == "+" else -1)
 
 
 # ── reading the manifest defensively ─────────────────────────────────────────────────
@@ -122,83 +127,8 @@ def _controls(block: dict) -> list[dict]:
     return [c for c in controls if isinstance(c, dict) and isinstance(c.get("part"), str)]
 
 
-def _structure_entries(block: dict) -> list[dict]:
-    """Every structure entry as ``{"part": id, ...}``: a bare id, or an object that can
-    carry ``present_when``."""
-    structure = block.get("structure")
-    entries: list[dict] = []
-    for item in structure if isinstance(structure, list) else []:
-        if isinstance(item, str):
-            entries.append({"part": item})
-        elif isinstance(item, dict) and isinstance(item.get("part"), str):
-            entries.append(item)
-    return entries
-
-
 def _structure(block: dict) -> list[str]:
     return [entry["part"] for entry in _structure_entries(block)]
-
-
-def _modes(doc: dict) -> list[dict]:
-    return [
-        m for m in doc.get("modes") or []
-        if isinstance(m, dict) and isinstance(m.get("id"), str)
-    ]
-
-
-def _mode_parts(mode: dict) -> list[str]:
-    return [p for p in mode.get("parts") or [] if isinstance(p, str)]
-
-
-def _scope(doc: dict) -> dict[str, float | bool]:
-    """Parameter id → default, for the parameters an expression can read.
-
-    The dialect has numbers and booleans and nothing else, so a select or a text
-    parameter is not in scope. Numbers become floats: the dialect's ``==`` is strict, and
-    a slider declared ``2`` must equal a preset's ``2.0``.
-    """
-    scope: dict[str, float | bool] = {}
-    for p in doc.get("parameters") or []:
-        if not isinstance(p, dict) or not isinstance(p.get("id"), str):
-            continue
-        value = _value(p.get("default"))
-        if value is not None:
-            scope[p["id"]] = value
-    return scope
-
-
-def _value(raw: object) -> float | bool | None:
-    if isinstance(raw, bool):
-        return raw
-    if isinstance(raw, int | float) and math.isfinite(raw):
-        return float(raw)
-    return None
-
-
-def _points(doc: dict) -> list[tuple[str, str | None, dict]]:
-    """Every ``(mode id, preset id or None, values)`` a render run visits."""
-    from ..rules import preset_targets
-
-    points: list[tuple[str, str | None, dict]] = [(m["id"], None, {}) for m in _modes(doc)]
-    seen: set[tuple[str, str]] = set()
-    for preset_id, mode_id, _part, values in preset_targets(doc):
-        if (mode_id, preset_id) not in seen:
-            seen.add((mode_id, preset_id))
-            points.append((mode_id, preset_id, values))
-    return points
-
-
-def _env(scope: dict, values: dict) -> dict[str, float | bool]:
-    env = dict(scope)
-    for key, raw in values.items():
-        value = _value(raw)
-        if key in env and value is not None:
-            env[key] = value
-    return env
-
-
-def _where(mode: str, preset: str | None) -> str:
-    return f"mode '{mode}', preset '{preset}'" if preset else f"mode '{mode}' at its defaults"
 
 
 # ── expressions ──────────────────────────────────────────────────────────────────────
@@ -220,37 +150,6 @@ def _expressions(control: dict) -> list[tuple[str, object]]:
             if _is_expr(item):
                 found.append((f"pixels[{i}]", item))
     return found
-
-
-def _is_expr(value: object) -> bool:
-    return isinstance(value, dict) and "expr" in value
-
-
-def _parse(source: object, where: str):
-    """``(tree, None)`` or ``(None, message)``."""
-    try:
-        return core.parse_expression(source, where), None
-    except core.GraphCoreError as exc:
-        return None, str(exc)
-
-
-def _number(raw: object, env: dict) -> float:
-    """A declared number at a parameter point. Raises GraphCoreError or ValueError."""
-    if _is_expr(raw):
-        value = core.evaluate(core.parse_expression(raw), env)
-    else:
-        value = raw
-    if isinstance(value, bool) or not isinstance(value, int | float):
-        raise ValueError("is not a number")
-    if not math.isfinite(value):
-        raise ValueError("is not finite")
-    return float(value)
-
-
-def _present(control: dict, env: dict) -> bool:
-    if "present_when" not in control:
-        return True
-    return core.truthy(core.evaluate(core.parse_expression(control["present_when"]), env))
 
 
 # ── what a control sends ─────────────────────────────────────────────────────────────
@@ -552,27 +451,6 @@ def manifest_rules(doc: dict) -> tuple[list[str], list[str]]:
 # ── pass 2: the graph (RFC 0067) ─────────────────────────────────────────────────────
 
 
-def _graph_names(mode: dict) -> list[str]:
-    names: list[str] = []
-    for key in ("cq_file", "scad_file", "graph_file"):
-        name = mode.get(key)
-        if isinstance(name, str) and name.endswith(GRAPH_FILE_SUFFIX) and name not in names:
-            names.append(name)
-    return names
-
-
-def _read_graph(cartridge_dir: Path, name: str) -> dict | None:
-    root = cartridge_dir.resolve()
-    path = (cartridge_dir / name).resolve()
-    if root not in path.parents or not path.is_file():
-        return None
-    try:
-        doc = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    return doc if isinstance(doc, dict) else None
-
-
 def _read_names(control: dict) -> set[str]:
     names: set[str] = set()
     for _field, source in _expressions(control):
@@ -664,20 +542,6 @@ class DeviceCheck:
         target = f"({self.mode}, {self.part}, {point}{suffix})"
         verdict = {"pass": "ok", "fail": "FAIL", "unverified": "unverified"}[self.status]
         return f"{RULE_ID}: {self.role} {target}: {verdict} — {self.detail}"
-
-
-def _gap(a, b) -> float:
-    """The distance between two axis-aligned boxes (0 when they touch or overlap)."""
-    per_axis = [max(a[0][i] - b[1][i], b[0][i] - a[1][i], 0.0) for i in range(3)]
-    return math.sqrt(sum(d * d for d in per_axis))
-
-
-def _overlap(a, b) -> float:
-    """The volume two axis-aligned boxes share (0 when they only touch or are apart)."""
-    volume = 1.0
-    for i in range(3):
-        volume *= max(min(a[1][i], b[1][i]) - max(a[0][i], b[0][i]), 0.0)
-    return volume
 
 
 def _host(bounds, hosts: list[tuple[str, tuple]]) -> tuple[str, tuple, float]:
@@ -834,14 +698,6 @@ def _judge(control: dict, check, env: dict, hosts: list) -> tuple[list[str], lis
     if check.bodies is not None and check.bodies > 1:
         notes.append(f"renders as {check.bodies} bodies; a control is usually one")
     return failures, notes, verified, host_id
-
-
-def _preset_values(doc: dict) -> dict[str, dict]:
-    """Preset label → values, labelled exactly as the render lane labels a preset render
-    (``rules.preset_targets``: the id, else the slug, else ``presets[i]``)."""
-    from ..rules import preset_targets
-
-    return {label: values for label, _mode, _part, values in preset_targets(doc)}
 
 
 def render_checks(doc: dict, renders: list) -> list[DeviceCheck]:

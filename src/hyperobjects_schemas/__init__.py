@@ -12,6 +12,7 @@ One place to read the contracts from, whichever side of the commons you author o
     load("assembly")                # ASM-1: a type-level assembly (assembly.json)
     load("sheet-manifest")          # the Pliego cartridge manifest (sheet side)
     load("device-controls")         # a device cartridge's `device` block (controls)
+    load("instrument-parts")        # an instrument cartridge's `instrument` block
 
 Names are given without the ``.schema.json`` suffix; the suffixed filename works too.
 
@@ -52,6 +53,10 @@ These files are copies of the schemas each platform repo publishes:
     cartridge that models a device a person operates (which part is a button, a stick, a
     screen, a light or a port, and the input it sends). Its rules live in
     ``y4d_spec.device``; the contract is ``docs/DEVICE_CONTROLS.md``.
+    The ``instrument-parts`` schema is its sibling for musical instruments: the
+    ``instrument`` block that says which part is a string, a fret, a key or a pad, what it
+    sounds and where it is played. Rules: ``y4d_spec.instrument``; contract:
+    ``docs/INSTRUMENT_PARTS.md``.
 
 ``fc_spec`` deliberately keeps loading its own bundled copies from
 ``fc_spec/schemas/`` rather than reaching into this package: the FC runner's
@@ -89,6 +94,7 @@ SCHEMAS: dict[str, str] = {
     "reference-object": "hyperobjects-spec",
     "sheet-manifest": "hyperobjects-spec",
     "device-controls": "hyperobjects-spec",
+    "instrument-parts": "hyperobjects-spec",
 }
 
 

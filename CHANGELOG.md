@@ -6,6 +6,32 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### The playable-part vocabulary (`instrument-parts/1.0`, 0.24.0)
+
+A solid cartridge that is a musical instrument, or a part of one, can now say which of its
+parts a player plays, what each one sounds, how it moves, where it is touched and by what, in
+an `instrument` block of its manifest. Contract: `docs/INSTRUMENT_PARTS.md`.
+
+- **The block.** A playable has a role (`string`, `fret`, `key`, `pad`, `bar`, `tine`, `valve`,
+  `tone_hole`, `pedal`, `button`, `slide`), a sound (a MIDI note, a General MIDI percussion
+  sound by name, or a named law), a movement (an axis and a depth, a hinge, or a named mode), a
+  contact (a point and a normal, or one of the cartridge's framed interfaces) and who plays it.
+  Schema: `instrument-parts` in `hyperobjects_schemas`.
+- **The law `equal_tempered_string`.** Fret `n` sits `scale_length × (1 − 2^(−n/12))` from the
+  nut. The frame grammar has no power function, so a cartridge writes literal coefficients and
+  `y4d-spec check` holds every declared fret, and both ends of every string, to the law within
+  0.05 mm, at the defaults and at every preset.
+- **`y4d-spec check`** (`y4d_spec.instrument`), three passes: the manifest, the graph, and with
+  `--render` each contact against the mesh of its part. The summary gains
+  `instrument=P/M ok, unverified=U, failures=F`.
+- **`resolve(manifest, values)`** returns the playables present at a parameter point, evaluated.
+- **A shared core.** What both part vocabularies read the same way (modes, parameter points,
+  `{"expr"}` numbers, `present_when`, a mode's graph, box distances) moved from
+  `y4d_spec.device` to `y4d_spec.part_declarations`. No device rule changed.
+
+Every rule is a failure from birth: no cartridge carried an `instrument` block, so no existing
+verdict moves.
+
 ### The device-control vocabulary (`device-controls/1.0`, 0.23.0)
 
 A solid cartridge that models a device a person operates can now say which of its parts is

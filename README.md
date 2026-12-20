@@ -966,6 +966,19 @@ from the host. With no structure part rendered at the point, the control is unve
 not passed. The summary then carries `device=P/M ok, unverified=U, failures=F`. A manifest
 without a `device` block is checked exactly as before.
 
+### Playable parts: which part is a string, and what it sounds
+
+A cartridge that is a musical instrument, or a part of one, can carry an `instrument` block:
+for each thing a player plays, its role (a string, a fret, a key, a pad, a valve), the note it
+sounds or the law its pitch follows, how it moves, the point where it is touched and what
+touches it. Contract: [`docs/INSTRUMENT_PARTS.md`](docs/INSTRUMENT_PARTS.md).
+
+`y4d-spec check` holds it to the cartridge. Without a render, every name and expression
+resolves, every playable part is an output of its mode's graph, and every fret sits where the
+equal-tempered law puts it for its scale length, to 0.05 mm, at the defaults and at every
+preset. With `--render`, each contact is on its part and faces the player, and the summary
+carries `instrument=P/M ok, unverified=U, failures=F`.
+
 ---
 
 ## Render environment

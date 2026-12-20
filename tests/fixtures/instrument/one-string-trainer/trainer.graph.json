@@ -1,0 +1,295 @@
+{
+ "version": "1.1.0",
+ "units": "mm",
+ "meta": {
+  "title": "One-string trainer",
+  "notes": "Golden twin of trainer.py. A fret the count leaves out parks its slot outside the board."
+ },
+ "parameters": {
+  "scale_length": {
+   "default": 120.0
+  },
+  "fret_count": {
+   "default": 4
+  },
+  "board_t": {
+   "default": 6.0
+  },
+  "key_dip": {
+   "default": 4.0
+  }
+ },
+ "nodes": [
+  {
+   "id": "base_b",
+   "type": "box",
+   "params": {
+    "w": {
+     "expr": "scale_length"
+    },
+    "d": 80,
+    "h": 5
+   }
+  },
+  {
+   "id": "base",
+   "type": "translate",
+   "inputs": {
+    "shape": "base_b"
+   },
+   "params": {
+    "x": {
+     "expr": "scale_length / 2 - 5"
+    },
+    "y": 25,
+    "z": {
+     "expr": "(-5) + (5) / 2"
+    }
+   }
+  },
+  {
+   "id": "board_0_b",
+   "type": "box",
+   "params": {
+    "w": {
+     "expr": "scale_length"
+    },
+    "d": 20,
+    "h": {
+     "expr": "board_t"
+    }
+   }
+  },
+  {
+   "id": "board_0",
+   "type": "translate",
+   "inputs": {
+    "shape": "board_0_b"
+   },
+   "params": {
+    "x": {
+     "expr": "scale_length / 2 - 5"
+    },
+    "y": 0,
+    "z": {
+     "expr": "(0) + (board_t) / 2"
+    }
+   }
+  },
+  {
+   "id": "slot_1_b",
+   "type": "box",
+   "params": {
+    "w": 0.6,
+    "d": 30,
+    "h": 3
+   }
+  },
+  {
+   "id": "slot_1",
+   "type": "translate",
+   "inputs": {
+    "shape": "slot_1_b"
+   },
+   "params": {
+    "x": {
+     "expr": "fret_count > 0.5 ? scale_length * 0.05612569 : -100"
+    },
+    "y": 0,
+    "z": {
+     "expr": "(board_t - 1.5) + (3) / 2"
+    }
+   }
+  },
+  {
+   "id": "board_1",
+   "type": "cut",
+   "inputs": {
+    "a": "board_0",
+    "b": "slot_1"
+   }
+  },
+  {
+   "id": "slot_2_b",
+   "type": "box",
+   "params": {
+    "w": 0.6,
+    "d": 30,
+    "h": 3
+   }
+  },
+  {
+   "id": "slot_2",
+   "type": "translate",
+   "inputs": {
+    "shape": "slot_2_b"
+   },
+   "params": {
+    "x": {
+     "expr": "fret_count > 1.5 ? scale_length * 0.10910128 : -100"
+    },
+    "y": 0,
+    "z": {
+     "expr": "(board_t - 1.5) + (3) / 2"
+    }
+   }
+  },
+  {
+   "id": "board_2",
+   "type": "cut",
+   "inputs": {
+    "a": "board_1",
+    "b": "slot_2"
+   }
+  },
+  {
+   "id": "slot_3_b",
+   "type": "box",
+   "params": {
+    "w": 0.6,
+    "d": 30,
+    "h": 3
+   }
+  },
+  {
+   "id": "slot_3",
+   "type": "translate",
+   "inputs": {
+    "shape": "slot_3_b"
+   },
+   "params": {
+    "x": {
+     "expr": "fret_count > 2.5 ? scale_length * 0.15910358 : -100"
+    },
+    "y": 0,
+    "z": {
+     "expr": "(board_t - 1.5) + (3) / 2"
+    }
+   }
+  },
+  {
+   "id": "board_3",
+   "type": "cut",
+   "inputs": {
+    "a": "board_2",
+    "b": "slot_3"
+   }
+  },
+  {
+   "id": "slot_4_b",
+   "type": "box",
+   "params": {
+    "w": 0.6,
+    "d": 30,
+    "h": 3
+   }
+  },
+  {
+   "id": "slot_4",
+   "type": "translate",
+   "inputs": {
+    "shape": "slot_4_b"
+   },
+   "params": {
+    "x": {
+     "expr": "fret_count > 3.5 ? scale_length * 0.20629947 : -100"
+    },
+    "y": 0,
+    "z": {
+     "expr": "(board_t - 1.5) + (3) / 2"
+    }
+   }
+  },
+  {
+   "id": "board_4",
+   "type": "cut",
+   "inputs": {
+    "a": "board_3",
+    "b": "slot_4"
+   }
+  },
+  {
+   "id": "slot_5_b",
+   "type": "box",
+   "params": {
+    "w": 0.6,
+    "d": 30,
+    "h": 3
+   }
+  },
+  {
+   "id": "slot_5",
+   "type": "translate",
+   "inputs": {
+    "shape": "slot_5_b"
+   },
+   "params": {
+    "x": {
+     "expr": "fret_count > 4.5 ? scale_length * 0.25084646 : -100"
+    },
+    "y": 0,
+    "z": {
+     "expr": "(board_t - 1.5) + (3) / 2"
+    }
+   }
+  },
+  {
+   "id": "board_5",
+   "type": "cut",
+   "inputs": {
+    "a": "board_4",
+    "b": "slot_5"
+   }
+  },
+  {
+   "id": "key_b",
+   "type": "box",
+   "params": {
+    "w": 20,
+    "d": 30,
+    "h": {
+     "expr": "6 - key_dip / 10"
+    }
+   }
+  },
+  {
+   "id": "key",
+   "type": "translate",
+   "inputs": {
+    "shape": "key_b"
+   },
+   "params": {
+    "x": 0,
+    "y": 45,
+    "z": {
+     "expr": "(key_dip / 10) + (6 - key_dip / 10) / 2"
+    }
+   }
+  },
+  {
+   "id": "pad_o",
+   "type": "profile_circle",
+   "params": {
+    "r": 12,
+    "x": 60,
+    "y": 45
+   }
+  },
+  {
+   "id": "pad",
+   "type": "extrude",
+   "inputs": {
+    "profile": "pad_o"
+   },
+   "params": {
+    "height": 4
+   }
+  }
+ ],
+ "outputs": {
+  "base": "base",
+  "board": "board_5",
+  "key": "key",
+  "pad": "pad"
+ }
+}
