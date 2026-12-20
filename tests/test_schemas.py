@@ -98,3 +98,17 @@ def test_manifest_enums_carry_the_device_geometry_vocabulary():
         for value in expected_domains:
             assert value in domains, value
     assert hyperobject["domain"]["enum"] == nested["domain"]["enum"], "domain enums drifted"
+
+
+def test_a_manifest_may_be_filed_under_music():
+    """`music` is in both copies of the closed list, a manifest filed under it validates,
+    and the list is still closed: a near miss is refused."""
+    from jsonschema import Draft202012Validator
+
+    schema = hs.load("project-manifest")
+    nested = schema["properties"]["project"]["properties"]["hyperobject"]["properties"]
+    filed = schema["properties"]["hyperobject"]["properties"]
+    for domain in (filed["domain"], nested["domain"]):
+        validator = Draft202012Validator(domain)
+        assert validator.is_valid("music")
+        assert not validator.is_valid("musical")
