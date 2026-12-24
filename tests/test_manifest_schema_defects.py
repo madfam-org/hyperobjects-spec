@@ -91,6 +91,8 @@ def test_source_is_validated_now():
         {"id": "plate", "label": "Plate"},
         {"id": "plate", "name": {"en": "Plate"}},
         {"id": "plate", "label": "Plate", "default_color": "#ffffff", "glass": True},
+        {"id": "plate", "label": "Plate", "color": "#c9ced3", "look": "metal"},
+        {"id": "plate", "label": "Plate", "look": "wood", "look_grain": "frame"},
     ],
 )
 def test_parts_accepts_the_observed_shapes(part):
@@ -104,6 +106,8 @@ def test_parts_accepts_the_observed_shapes(part):
         {"id": "plate"},  # no display string
         {"id": "plate", "label": "Plate", "render_mode": -1},
         {"id": "plate", "label": "Plate", "color": "grey"},
+        {"id": "plate", "label": "Plate", "look": "steel"},  # a look, not an alloy
+        {"id": "plate", "label": "Plate", "look": "wood", "look_grain": "z"},
     ],
 )
 def test_parts_rejects_malformed_entries(part):

@@ -6,6 +6,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### What a part is drawn as: `parts[].look`
+
+- A part in a project manifest can say what the real object is made of, for viewers: `look` is
+  `print`, `metal`, `wood`, `clear` (glass or acrylic), `fabric` or `plain` (no texture).
+  `look_grain: "frame"` runs the grain along each side of a flat frame instead of the part's
+  longest side.
+- **Appearance only.** It does not say what to make the part from, and no rule, render or estimate
+  reads it. A viewer shows a part without `look` as printed plastic.
+- Additive: the schema already ignored unknown part fields, so a manifest that uses these names
+  validated before. From here a misspelt value fails.
+
 ### Twin packs: `y4d-spec twin build` (contract `instrument.twin.v1`, 0.25.0)
 
 - **`y4d-spec twin build <cartridge or assembly.json> [--preset FILE] --out DIR`** renders a

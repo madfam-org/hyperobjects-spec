@@ -350,6 +350,26 @@
           "glass": {
             "type": "boolean",
             "description": "Render the part translucent in the viewer."
+          },
+          "look": {
+            "type": "string",
+            "enum": [
+              "plain",
+              "print",
+              "metal",
+              "wood",
+              "clear",
+              "fabric"
+            ],
+            "description": "What the part is drawn as in a viewer: the material the real object is made of. `print` is printed plastic with layer lines, `clear` is glass or acrylic, `plain` is an untextured surface; the part's colour tints every one. Appearance only: it does not say what to make the part from, and nothing that renders, verifies or prices the part reads it. A viewer shows a part without `look`, or with a value it does not know, as printed plastic."
+          },
+          "look_grain": {
+            "type": "string",
+            "enum": [
+              "longest",
+              "frame"
+            ],
+            "description": "Which way the brushing of `metal` and the grain of `wood` run: along the part's longest side (`longest`, the default), or along each side of a flat frame whose members meet at the corners (`frame`). The other looks ignore it."
           }
         }
       }
