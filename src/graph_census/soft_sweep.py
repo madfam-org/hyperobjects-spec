@@ -321,5 +321,6 @@ def sweep(directory: Path, samples: int = 24, seed: str = "sweep",
     return report
 
 
-__all__ = ["TOLERANCE", "Comparison", "Different", "SoftReport", "draft", "graph_program", "hard_constraints",
+__all__ = ["TOLERANCE", "Comparison", "Different", "SoftReport", "draft", "graph_program",
+           "hard_constraints",
            "sweep", "use_platform"]

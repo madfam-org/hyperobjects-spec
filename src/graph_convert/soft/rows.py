@@ -576,4 +576,5 @@ def side_by_side(*lists, strict=False) -> Shelf:
 
 
 __all__ = ["Book", "Holder", "Many", "Only", "Recorder", "Shelf", "Span", "Whole", "Rounded",
-           "backwards", "certain", "neighbours", "numbered", "raw_items", "rounded", "side_by_side", "span"]
+           "backwards", "certain", "neighbours", "numbered", "raw_items", "rounded",
+           "side_by_side", "span"]

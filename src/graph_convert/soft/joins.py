@@ -281,7 +281,8 @@ class Join:
     def _edge(self, a, b):
         if key_of(a.name) != key_of(b.name):
             raise LookupError("two edges")
-        if type(a) is type(b) is Edge and a.flat == b.flat and len(a.segments.raw) == len(b.segments.raw):
+        if type(a) is type(b) is Edge and a.flat == b.flat \
+                and len(a.segments.raw) == len(b.segments.raw):
             try:
                 return Edge(a.name, self(a.segments, b.segments), a.flat)
             except LookupError:

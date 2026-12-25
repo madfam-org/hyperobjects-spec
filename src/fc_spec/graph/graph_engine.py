@@ -195,7 +195,8 @@ def _python(tree, names: dict, where: str) -> str:
     if head in ("and", "or"):
         return f"_{'both' if head == 'and' else 'either'}({parts[0]}, {parts[1]})"
     if head == "if":
-        return f"_pick({', '.join(parts)})"
+        # Only the side taken: the other may measure a line that cannot be drawn there.
+        return f"({parts[1]} if _truth({parts[0]}) else {parts[2]})"
     return f"_call({json.dumps(tree[1])}, {', '.join(parts)})"
 
 
@@ -523,10 +524,6 @@ def _either(left, right):
     return _truth(left) or _truth(right)
 
 
-def _pick(condition, when_true, when_false):
-    return when_true if _truth(condition) else when_false
-
-
 def _divide(left, right):
     if float(right) == 0:
         raise ZeroDivisionError("Division by zero")
@@ -599,7 +596,7 @@ def _straightened(segments, tolerance):
     points = [segments[0].p0]
     for segment in segments:
         points += segment.flatten(tolerance)[1:]
-    return [fc.Line(a, b) for a, b in zip(points, points[1:])]
+    return [fc.Line(a, b) for a, b in zip(points, points[1:], strict=False)]
 
 
 def _piece(name, label, edges):

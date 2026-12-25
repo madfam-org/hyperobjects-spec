@@ -8,8 +8,6 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
-import numpy as np
-
 from ..symbolic import Num, Unroll, Unsupported, call
 from ..trace import Choice, Flag, _Branches, _not
 from .joins import Fork, Join, NoFork, choose
@@ -456,16 +454,20 @@ def environment(r: Recorder, settings: dict) -> dict:
         "ArithmeticError", "NameError", "RuntimeError", "AssertionError", "AttributeError",
         "StopIteration", "UnboundLocalError", "True", "False", "None")}
     safe.update(
-        float=Float, bool=Bool, print=lambda *_, **__: None, int=Int, sum=total, min=extreme("min"), max=extreme("max"), len=counted, range=span,
+        float=Float, bool=Bool, print=lambda *_, **__: None, int=Int, sum=total,
+        min=extreme("min"), max=extreme("max"), len=counted, range=span,
         round=rounded, enumerate=numbered, reversed=backwards, zip=side_by_side, list=listed,
         dict=Book, sorted=ordered, any=whether("any", True), all=whether("all", False),
         next=one_after, set=lambda items=(): set(items), tuple=lambda items=(): tuple(items),
         iter=iter, str=Str, __import__=load)
-    return {"__builtins__": safe, "__name__": "__cartridge__", "math": maths, **settings, "fc": fc, "__named__": named, "__fork__": branches.fork,
+    return {"__builtins__": safe, "__name__": "__cartridge__", "math": maths, **settings,
+            "fc": fc, "__named__": named, "__fork__": branches.fork,
             "__pick__": branches.pick, "__in__": branches.among, "__both__": branches.both,
-            "__either__": branches.either, "__not__": branches.negate, "__text__": written, "__percent__": percent,
+            "__either__": branches.either, "__not__": branches.negate,
+            "__text__": written, "__percent__": percent,
             "__shelf__": shelf, "__book__": book, "__pairs__": pairs, "__item__": item_of,
-            "__rows__": branches.rows, "__loop__": branches.loop, "__links__": lambda site, items: neighbours(items, site), "__live__": branches.live,
+            "__rows__": branches.rows, "__loop__": branches.loop,
+            "__links__": lambda site, items: neighbours(items, site), "__live__": branches.live,
             "__refuse__": branches.refuse, "__seek__": branches.seek, "__found__": branches.found}
 
 

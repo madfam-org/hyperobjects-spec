@@ -18,9 +18,9 @@ from ..emit import MAX_SIZE, MAX_TEXT, Formulas, literal
 from ..symbolic import Expr, Num, Unsupported
 from ..trace import Choice
 from .joins import EitherEdge, EitherPiece, OneOf
-from .recorder import Recorder, Restart, Values, exprs_in, measured_in, use, walk
+from .recorder import Recorder, exprs_in, measured_in, use
 from .rows import Book, Many, Only, Rounded, Shelf, Whole
-from .standin import Bow, Edge, Line, Piece, Segment, Walk, _settled, _shapes
+from .standin import Bow, Edge, Line, Piece, _settled, _shapes
 from .text import Shown, Text, Which, is_condition, spelled
 from .words import Labels
 
@@ -194,7 +194,7 @@ class Drawing:
             entry["inputs"] = connected
         if given:
             entry["params"] = given
-        entry["meta"] = {"label": self.labels(kind, wanted, self.piece, label, given)}
+        entry["meta"] = {"label": self.labels(name, kind, wanted, self.piece, label, connected)}
         self.nodes.append(entry)
         if len(self.nodes) > MOST_NODES:
             raise Unsupported(f"more than {MOST_NODES} nodes")
@@ -535,7 +535,8 @@ class Drawing:
         with self.local(w, {counter: "i"} if counter else {}):
             points, tols = [], set()
             for item in mark.points.raw:
-                if isinstance(item, Only) or isinstance(item, Many) and isinstance(item.value, Only):
+                if isinstance(item, Only) \
+                        or isinstance(item, Many) and isinstance(item.value, Only):
                     raise Unsupported("a marking with a point that is not always there")
                 points.append(self.followed(w, item, tols) or self.placed(w, item))
             out = {"label": self.text(w, mark.label), "kind": mark.kind, "points": points}
@@ -762,8 +763,7 @@ def _document(d: Drawing, pattern, declared, title, sets) -> dict:
             return {**out, **({"when": w.condition(when)} if when is not None else {})}
         d.node("seam", f"sew_{this[0]}", {
             **{f"this_{n}": node for n, node in enumerate(this, 1)},
-            **{f"that_{n}": node for n, node in enumerate(that, 1)}}, params,
-            label=(this[0], that[0]))
+            **{f"that_{n}": node for n, node in enumerate(that, 1)}}, params)
     if pattern.bom.raw:
         def lines(w):
             rows = []
