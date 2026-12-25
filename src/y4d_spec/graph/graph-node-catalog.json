@@ -62,6 +62,14 @@
       "bindable": false,
       "expr": false,
       "literal": "string"
+    },
+    "series": {
+      "bindable": false,
+      "expr": true,
+      "literal": "number",
+      "reads": [
+        "i"
+      ]
     }
   },
   "planes": [
@@ -622,6 +630,52 @@
           "default": "YZ",
           "bindable": false,
           "expr": false
+        }
+      }
+    },
+    "repeat": {
+      "output": "solid",
+      "inputs": {
+        "shape": "solid"
+      },
+      "params": {
+        "angle": {
+          "kind": "series",
+          "default": 0.0,
+          "bindable": false,
+          "expr": true
+        },
+        "axis": {
+          "kind": "axis",
+          "default": "z",
+          "bindable": false,
+          "expr": false
+        },
+        "count": {
+          "kind": "count",
+          "default": 3,
+          "bindable": true,
+          "expr": true
+        },
+        "x": {
+          "kind": "series",
+          "default": {
+            "expr": "20 * i"
+          },
+          "bindable": false,
+          "expr": true
+        },
+        "y": {
+          "kind": "series",
+          "default": 0.0,
+          "bindable": false,
+          "expr": true
+        },
+        "z": {
+          "kind": "series",
+          "default": 0.0,
+          "bindable": false,
+          "expr": true
         }
       }
     },

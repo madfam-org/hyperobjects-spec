@@ -79,7 +79,7 @@ _SELECTOR_RE = re.compile(r"^[\w|<>%#()+.\- ]*$")
 # Identifiers the generated script defines or cq_runner injects; parameter
 # bindings may not shadow them.
 _RESERVED_IDENTIFIERS = frozenset({
-    "cq", "math", "result", "assembly", "part", "show_object", "target_part",
+    "cq", "math", "result", "assembly", "part", "show_object", "target_part", "i",
 })
 
 _ALLOWED_TOP_KEYS = frozenset({
@@ -269,6 +269,13 @@ def _emit_pattern_polar(v, i, p):
     ]
 
 
+def _emit_repeat(v, i, p):
+    return (
+        f"{v} = _g_repeat({i['shape']}, {p['count']}, {p['axis']}, "
+        f"lambda _g_i: ({p['angle']}, ({p['x']}, {p['y']}, {p['z']})))"
+    )
+
+
 def _emit_union(v, i, p):
     return f"{v} = {i['a']}.union({i['b']})"
 
@@ -295,12 +302,14 @@ def _emit_finish(v, i, p, method, size):
     call = f"{picked}.edges({p['edges']}).{method}({p[size]})"
     if p["if_possible"] == "False":
         return f"{v} = {call}"
-    # The kernel refuses a rounding that does not fit. Asked to, keep the body unrounded.
+    # A rounding that does not fit fails, or comes back as a broken body with no error.
+    # Asked to, keep the body as it was in both cases.
     return [
-        f"{v} = {shape}",
         f"if {p['if_possible']}:",
         "    try:",
         f"        {v} = {call}",
+        f"        if not all(_g_s.isValid() for _g_s in {v}.vals()):",
+        f"            {v} = {shape}",
         "    except Exception:  # noqa: BLE001 - the kernel raises many types here",
         f"        {v} = {shape}",
         "else:",
@@ -530,6 +539,19 @@ NODE_TYPES = {
         "output": "solid",
         "emit": _emit_pattern_polar,
     },
+    "repeat": {
+        # Copies placed by formula: each may read `i`, which counts 0, 1, 2 ...
+        # A copy is turned first and then moved. For rows, grids and rings a plain
+        # pattern cannot make.
+        "params": {
+            "count": ("count", 3),
+            "x": ("series", {"expr": "20 * i"}), "y": ("series", 0.0),
+            "z": ("series", 0.0), "angle": ("series", 0.0), "axis": ("axis", "z"),
+        },
+        "inputs": {"shape": "solid"},
+        "output": "solid",
+        "emit": _emit_repeat,
+    },
     # ── Finishing ─────────────────────────────────────────────────────────────
     "fillet": {
         "params": {
@@ -571,6 +593,8 @@ PARAM_KINDS = {
     "float": {"bindable": True, "expr": True, "literal": "number"},
     "count": {"bindable": True, "expr": True, "literal": "integer"},
     "condition": {"bindable": False, "expr": True, "literal": "boolean"},
+    # A float for each copy of a `repeat`: its formula may also read `i`.
+    "series": {"bindable": False, "expr": True, "literal": "number", "reads": ["i"]},
     "points": {"bindable": False, "expr": True, "literal": "array of [x, y] number pairs"},
     "path": {
         "bindable": False, "expr": True,
@@ -631,7 +655,7 @@ def _condition_literal(value, where: str) -> str:
 def _literal(kind: str, value, where: str) -> str:
     if kind == "condition":
         return _condition_literal(value, where)
-    if kind == "float":
+    if kind in ("float", "series"):
         return _float_literal(value, where)
     if kind == "count":
         return _count_literal(value, where)
@@ -658,7 +682,7 @@ def _bound_expr(kind: str, pid: str, default_literal: str, where: str) -> str:
         return (
             f"min(max(int(_param(lambda: {pid}, {default_literal})), 1), {MAX_PATTERN_COUNT})"
         )
-    if kind in ("selector", "axis", "plane", "condition", "points", "path"):
+    if kind in ("selector", "axis", "plane", "condition", "points", "path", "series"):
         raise GraphError(f"{where}: {kind} params cannot be bound to manifest parameters")
     raise GraphError(f"{where}: unknown param kind {kind!r}")  # pragma: no cover
 
@@ -939,22 +963,23 @@ class _ExprScope:
         self.used: set[str] = set()
         self.compiled = 0
 
-    def compile(self, value, where: str) -> str:
+    def compile(self, value, where: str, extra=None) -> str:
         if not isinstance(value, dict) or set(value) != {"expr"}:
             raise GraphError(f"{where}: an expression must be an object with one key, 'expr'")
         source = value["expr"]
         if not isinstance(source, str) or not source.strip():
             raise GraphError(f"{where}: 'expr' must be a non-empty string")
         tree = _ExprParser(source, where).parse()
-        unknown = sorted(_expr_names(tree) - set(self.variables))
+        variables = {**self.variables, **(extra or {})}
+        unknown = sorted(_expr_names(tree) - set(variables))
         if unknown:
             raise GraphError(
                 f"{where}: expression reads {unknown}, which the graph does not declare in "
                 f"'parameters' or 'derived' (declared: {sorted(self.variables)})"
             )
-        self.used |= _expr_names(tree)
+        self.used |= _expr_names(tree) - set(extra or {})
         self.compiled += 1
-        emitted = _emit_expr_tree(tree, self.variables)
+        emitted = _emit_expr_tree(tree, variables)
         if _nesting(emitted) > _MAX_EMITTED_NESTING:
             raise GraphError(f"{where}: expression nests too deeply")
         return emitted
@@ -1142,7 +1167,7 @@ _CALL_HELPER = '''def _g_call(name, *values):
         return float(whole(values[0]))
     try:
         result = abs(values[0]) if name == "abs" else getattr(math, name)(*values)
-    except (ValueError, OverflowError, ZeroDivisionError):
+    except Exception:  # the sandbox names few exceptions, and math raises only its own
         return math.nan
     return float(result)
 '''
@@ -1162,6 +1187,19 @@ _STACK_HELPER = '''def _g_stack(lower, upper, height):
     out.ctx.pendingWires.extend(lower.ctx.pendingWires)
     out.ctx.pendingWires.extend(wire.translate(lift) for wire in upper.ctx.pendingWires)
     return out
+'''
+
+
+_REPEAT_HELPER = '''def _g_repeat(shape, count, axis, place):
+    copies = []
+    for index in range(count):
+        angle, offset = place(float(index))
+        copy = shape.rotate((0, 0, 0), axis, angle) if angle else shape
+        copies.append(copy.translate(offset))
+    if count == 1:
+        return copies[0]
+    others = cq.Workplane("XY").newObject([solid for copy in copies[1:] for solid in copy.vals()])
+    return copies[0].union(others)
 '''
 
 
@@ -1387,10 +1425,11 @@ def transpile(doc: dict, bindings: dict | None = None, source_name: str = "graph
     declaration_lines += _compile_derived(doc, scope, source_name)
 
     def _expression(raw, kind: str, where: str, tag: str) -> str:
-        if kind not in ("float", "count", "condition"):
+        if kind not in ("float", "count", "condition", "series"):
             raise GraphError(f"{where}: {kind} params take literal values, not expressions")
-        emitted = scope.compile(raw, where)
-        if kind == "float":
+        reads = {name: f"_g_{name}" for name in PARAM_KINDS[kind].get("reads", ())}
+        emitted = scope.compile(raw, where, reads)
+        if kind in ("float", "series"):
             return f"_g_float({emitted}, {json.dumps(tag)})"
         if kind == "count":
             return f"_g_count({emitted}, {json.dumps(tag)})"
@@ -1541,6 +1580,7 @@ def transpile(doc: dict, bindings: dict | None = None, source_name: str = "graph
         ("profile_path" in used, _PATH_HELPER),
         ("profile_stack" in used, _STACK_HELPER),
         ("revolve" in used, _REVOLVE_HELPER),
+        ("repeat" in used, _REPEAT_HELPER),
     ):
         if wanted:
             lines.extend(helper.splitlines())

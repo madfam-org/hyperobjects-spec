@@ -158,7 +158,7 @@
             "extrude", "extrude_taper", "loft", "sweep_helix", "revolve",
             "union", "cut", "intersect",
             "translate", "rotate", "mirror", "reflect", "select", "require",
-            "pattern_linear", "pattern_polar",
+            "pattern_linear", "pattern_polar", "repeat",
             "fillet", "chamfer", "shell", "hole"
           ]
         },
@@ -494,6 +494,25 @@
               "params": {
                 "type": "object", "additionalProperties": false,
                 "properties": { "diameter": { "$ref": "#/$defs/float" } }
+              },
+              "inputs": { "$ref": "#/$defs/shapeInput" }
+            }
+          }
+        },
+        {
+          "if": { "properties": { "type": { "const": "repeat" } } },
+          "then": {
+            "properties": {
+              "params": {
+                "type": "object", "additionalProperties": false,
+                "properties": {
+                  "count": { "$ref": "#/$defs/count" },
+                  "x": { "$ref": "#/$defs/float" },
+                  "y": { "$ref": "#/$defs/float" },
+                  "z": { "$ref": "#/$defs/float" },
+                  "angle": { "$ref": "#/$defs/float" },
+                  "axis": { "type": "string", "enum": ["x", "y", "z"] }
+                }
               },
               "inputs": { "$ref": "#/$defs/shapeInput" }
             }

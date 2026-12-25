@@ -14,6 +14,7 @@ from .emit import document
 from .shapes import Canvas
 from .symbolic import Tracer, Unsupported
 from .trace import compile_script, settings_of, trace_part
+from .words import Labels, part_names
 
 SAMPLES = 400
 
@@ -49,7 +50,7 @@ def convert(directory: Path) -> tuple[dict, set[str]]:
             if part not in outputs:
                 outputs[part] = trace_part(code[source], tracer, canvas, values, part)
     title = f"{(manifest.get('project') or {}).get('name') or directory.name}"
-    doc, functions = document(outputs, declared, title, RESERVED, label)
+    doc, functions = document(outputs, declared, title, RESERVED, Labels(part_names(manifest)))
     lost = _lost(manifest, doc)
     if lost:
         raise Unsupported(f"a setting the graph lost: {', '.join(sorted(lost))}")
@@ -77,8 +78,3 @@ def _missing(doc: dict) -> set[str]:
         out |= {f"{node['type']}.{name}" for name in node.get("params", {})
                 if name not in spec.params}
     return out
-
-
-def label(node, stem: str, kind: str) -> dict:
-    words = stem.replace("_", " ").strip()
-    return {"en": words[:1].upper() + words[1:]}

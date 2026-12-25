@@ -223,6 +223,7 @@ def document(outputs: dict[str, Shape], declared: dict, title: str, reserved, la
 
     params = [written(node.params) for node in nodes]
     names, wanted = _name_nodes(nodes, outputs, formulas)
+    ends = {shape.uid for shape in outputs.values()}
     out = []
     for node, values in zip(nodes, params, strict=True):
         entry = {"id": names[node.uid], "type": node.type}
@@ -231,7 +232,7 @@ def document(outputs: dict[str, Shape], declared: dict, title: str, reserved, la
         values = {k: v for k, v in values.items() if k not in _ASSUMED or v != _ASSUMED[k]}
         if values:
             entry["params"] = values
-        entry["meta"] = {"label": labels(node, *wanted[node.uid])}
+        entry["meta"] = {"label": labels(node, *wanted[node.uid], node.uid in ends)}
         out.append(entry)
     if len(formulas.derived) > 256:
         raise Unsupported(f"more than 256 named values ({len(formulas.derived)})")
