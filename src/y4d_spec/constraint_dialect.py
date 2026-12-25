@@ -39,6 +39,7 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
+from functools import lru_cache
 
 __all__ = [
     "MAX_FORMULA_LENGTH",
@@ -93,8 +94,10 @@ def _is_digit(char: str) -> bool:
     return bool(char) and char in "0123456789"
 
 
+@lru_cache(maxsize=4096)
 def _tokenize(source: str) -> list[_Token]:
-    """safeFormula.ts `tokenize`, line for line."""
+    """safeFormula.ts `tokenize`, line for line. Cached, since a sweep asks the same formula
+    at hundreds of settings; nothing changes the list it gets."""
     if len(source) > MAX_FORMULA_LENGTH:
         raise _DialectError(
             f"is {len(source)} characters, over the {MAX_FORMULA_LENGTH}-character cap"

@@ -18,8 +18,16 @@ class Unsupported(BaseException):  # past a script's own `except Exception`
     """The graph has no way to say this yet. The message names what is missing."""
 
 
+class Unroll(BaseException):
+    """A loop this formula counts has to be followed one step at a time."""
+
+    def __init__(self, loops):
+        super().__init__(loops)
+        self.loops = frozenset(loops)
+
+
 class Expr:
-    __slots__ = ("op", "args", "vals", "hint", "uid", "size")
+    __slots__ = ("op", "args", "vals", "hint", "uid", "size", "loops")
 
 
 class Table:
@@ -36,6 +44,7 @@ class Table:
             found = Expr()
             found.op, found.args, found.hint, found.uid = op, args, None, len(self.known)
             found.size = 1 + sum(a.size for a in args if isinstance(a, Expr))
+            found.loops = frozenset().union(*(a.loops for a in args if isinstance(a, Expr)))
             with np.errstate(all="ignore"):
                 found.vals = _evaluate(op, args, self.samples)
             self.known[key] = found
@@ -50,6 +59,8 @@ class Table:
     def variable(self, name, vals) -> Expr:
         found = self.make("var", name)
         found.vals = np.asarray(vals, dtype=float)
+        if name.startswith("#"):
+            found.loops = frozenset([name])
         return found
 
 
@@ -92,12 +103,18 @@ class Tracer:
         self.table = Table(samples)
         #: The branch sites whose two sides could not be joined, so each is run apart.
         self.unjoined: set[int] = set()
+        #: The loops that must be followed step by step, and which loop each counter is of.
+        self.unrolled: set[int] = set()
+        self.sites: dict[str, int] = {}
         self.begin([])
 
     def begin(self, decisions):
         self.decisions = list(decisions)
         self.taken: list[tuple[Expr, bool]] = []
         self.mask = np.ones(self.table.samples, dtype=bool)
+        self.live: list[Expr] = []
+        #: The branches and loops the script is inside of.
+        self.open: list = []
 
     def decide(self, condition: Expr) -> bool:
         truth = condition.vals[self.mask] != 0
@@ -105,6 +122,8 @@ class Tracer:
             return True
         if not truth.any():
             return False
+        if condition.loops:
+            raise Unroll(condition.loops)
         for seen, outcome in self.taken:
             if seen is condition:
                 # A joined branch may have let the other settings back in since.
@@ -151,8 +170,13 @@ class Num:
     def __bool__(self):
         return self.t.decide(self.e)
 
+    def _refuse(self, why):
+        if self.e.loops:
+            raise Unroll(self.e.loops)
+        raise Unsupported(why)
+
     def __float__(self):
-        raise Unsupported("a setting used where only a plain number works")
+        self._refuse("a setting used where only a plain number works")
 
     def __index__(self):
         return self.concrete()
@@ -161,6 +185,8 @@ class Num:
 
     def concrete(self) -> int:
         """The whole number this is, one branch for each it can be."""
+        if self.e.loops:
+            raise Unroll(self.e.loops)
         while True:
             values = np.unique(self.e.vals[self.t.mask])
             if len(values) == 1:
@@ -175,10 +201,10 @@ class Num:
         return hash(self.concrete()) if self.is_integer() else hash(("Num", self.e.uid))
 
     def __format__(self, spec):
-        raise Unsupported("a setting written into text")
+        self._refuse("a setting written into text")
 
     def __str__(self):
-        raise Unsupported("a setting written into text")
+        self._refuse("a setting written into text")
 
     def __repr__(self):
         return f"<Num {self.e.op}#{self.e.uid}>"

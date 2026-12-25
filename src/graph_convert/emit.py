@@ -41,6 +41,7 @@ class Formulas:
 
     def count(self, expr: Expr):
         self.used[expr.uid] += 1
+        expr.hint = None if expr.loops else expr.hint
         if self.used[expr.uid] == 1:
             for arg in expr.args:
                 if isinstance(arg, Expr):
@@ -64,8 +65,16 @@ class Formulas:
             text = number(expr.args[0])
             return f"({text})" if text.startswith("-") and at > 5 else text
         if op == "var":
+            if expr.loops:
+                return "i"
             self.parameters.add(expr.args[0])
             return expr.args[0]
+        if expr.loops:
+            # Only the node that counts knows its `i`, so no part of this gets a name.
+            level, body = self._body(expr)
+            if len(body) > 250:
+                raise Unsupported("a formula in a loop that is too long")
+            return f"({body})" if level < at else body
         named = expr.hint is not None or (self.used[expr.uid] > 2 and expr.size > 5)
         level, body = self._body(expr)
         if named or len(body) > MAX_TEXT or expr.size > MAX_SIZE:
@@ -87,7 +96,12 @@ class Formulas:
             return 7, "!" + self.text(args[0], 8)
         if op in _BINDING:
             level = _BINDING[op]
-            return level, f"{self.text(args[0], level)} {op} {self.text(args[1], level + 1)}"
+            under = self.text(args[1], level + 1)
+            if op in ("/", "%") and (args[1].vals == 0).any():
+                # The script never divides here when this is 0; a formula works out both
+                # sides of a choice, so it must be able to.
+                under = f"({self.text(args[1], 4)} == 0 ? 1 : {self.text(args[1], 1)})"
+            return level, f"{self.text(args[0], level)} {op} {under}"
         self.functions.add(op)
         if op in ("min", "max"):
             args = self._flat(expr)
