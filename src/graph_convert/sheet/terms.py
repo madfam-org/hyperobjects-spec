@@ -184,6 +184,11 @@ def evaluate(term: Term, env, cache: dict | None = None):
         out = not evaluate(args[0], env, cache)
     elif term.op == "if":
         out = evaluate(args[1] if evaluate(args[0], env, cache) else args[2], env, cache)
+    elif term.op == "pick":
+        at = evaluate(args[0], env, cache)
+        if at != int(at) or not 0 <= at < len(args) - 1:
+            raise ValueError("a pick outside its choices")
+        out = evaluate(args[1 + int(at)], env, cache)
     else:
         raise ValueError(term.op)
     cache[term] = out

@@ -1,0 +1,490 @@
+"""One value for the graph from what many runs of the script gave at the same place.
+
+A :class:`Sample` is one of those: the numbers a formula could read there, the value the script
+used, and the formula it came from. The answer is a formula that gives every sample its value: the
+script's own where one holds for all, the same shape with its numbers fitted where they differ, a
+choice by an option or by a test the script made, or a table. Nothing is guessed: what does not
+give every sample back is a :class:`Gap`, named, for a person to settle.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+
+from . import terms
+from .terms import Term, num, var
+
+COUNTERS = ("n", "s", "i", "j", "k", "p", "u", "v")
+_CLOSE = 2e-9
+
+
+class Gap(Exception):
+    """No formula was found; ``samples`` are what it would have to give."""
+
+    def __init__(self, why: str, samples=()):
+        super().__init__(why)
+        self.samples = list(samples)
+
+
+@dataclass
+class Sample:
+    env: dict
+    value: float
+    term: Term | None = None
+
+
+def pick(by: Term, choices) -> Term:
+    """One of several values, by a number that counts them from 0."""
+    choices = tuple(choices)
+    if all(one.op == "num" and one.args[0] == at for at, one in enumerate(choices)):
+        return by
+    return choices[0] if all(one == choices[0] for one in choices) else \
+        Term("pick", (by, *choices))
+
+
+@dataclass
+class Hints:
+    """What a fit may split by: the tests of the script, and which numbers are options."""
+
+    tests: list[Term] = field(default_factory=list)
+    options: dict[str, int] = field(default_factory=dict)
+
+
+def _same(a: float, b: float) -> bool:
+    return abs(a - b) <= _CLOSE * (1.0 + abs(b))
+
+
+def _between(names):
+    """Tests that tell one counter from another, such as the line a step folds."""
+    for at, a in enumerate(names):
+        for b in names[at + 1:]:
+            yield a, b
+
+
+def gives(term: Term, env: dict):
+    """The formula's value, or None where it has none."""
+    try:
+        value = terms.evaluate(term, env)
+    except (KeyError, ValueError, ZeroDivisionError, OverflowError, TypeError):
+        return None
+    if isinstance(value, complex) or not math.isfinite(value):
+        return None
+    return value
+
+
+def holds(term: Term, samples) -> bool:
+    for one in samples:
+        value = gives(term, one.env)
+        if value is None or not _same(float(value), one.value):
+            return False
+    return True
+
+
+MANY = 260
+
+
+def number(samples: list[Sample], hints: Hints) -> Term:
+    """A formula that gives every sample its value."""
+    return _settled(samples, lambda some: _number(some, hints, 0), holds)
+
+
+def _settled(samples, solve, right):
+    """Solve on some of many samples, check on all, and take in those that came out wrong."""
+    if len(samples) <= MANY:
+        return solve(samples)
+    step = len(samples) / (MANY - 60)
+    some = {int(at * step) for at in range(MANY - 60)} | set(range(30)) | \
+        set(range(len(samples) - 30, len(samples)))
+    for _ in range(4):
+        found = solve([samples[at] for at in sorted(some)])
+        wrong = [at for at, one in enumerate(samples) if not right(found, [one])]
+        if not wrong:
+            return found
+        some |= set(wrong[:: max(1, len(wrong) // 60)])
+    raise Gap("a formula that fits most of these values and not all", samples)
+
+
+def _number(samples: list[Sample], hints: Hints, depth: int) -> Term:
+    found = _whole(samples, hints)
+    if found is not None:
+        return found
+    if depth < 4:
+        found = _split(samples, hints, depth)
+        if found is not None:
+            return found
+    raise Gap("no formula gives these values", samples)
+
+
+def _whole(samples, hints):
+    """One formula for all of the samples, without a choice of formulas."""
+    seen: dict[Term, int] = {}
+    for one in samples:
+        term = one.term if one.term is not None else num(one.value)
+        seen[term] = seen.get(term, 0) + 1
+    ranked = sorted(seen, key=lambda t: (-seen[t], t.size))
+    for term in ranked[:12]:
+        if holds(term, samples):
+            return term
+    if all(term.op == "num" for term in seen):
+        return law(samples, hints)
+    joined = unify([one.term if one.term is not None else num(one.value) for one in samples],
+                   [one.env for one in samples], hints)
+    if joined is not None and holds(joined, samples):
+        return joined
+    return None
+
+
+# ── the same shape with other numbers ────────────────────────────────────────
+
+
+def unify(found: list[Term], envs: list[dict], hints: Hints):
+    """One formula of the shape these share, its numbers fitted, or None."""
+    first = found[0]
+    if all(term == first for term in found):
+        return first
+    ops = {term.op for term in found}
+    if ops <= {"num"}:
+        return _numbers([term.args[0] for term in found], envs, hints)
+    if ops <= {"num", "sum", "var", "loop", "product", "fn"} and ("sum" in ops or len(ops) > 1
+                                                                 or "product" not in ops
+                                                                 and "fn" not in ops):
+        parts = [terms._parts(term) for term in found]
+        keys = {key for _, inner in parts for key in inner}
+        if len(keys) <= 10:
+            total = _numbers([const for const, _ in parts], envs, hints)
+            for key in sorted(keys, key=lambda t: t.hash):
+                if total is None:
+                    break
+                factor = _numbers([inner.get(key, 0.0) for _, inner in parts], envs, hints)
+                total = None if factor is None else \
+                    terms.add(total, terms.multiply(factor, key))
+            if total is not None:
+                return total
+        return _by_shape(parts, envs, hints)
+    if ops == {"product"}:
+        return _products(found, envs, hints)
+    if ops == {"fn"}:
+        heads = {(term.args[0], len(term.args)) for term in found}
+        if len(heads) == 1:
+            inner = [unify([term.args[at] for term in found], envs, hints)
+                     for at in range(1, len(first.args))]
+            if all(one is not None for one in inner):
+                return terms.fn(first.args[0], *inner)
+    if len(ops) == 1 and ops <= {"cmp", "and", "or", "not", "if"} \
+            and len({len(term.args) for term in found}) == 1:
+        inner = []
+        for at, arg in enumerate(first.args):
+            if isinstance(arg, Term):
+                inner.append(unify([term.args[at] for term in found], envs, hints))
+            else:
+                inner.append(arg if all(term.args[at] == arg for term in found) else None)
+        if all(one is not None for one in inner):
+            return Term(first.op, tuple(inner))
+    return None
+
+
+def _by_shape(parts, envs, hints):
+    """Sums whose parts differ inside: matched by their shape, one part of each shape."""
+    def shape(term):
+        if term.op == "fn":
+            return ("fn", term.args[0])
+        if term.op == "product":
+            return ("product", tuple(sorted((shape(t), p) for t, p in term.args[0])))
+        return (term.op, term.args if term.op in ("var", "loop") else ())
+    sorted_parts = []
+    for _, inner in parts:
+        by = {}
+        for key, factor in inner.items():
+            if repr(shape(key)) in by:
+                return None
+            by[repr(shape(key))] = (key, factor)
+        sorted_parts.append(by)
+    names = {name for by in sorted_parts for name in by}
+    if len(names) > 6:
+        return None
+    total = _numbers([const for const, _ in parts], envs, hints)
+    for name in sorted(names):
+        there = [(by[name], env) for by, env in zip(sorted_parts, envs, strict=True)
+                 if name in by]
+        inner = unify([key for (key, _), _ in there], [env for _, env in there], hints)
+        factor = _numbers([by[name][1] if name in by else 0.0 for by in sorted_parts], envs,
+                          hints)
+        if total is None or inner is None or factor is None:
+            return None
+        total = terms.add(total, terms.multiply(factor, inner))
+    return total
+
+
+def _products(found, envs, hints):
+    common = dict(found[0].args[0])
+    for term in found[1:]:
+        inner = dict(term.args[0])
+        common = {key: min(p, inner[key], key=abs) for key, p in common.items()
+                  if key in inner and inner[key] * p > 0}
+    rest = []
+    for term in found:
+        left = {key: p - common.get(key, 0) for key, p in term.args[0]}
+        left = tuple((key, p) for key, p in left.items() if p)
+        if len(left) > 1 or left and left[0][1] not in (1, -1):
+            return None
+        rest.append(left[0] if left else (terms.ONE, 1))
+    powers = {p for key, p in rest if key is not terms.ONE}
+    if len(powers) > 1:
+        return None
+    inner = unify([key for key, _ in rest], envs, hints)
+    if inner is None:
+        return None
+    out = terms.multiply(terms.ONE, inner, powers.pop() if powers else 1)
+    for key, p in common.items():
+        for _ in range(abs(p)):
+            out = terms.multiply(out, key, 1 if p > 0 else -1)
+    return out
+
+
+def _numbers(values, envs, hints):
+    return law([Sample(env, value) for env, value in zip(envs, values, strict=True)], hints)
+
+
+# ── plain numbers ────────────────────────────────────────────────────────────
+
+
+def law(samples: list[Sample], hints: Hints):
+    """A constant, a straight line in one or two things, or a table by a counter."""
+    first = samples[0].value
+    if all(_same(one.value, first) for one in samples):
+        return num(first)
+    names = [name for name in COUNTERS if all(name in one.env for one in samples)
+             and len({one.env[name] for one in samples}) > 1]
+    line = _line(samples, names)
+    if line is not None:
+        return line
+    for name in names:
+        table = _table(samples, var(name), lambda env, at=name: env[at])
+        if table is not None:
+            return table
+    for at, name in enumerate(names):
+        for other in names[at + 1:]:
+            wide = 1 + max(int(one.env[other]) for one in samples)
+            table = _table(samples, terms.add(terms.scale(var(name), wide), var(other)),
+                           lambda env, a=name, b=other, w=wide: env[a] * w + env[b])
+            if table is not None:
+                return table
+    others = [name for name in samples[0].env if name not in COUNTERS
+              and all(name in one.env for one in samples)
+              and len({one.env[name] for one in samples}) > 1 and name not in hints.options]
+    if len({one.value for one in samples}) >= 4 or len(names) == 0:
+        return _line(samples, others) or _line(samples, [*names, *others], most=3)
+    return None
+
+
+def _table(samples, by: Term, at):
+    rows: dict[int, float] = {}
+    for one in samples:
+        index = at(one.env)
+        if index != int(index) or index < 0 or index > 400:
+            return None
+        if not _same(rows.setdefault(int(index), one.value), one.value):
+            return None
+    if len(rows) != max(rows) + 1 or len(rows) * 1.5 > len(samples) and len(rows) > 12:
+        return None
+    for turn in range(2, min(7, len(rows) // 2 + 1)):  # the same few again and again
+        if all(_same(rows[index], rows[index % turn]) for index in range(len(rows))):
+            return pick(terms.fn("mod", by, num(turn)), (num(rows[at]) for at in range(turn)))
+    return pick(by, (num(rows[index]) for index in range(len(rows))))
+
+
+def _line(samples, names, most: int = 2):
+    """value = a + Σ b·x over the fewest names that give every sample back."""
+    if len(samples) < 3 or not names:
+        return None
+    chosen: list[str] = []
+    for _ in range(min(most, len(names))):
+        best = None
+        for name in names:
+            if name in chosen:
+                continue
+            trial = [*chosen, name]
+            solved = _least(samples, trial)
+            if solved is None:
+                continue
+            off = max(abs(sum(b * one.env[x] for b, x in zip(solved[1:], trial, strict=True))
+                          + solved[0] - one.value) for one in samples)
+            if best is None or off < best[0]:
+                best = (off, name, solved)
+        if best is None:
+            return None
+        chosen.append(best[1])
+        if best[0] < 1e-7 and len(samples) >= len(chosen) + 2 or \
+                best[0] < 1e-9 and len(samples) > len(chosen):
+            out = num(_neat(best[2][0]))
+            for name, factor in zip(chosen, best[2][1:], strict=True):
+                out = terms.add(out, terms.scale(var(name), _neat(factor)))
+            exact = all(abs(terms.evaluate(out, one.env) - one.value)
+                        < 1e-7 * (1 + abs(one.value)) for one in samples)
+            return out if exact else None
+    return None
+
+
+def _neat(value: float) -> float:
+    for digits in (0, 1, 2, 3, 4, 5, 6):
+        if abs(value - round(value, digits)) < 1e-11 * (1 + abs(value)):
+            return round(value, digits) + 0.0
+    for part in (3, 6, 7, 9, 11, 12):
+        if abs(value * part - round(value * part)) < 1e-10 * (1 + abs(value)):
+            return round(value * part) / part
+    return value
+
+
+def _least(samples, names):
+    """Least squares by the normal equations, centred so that size does not matter."""
+    size = len(names) + 1
+    mean = [sum(one.env[x] for one in samples) / len(samples) for x in names]
+    table = [[0.0] * (size + 1) for _ in range(size)]
+    for one in samples:
+        row = [1.0, *(one.env[x] - m for x, m in zip(names, mean, strict=True)), one.value]
+        for a in range(size):
+            for b in range(size + 1):
+                table[a][b] += row[a] * row[b]
+    for at in range(size):
+        pivot = max(range(at, size), key=lambda r: abs(table[r][at]))
+        if abs(table[pivot][at]) < 1e-9:
+            return None
+        table[at], table[pivot] = table[pivot], table[at]
+        for r in range(size):
+            if r != at:
+                f = table[r][at] / table[at][at]
+                table[r] = [a - f * b for a, b in zip(table[r], table[at], strict=True)]
+    solved = [table[at][size] / table[at][at] for at in range(size)]
+    solved[0] -= sum(b * m for b, m in zip(solved[1:], mean, strict=True))
+    return solved
+
+
+# ── a choice ─────────────────────────────────────────────────────────────────
+
+
+def _split(samples, hints, depth):
+    """Different formulas for the options of one setting, or for the two sides of a test."""
+    best = None
+    kinds = [one.term if one.term is not None else num(one.value) for one in samples]
+    for name, many in hints.options.items():
+        groups = _groups(samples, lambda env, x=name: env.get(x))
+        if groups is None or len(groups) < 2:
+            continue
+        found = _each(groups, hints, depth)
+        if found is not None:
+            blank = next(iter(found.values()))
+            choices = tuple(found.get(float(at), blank) for at in range(many))
+            cost = sum(one.size for one in choices)
+            if best is None or cost < best[0]:
+                best = (cost, pick(var(name), choices))
+    if best is not None:
+        return best[1]
+    tried = []
+    for test in hints.tests:
+        groups = _groups(samples, lambda env, t=test: _truth(t, env))
+        if groups is None or len(groups) != 2:
+            continue
+        inner = sum(len({kinds[at] for at, one in enumerate(samples)
+                         if _truth(test, one.env) == side}) for side in (0.0, 1.0))
+        tried.append((inner, test.size, test, groups))
+    for _, _, test, groups in sorted(tried, key=lambda e: e[:2])[:6 if depth == 0 else 3]:
+        found = _each(groups, hints, depth)
+        if found is not None:
+            return either(test, found[1.0], found[0.0])
+    return None
+
+
+def _truth(test, env):
+    value = gives(test, env)
+    return None if value is None else 1.0 if value else 0.0
+
+
+def _groups(samples, key):
+    out: dict[float, list[Sample]] = {}
+    for one in samples:
+        at = key(one.env)
+        if at is None:
+            return None
+        out.setdefault(float(at), []).append(one)
+    return out
+
+
+def _each(groups, hints, depth):
+    out = {}
+    for at, some in groups.items():
+        try:
+            out[at] = _number(some, hints, depth + 1)
+        except Gap:
+            return None
+    return out
+
+
+def either(test: Term, yes, no):
+    """One of two values by a test; a formula when both are formulas."""
+    if yes == no:
+        return yes
+    return Term("if", (test, yes, no))
+
+
+def truth(samples: list[Sample], hints: Hints):
+    """A test that is true for the samples of value 1 and false for the others, or None."""
+    if all(one.value for one in samples):
+        return None
+
+    def solve(some):
+        found = _tree(some, hints, 0)
+        if found is None:
+            raise Gap("no test tells when this is there", samples)
+        return found
+
+    def right(test, some):
+        return all(_truth(test, one.env) == bool(one.value) for one in some)
+    return _settled(samples, solve, right)
+
+
+def _tree(samples, hints, depth):
+    values = {bool(one.value) for one in samples}
+    if len(values) == 1:
+        return num(1.0) if values.pop() else num(0.0)
+    names = [name for name in COUNTERS if name in samples[0].env]
+    tests = list(hints.tests)
+    tests += [Term("cmp", ("==", var(name), num(at))) for name, many in hints.options.items()
+              for at in range(many)]
+    for name in names:
+        seen = sorted({one.env[name] for one in samples})
+        tests += [Term("cmp", ("==", var(name), num(at))) for at in seen[:12]]
+        tests += [Term("cmp", ("<", var(name), num(at))) for at in seen[1:12]]
+    for a, b in _between(names):
+        apart = {one.env[b] - one.env[a] for one in samples if one.value}
+        tests += [Term("cmp", ("==", var(b), terms.add(var(a), num(gap))))
+                  for gap in sorted(apart, key=abs)[:4]]
+    ranked = []
+    for test in tests:
+        groups = _groups(samples, lambda env, t=test: _truth(t, env))
+        if groups is None or len(groups) != 2:
+            continue
+        mixed = sum(min(sum(bool(o.value) for o in some), sum(not o.value for o in some))
+                    for some in groups.values())
+        ranked.append((mixed, test.size, len(ranked), test, groups))
+        if mixed == 0:
+            break
+    ranked.sort(key=lambda e: e[:3])
+    for mixed, _, _, test, groups in ranked[:1 if depth > 1 else 4]:
+        if mixed and depth >= 3:
+            continue
+        yes, no = _tree(groups[1.0], hints, depth + 1), _tree(groups[0.0], hints, depth + 1)
+        if yes is not None and no is not None:
+            return _joined(test, yes, no)
+    return None
+
+
+def _joined(test, yes, no):
+    a, b = terms.known(yes), terms.known(no)
+    if a is not None and b is not None:
+        return test if a else terms.negate(test)
+    if a is not None:
+        return Term("or", (test, no)) if a else Term("and", (terms.negate(test), no))
+    if b is not None:
+        return Term("or", (terms.negate(test), yes)) if b else Term("and", (test, yes))
+    return Term("if", (test, yes, no))

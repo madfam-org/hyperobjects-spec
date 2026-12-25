@@ -11,6 +11,7 @@ from __future__ import annotations
 import ast
 import builtins
 import operator
+import re
 import sys
 
 from . import tagged, terms
@@ -31,7 +32,7 @@ class Rewrite(ast.NodeTransformer):
     """The changes to the script's syntax tree."""
 
     def __init__(self):
-        self.functions = 0
+        self.guards = 0
         self.loops = 0
 
     def _call(self, name, *args, at):
@@ -75,12 +76,24 @@ class Rewrite(ast.NodeTransformer):
         self.generic_visit(node)
         return self._call("t_not", node.operand, at=node) if isinstance(node.op, ast.Not) else node
 
+    def visit_If(self, node):
+        last = node.body[-1]
+        words = last.exc.args[0] if isinstance(last, ast.Raise) and len(node.body) == 1 \
+            and isinstance(last.exc, ast.Call) and last.exc.args and not node.orelse else None
+        node = self._tested(node)
+        if words is not None:
+            self.guards += 1
+            node.test = self._call("t_guard", ast.Constant(self.guards), node.test.args[0],
+                                   ast.copy_location(ast.Lambda(_NO_ARGS, last.exc.args[0]),
+                                                     node), at=node.test)
+        return node
+
     def _tested(self, node):
         self.generic_visit(node)
         node.test = self._call("t_test", node.test, at=node.test)
         return node
 
-    visit_If = visit_IfExp = _tested
+    visit_IfExp = _tested
 
     def visit_While(self, node):
         self.generic_visit(node)
@@ -129,6 +142,9 @@ class Rewrite(ast.NodeTransformer):
         return node
 
 
+#: Names a graph keeps for itself.
+_TAKEN = re.compile(r"^(w\d+|[gG]_.*|param|clamp|mode|result|math|pliego|sin|cos|tan|asin|acos|atan|"
+                    r"atan2|sqrt|floor|ceil|round|abs|exp|log|hypot|pow|min|max|len|sum|int|float)$")
 _NO_ARGS = ast.arguments(posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[])
 
 
@@ -207,7 +223,13 @@ class Run:
         #: name → (value, formula) for every value the script named.
         self.named: dict[str, tuple] = {}
         self.known: dict[tuple, str] = {}
-        self.order = 0
+        self.times: dict[tuple, int] = {}
+        #: Tests before a refusal: (place, turns, formula, refused, words).
+        self.guards: list[tuple] = []
+        #: Set once the script is through: what a pose rule works out later gets no name.
+        self.done = False
+        #: The last test before now, and how it came out: what a refusal was about.
+        self.last: tuple | None = None
 
     def path(self, depth: int = 1) -> tuple:
         """The script's own lines on the way here, outermost first."""
@@ -267,6 +289,10 @@ def t_cmp(sign, a, b):
             if left is None or right is None:
                 return value
             return keep(value, terms.Term("cmp", (sign, left, right)))
+    if sign in ("==", "!="):
+        a, b = (b, a) if type(b) is tagged.Word else (a, b)
+        if type(a) is tagged.Word and isinstance(b, str):
+            return keep(_TEST[sign](str.__str__(a), str.__str__(b)), tagged.is_word(a, b, sign))
     return _TEST[sign](a, b)
 
 
@@ -278,9 +304,9 @@ def t_chain(signs, *values):
 def t_in(value, group):
     found = value in group
     if type(value) is tagged.Word and isinstance(group, tuple | list | set | frozenset | dict):
-        parts = [terms.Term("cmp", ("==", value.term, terms.Term("word", (str(one),))))
-                 for one in group if isinstance(one, str)]
-        if parts:
+        parts = [tagged.is_word(value, one, "==") for one in group if isinstance(one, str)]
+        parts = [part for part in parts if part is not None]
+        if parts and len(parts) < len(tagged.OPTIONS[value.term.args[0]]):
             return keep(found, parts[0] if len(parts) == 1 else terms.Term("or", tuple(parts)))
     if type(value) in _TAGGED and isinstance(group, tuple | list | set | frozenset) \
             and 0 < len(group) <= 12 and all(isinstance(one, _NUMBERS) for one in group):
@@ -329,7 +355,21 @@ def t_not(value):
 
 def t_test(value):
     if is_tagged(value) and not isinstance(value, str):
-        NOW.tests[_truth(value)] = bool(value)
+        NOW.last = (_truth(value), bool(value))
+        NOW.tests[NOW.last[0]] = NOW.last[1]
+    return value
+
+
+def t_guard(number, value, words):
+    """A test before a refusal: noted with what the script would say."""
+    value = t_test(value)
+    if is_tagged(value) and not isinstance(value, str):
+        try:
+            said = words()
+        except Exception:  # noqa: BLE001 - words that only work once the test has failed
+            said = ""
+        NOW.guards.append((f"{NOW.site()}:{number}", NOW.turns(), _truth(value), bool(value),
+                           said))
     return value
 
 
@@ -392,7 +432,7 @@ def t_words(*pieces):
 def t_name(names, value):
     """A number given a name outside every loop becomes a value the graph can name."""
     run = NOW
-    if run.stack:
+    if run.stack or run.done:
         return value
     if isinstance(names, tuple):
         if isinstance(value, tuple | list) and len(value) == len(names) \
@@ -406,8 +446,13 @@ def t_name(names, value):
     term = term_of(value)
     if len(path) > 1 and term.size < 12 or term.op == "var":
         return value
+    again = run.times[(names, path)] = run.times.get((names, path), -1) + 1
+    path = (*path, again)
     known = run.known.get((names, path))
     if known is None:
+        names = names.strip("_") or "value"
+        names = names if len(names) > 1 and not _TAKEN.match(names) else \
+            f"{names}_value"
         known, more = names, 2
         while known in run.named or known in run.params:
             known, more = f"{names}_{more}", more + 1
@@ -432,7 +477,13 @@ def namespace(params: dict) -> dict:
                  "round": tagged.t_round, "min": tagged.t_min, "max": tagged.t_max,
                  "sum": tagged.t_sum, "str": _Str, "bool": _Bool, "format": tagged.t_format,
                  "pow": tagged.t_pow, "divmod": tagged.t_divmod, "print": lambda *a, **k: None})
+    base["__import__"] = _import
     return {"__builtins__": base, "__name__": "cartridge", **own, **params}
+
+
+def _import(name, *args, **more):
+    """The script's ``math`` is the one that keeps formulas."""
+    return tagged.t_math if name == "math" else builtins.__import__(name, *args, **more)
 
 
 class _Kind(type):

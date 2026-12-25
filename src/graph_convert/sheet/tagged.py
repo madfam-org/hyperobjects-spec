@@ -60,7 +60,9 @@ def _two(op, plain, whole):
     def method(self, other):
         value = plain(self, other)
         if value is NotImplemented:
-            return value
+            if type(other) is not float and type(other) is not Real:
+                return value
+            value = getattr(float, plain.__name__)(float(self), float(other))
         b = term_of(other)
         if b is None:
             return value
@@ -113,29 +115,14 @@ def _power(a, b):
 
 _OPS = {"add": terms.add, "sub": lambda a, b: terms.add(a, b, -1.0), "mul": terms.multiply,
         "truediv": _over, "floordiv": _floor_over, "mod": _mod, "pow": _power}
-_COMPARE = {"lt": "<", "le": "<=", "gt": ">", "ge": ">=", "eq": "==", "ne": "!="}
-
-
-def _compared(sign, plain):
-    def method(self, other):
-        value = plain(self, other)
-        if value is NotImplemented:
-            return value
-        b = term_of(other)
-        return value if b is None else keep(value, Term("cmp", (sign, self.term, b)))
-    return method
-
-
 def _methods(base):
     out = {"__slots__": ("term",) if base is not int else (), "__hash__": base.__hash__}
     for name, op in _OPS.items():
         out[f"__{name}__"] = _two(op, getattr(base, f"__{name}__"), base is int)
         out[f"__r{name}__"] = _swapped(op, getattr(base, f"__r{name}__"))
-    for name, sign in _COMPARE.items():
-        out[f"__{name}__"] = _compared(sign, getattr(base, f"__{name}__"))
     out["__neg__"] = lambda self: keep(base.__neg__(self), terms.scale(self.term, -1.0))
     out["__pos__"] = lambda self: self
-    out["__abs__"] = lambda self: keep(base.__abs__(self), terms.fn("abs", self.term))
+    out["__abs__"] = lambda self: keep(base.__abs__(self), _absolute(self.term))
     out["__reduce__"] = lambda self: (base, (base(self),))
     return out
 
@@ -159,19 +146,18 @@ class Word(str):
     def __str__(self):
         return self
 
-    def __eq__(self, other):
-        same = str.__eq__(self, other)
-        if same is NotImplemented:
-            return same
-        return keep(same, Term("cmp", ("==", self.term, Term("word", (str.__str__(other),)))))
-
-    def __ne__(self, other):
-        same = str.__eq__(self, other)
-        if same is NotImplemented:
-            return same
-        return keep(not same, Term("cmp", ("!=", self.term, Term("word", (str.__str__(other),)))))
-
     __hash__ = str.__hash__
+
+
+#: parameter → its options, in the order a graph numbers them.
+OPTIONS: dict[str, list[str]] = {}
+
+
+def is_word(value: Word, other: str, sign: str) -> Term | None:
+    """The test of an option against a word, or None when the word is no option of it."""
+    known = OPTIONS.get(value.term.args[0], [])
+    plain = str.__str__(other)
+    return Term("cmp", (sign, value.term, num(known.index(plain)))) if plain in known else None
 
 
 def word(value: str, name: str) -> Word:
@@ -373,6 +359,18 @@ def t_divmod(a, b):
     return a // b, a % b
 
 
+def _absolute(term: Term) -> Term:
+    """|x|, left out where x cannot be negative."""
+    low = _bounds(term)
+    if low is not None and (low[0] >= 0 or low[1] <= 0):
+        return term if low[0] >= 0 else terms.scale(term, -1.0)
+    if term.op == "sum" and term.args[0] == 0.0 and len(term.args[1]) == 1:
+        inner, factor = term.args[1][0]
+        return terms.scale(_absolute(inner), abs(factor))
+    return term if term.op == "fn" and term.args[0] in ("abs", "sqrt", "hypot") else \
+        terms.fn("abs", term)
+
+
 def _call(name, plain, formula=None):
     def call(*values):
         value = plain(*values)
@@ -422,7 +420,7 @@ for _name in ("sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "exp", "atan2
     setattr(t_math, _name, _call(_name, getattr(math, _name)))
 t_math.pow = _call("pow", math.pow, _power)
 t_math.hypot = _call("hypot", math.hypot, _hypot)
-t_math.fabs = _call("abs", math.fabs)
+t_math.fabs = _call("abs", math.fabs, _absolute)
 t_math.radians = _call("radians", math.radians, lambda a: terms.scale(a, _RAD))
 t_math.degrees = _call("degrees", math.degrees, lambda a: terms.scale(a, 1.0 / _RAD))
 t_math.fmod = _call("mod", math.fmod)
