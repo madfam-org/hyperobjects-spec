@@ -178,7 +178,12 @@ class Shelf(Holder):
             if isinstance(item, Only) and certain(item.when) is not True:
                 break
             if isinstance(item, Many):
-                r = now()
+                r, there = now(), item.count.vals[now().t.mask]
+                if len({*there}) == 1 and step >= there[0]:
+                    step -= int(there[0])  # it is further on than these
+                    continue
+                if (there <= step).any():
+                    break
                 place = r.t.table.num(step) if at >= 0 \
                     else (Num(r.t, item.count) - (step + 1)).e
                 return r.swap(item.value, {item.counter: place})
@@ -520,6 +525,10 @@ def numbered(items, start=0) -> Shelf:
 
 def neighbours(items, site) -> Shelf:
     """Each entry with the one after it: how the points of a line become its segments."""
+    from .standin import OnWalk, Walk
+
+    if isinstance(items, Walk):
+        return Shelf([(OnWalk(items), OnWalk(items))])
     r, out, before = now(), [], None
     for item in raw_items(items):
         if isinstance(item, Only):

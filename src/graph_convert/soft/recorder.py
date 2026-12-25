@@ -147,10 +147,11 @@ class Recorder:
             self.locals, "#", ("unknown", a.uid, b.uid, self.tick()),
             lambda: a.vals + (b.vals - a.vals) * self._random(), {"kind": "unknown"})
 
-    def fitted(self, unknown: Num, low, high, miss, within: float = 0.0) -> Num:
+    def fitted(self, unknown: Num, low, high, miss, within=0.0, narrowed=0.0) -> Num:
         """The value of ``unknown`` between ``low`` and ``high`` where ``miss`` is nothing."""
         return self.measure("fit", {"unknown": unknown.e, "low": self.e(low), "high": self.e(high),
-                                    "miss": self.e(miss), "within": within})
+                                    "miss": self.e(miss), "within": within,
+                                    "narrowed": narrowed})
 
     def spread_out(self, counter: str):
         """Run the loop this counter counts round by round, from the start."""
@@ -355,6 +356,20 @@ def exprs_in(value):
         yield from exprs_in(value.parts())
 
 
+def measured_in(expr: Expr) -> list[str]:
+    """The measured numbers a formula reads itself, in the order they were measured."""
+    out, seen, todo = [], set(), [expr]
+    while todo:
+        node = todo.pop()
+        if node.uid in seen:
+            continue
+        seen.add(node.uid)
+        if node.op == "var" and node.args[0][0] == "@":
+            out.append(node.args[0])
+        todo += [a for a in node.args if isinstance(a, Expr)]
+    return sorted(out, key=lambda n: int(n[1:]))
+
+
 class Values:
     """The value of a formula at every sample, with some variables given other values."""
 
@@ -453,5 +468,5 @@ def along(values, segments, t) -> dict[str, np.ndarray]:
     return {"x": place[:, 0], "y": place[:, 1], "dx": way[:, 0], "dy": way[:, 1]}
 
 
-__all__ = ["Frame", "Recorder", "Restart", "Values", "build", "exprs_in", "now", "signed_areas", "slots",
-           "use", "walk"]
+__all__ = ["Frame", "Recorder", "Restart", "Values", "build", "exprs_in", "measured_in", "now",
+           "signed_areas", "slots", "use", "walk"]

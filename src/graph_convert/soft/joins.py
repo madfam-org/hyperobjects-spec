@@ -8,7 +8,7 @@ import numpy as np
 
 from ..symbolic import Expr, Num, Unsupported
 from ..trace import Choice, _not
-from .recorder import Restart, now
+from .recorder import Restart, measured_in, now
 from .rows import Book, Holder, Many, Only, Rounded, Shelf, Whole
 from .standin import (
     Bow,
@@ -39,6 +39,7 @@ class EitherEdge(Edge):
     def __init__(self, when: Expr, yes: Edge, no: Edge):
         Recorded.__init__(self)
         self.name, self.when, self.yes, self.no = yes.name, when, yes, no
+        self.flat = None
 
     @property
     def segments(self):
@@ -148,9 +149,13 @@ class Join:
     def expr(self, a: Expr, b: Expr) -> Expr:
         if a is b:
             return a
-        if self.nm.sum() >= ENOUGH and np.array_equal(a.vals[self.nm], b.vals[self.nm]):
+        # What only one side measures may be impossible to draw on the other.
+        ours, theirs = {*measured_in(a)}, {*measured_in(b)}
+        if ours <= theirs and self.nm.sum() >= ENOUGH \
+                and np.array_equal(a.vals[self.nm], b.vals[self.nm]):
             return a
-        if self.ym.sum() >= ENOUGH and np.array_equal(a.vals[self.ym], b.vals[self.ym]):
+        if theirs <= ours and self.ym.sum() >= ENOUGH \
+                and np.array_equal(a.vals[self.ym], b.vals[self.ym]):
             return b
         if a.op == "num" and b.op == "num" and {a.args[0], b.args[0]} == {0.0, 1.0}:
             flag = Num(self.t, self.when)
@@ -276,9 +281,9 @@ class Join:
     def _edge(self, a, b):
         if key_of(a.name) != key_of(b.name):
             raise LookupError("two edges")
-        if type(a) is type(b) is Edge and len(a.segments.raw) == len(b.segments.raw):
+        if type(a) is type(b) is Edge and a.flat == b.flat and len(a.segments.raw) == len(b.segments.raw):
             try:
-                return Edge(a.name, self(a.segments, b.segments))
+                return Edge(a.name, self(a.segments, b.segments), a.flat)
             except LookupError:
                 pass
         return EitherEdge(self.when, a, b)
