@@ -19,11 +19,11 @@ below. The other 22:
 | Cartridges | Reason | Needs |
 |---|---|---|
 | `conduit-cable-harness-tee`, `marching-band-tunic`, `one-hand-wrap-top`, `sensor-cycling-jersey`, `shirt-dress`, `thermal-waffle-henley` | The script walks the points of a flattened curve | A node that gives a curve as straight steps, and one for where a curve crosses a height |
-| `battery-pocket-liner`, `commedia-harlequin-suit`, `raglan-knit-pullover`, `boot-shaper-sleeve`, `seated-rain-cape`, `sew-through-button` | More than 500 nodes or 256 formulas | Shared nodes for an arc in steps, a grid, and marks around a rectangle; or a repeat node |
+| `battery-pocket-liner`, `commedia-harlequin-suit`, `raglan-knit-pullover`, `boot-shaper-sleeve`, `seated-rain-cape`, `sew-through-button`, `tudor-kirtle` | More than 500 nodes or 256 formulas | Shared nodes for an arc in steps, a grid, and marks around a rectangle; or a repeat node |
 | `cord-couching-ornament`, `parametric-ruff` | A loop of more than 400 turns | The same |
 | `scalloped-anklet-panel`, `rehab-sensor-cuff` | More edges, or measured numbers, than one node takes | The same, or wider nodes |
 | `palazzo-pants`, `puffer-jacket` | `Piece.bbox`, `Piece.stitch_outline` | Two measuring nodes |
-| `jewelry-roll`, `tudor-kirtle` | Conversion or proof takes more than 400 seconds | A longer run |
+| `jewelry-roll` | Conversion takes more than 400 seconds | A longer run |
 | `nursing-bra` | 7 of 51 settings differ | The proof found a case the samples miss |
 | `ski-base-layer-set` | Its manifest has no way to choose the bottom mode | A person: declare the `garment` setting |
 
