@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ast
 import builtins
+import functools
 import operator
 import re
 import string
@@ -221,8 +222,10 @@ class TaggedEnumerate:
 class Run:
     """One run of a script: what it tested, how often each loop turned, what it named."""
 
-    def __init__(self, params: dict, filename: str):
+    def __init__(self, params: dict, filename: str, builders: dict | None = None):
         self.params, self.filename = params, filename
+        #: Files read like the script itself, and the letter their lines carry in a place.
+        self.files = {filename: "", **(builders or {})}
         #: The loops being walked now: [site, turn, count].
         self.stack: list[list] = []
         #: (site, turns of the loops around it) → how many turns, and the formula of that.
@@ -244,8 +247,9 @@ class Run:
         """The script's own lines on the way here, outermost first."""
         frame, out = sys._getframe(depth + 1), []
         while frame is not None:
-            if frame.f_code.co_filename == self.filename:
-                out.append(frame.f_lineno)
+            letter = self.files.get(frame.f_code.co_filename)
+            if letter is not None:
+                out.append(f"{letter}{frame.f_lineno}" if letter else frame.f_lineno)
             frame = frame.f_back
         return tuple(reversed(out))
 
@@ -473,7 +477,8 @@ def t_formats(text, *args, **more):
 
 
 def t_words(*pieces):
-    return phrase(pieces)
+    return phrase([piece if isinstance(piece, str) or isinstance(piece[0], (*_NUMBERS, str))
+                   else format(piece[0], piece[1]) for piece in pieces])
 
 
 def t_name(names, value):
@@ -516,7 +521,7 @@ def t_sorted(values, *, key=None, reverse=False):
     return sorted(values, key=key, reverse=reverse)
 
 
-def namespace(params: dict) -> dict:
+def namespace(params: dict, name: str = "cartridge") -> dict:
     """The globals the changed script runs with, parameters and all."""
     own = {name: value for name, value in globals().items() if name.startswith("t_")}
     base = {name: getattr(builtins, name) for name in dir(builtins)}
@@ -525,7 +530,7 @@ def namespace(params: dict) -> dict:
                  "sum": tagged.t_sum, "str": _Str, "bool": _Bool, "format": tagged.t_format,
                  "pow": tagged.t_pow, "divmod": tagged.t_divmod, "print": lambda *a, **k: None})
     base["__import__"] = _import
-    return {"__builtins__": base, "__name__": "cartridge", **own, **params}
+    return {"__builtins__": base, "__name__": name, **own, **params}
 
 
 def _import(name, *args, **more):
@@ -568,6 +573,7 @@ class _Bool(metaclass=_Kind):
         return tagged.t_bool(*args)
 
 
+@functools.cache
 def changed(source: str, filename: str):
     """The script's code with the changes above, compiled under its own line numbers."""
     tree = Rewrite().visit(ast.parse(source))

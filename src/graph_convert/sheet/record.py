@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import importlib
 import inspect
+import sys
+import types
 from dataclasses import dataclass, field
 
 import pliego
@@ -86,6 +89,12 @@ def plain(value):
     return value
 
 
+#: The kernel's builders that draw with the same plain calls a script would: read like a part of
+#: the script, so that what they draw comes out as plain lines and folds with their formulas.
+_BUILDERS = ("cutfold", "popup", "tunnel", "book", "tessellate", "envelope", "dieline_cartons",
+             "dieline_boxes")
+
+
 class Recorder:
     """The kernel with its makers noted. One recorder patches the kernel; many runs use it."""
 
@@ -160,7 +169,6 @@ class Recorder:
         setattr(where, name, value)
 
     def __enter__(self):
-        import sys
         modules = [module for name, module in list(sys.modules.items())
                    if name.split(".")[0] == "pliego" and module is not None]
 
@@ -203,7 +211,33 @@ class Recorder:
         clamp = pliego.params.clamp
         everywhere(clamp, lambda value, low, high: tagged.t_max(
             low, tagged.t_min(high, value)) if tagged.tagged(value) else clamp(value, low, high))
+        self.builders = {}
+        for name in _BUILDERS:
+            self._read(name, modules)
         return self
+
+    def _read(self, name: str, modules) -> None:
+        """Put a builder of the kernel in place that keeps formulas and tells where it is."""
+        full = f"pliego.{name}"
+        old = importlib.import_module(full)
+        with open(old.__file__, encoding="utf-8") as text:
+            code = tracing.changed(text.read(), f"<{name}>")
+        new = types.ModuleType(full)
+        vars(new).update(tracing.namespace({}, full), __package__="pliego", __file__=old.__file__)
+        idle = tracing.Run({}, f"<{name}>")
+        idle.done = True
+        tracing.use(idle)
+        exec(code, vars(new))
+        self.builders[f"<{name}>"] = f"{name}."
+        for word, value in list(vars(old).items()):
+            fresh = vars(new).get(word)
+            if getattr(value, "__module__", None) == full and fresh is not None:
+                for module in modules:
+                    if module is not old and vars(module).get(word) is value:
+                        self._set(module, word, fresh)
+        self.undo.append(functools.partial(sys.modules.__setitem__, full, old))
+        sys.modules[full] = new
+        self._set(pliego, name, new)
 
     def _polygon(self, n, radius, center=(0.0, 0.0), start_deg=90.0):
         """The kernel's regular polygon, its corners counted by a loop of their own."""
@@ -241,7 +275,7 @@ class Recorder:
     def run(self, code, filename: str, params: dict, manifest: dict, mode: str) -> Trace:
         """One run of a changed script (``tracing.changed``) at one setting."""
         given, spaces = tag_params(params, manifest)
-        run = tracing.Run(given, filename)
+        run = tracing.Run(given, filename, self.builders)
         self.trace, self.seen, self.kept = Trace(params, run, spaces=spaces), {}, []
         tracing.use(run)
         space = tracing.namespace({**given, "mode": mode})
@@ -255,7 +289,7 @@ class Recorder:
             last = exc.__traceback__
             while last.tb_next is not None:
                 last = last.tb_next
-            self.trace.own_refusal = last.tb_frame.f_code.co_filename == filename
+            self.trace.own_refusal = last.tb_frame.f_code.co_filename in run.files
         run.done = True
         trace, self.trace = self.trace, None
         trace.kept = self.kept
