@@ -4,12 +4,25 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+from .loops import Many, unfolded
 from .shapes import Canvas, Frame, Shape, Wire, named_frame, nested
-from .symbolic import Num, Unsupported, call, constant_value
+from .symbolic import Num, Unroll, Unsupported, call, constant_value
 
 _FACES = {">Z": ((), 2, 1), "<Z": ((("r", "x", 180),), 2, 0),
           ">X": ((("p", "YZ"),), 0, 1), "<X": ((("r", "z", 180), ("p", "YZ")), 0, 0),
           "<Y": ((("p", "XZ"),), 1, 0), ">Y": ((("r", "z", 180), ("p", "XZ")), 1, 1)}
+
+
+class Spot(tuple):
+    """(x, y, turn) on a workplane, and the loops it stands in from the outermost."""
+
+    turns = ()
+
+    @classmethod
+    def of(cls, x, y, turn=0, turns=()):
+        out = cls((x, y, turn))
+        out.turns = turns
+        return out
 
 
 class Vector:
@@ -143,8 +156,8 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
         @staticmethod
         def makeCompound(shapes):  # noqa: N802
             shape = None
-            for item in shapes:
-                shape = c.union(shape, _shape(item))
+            for item, turns in unfolded(shapes):
+                shape = c.union(shape, _again(_shape(item), turns))
             if shape is None:
                 raise Unsupported("an empty compound")
             return Solid(shape)
@@ -232,6 +245,12 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
         if isinstance(item, Solid):
             return item.shape
         raise Unsupported(f"a {type(item).__name__} used as a shape")
+
+    def _again(shape, turns):
+        """``shape`` once for every pass of the loops it stands in."""
+        for count, index in reversed(turns):
+            shape = c.loop.repeat(shape, count, index)
+        return shape
 
     def _along(frame, direction, angle):
         """``frame`` turned by ``angle`` about a direction through its origin."""
@@ -368,20 +387,22 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
                 if self.picked:
                     raise Unsupported("drawing at the centre of a picked face or edge")
                 raise Unsupported("drawing at the centre of a solid")
-            return spots or [(0, 0, 0)]
+            return spots or [Spot.of(0, 0)]
 
         def _draw(self, wire):
-            made = [wire.at(c, x, y, turn).on(self.frame) for x, y, turn in self._spots()]
+            made = [wire.at(c, *spot).on(self.frame).looped(spot.turns)
+                    for spot in self._spots()]
             return self._next(wires=[*self.wires, *made], stack=[])
 
         def _solids(self, shape, combine, moves=()):
             """``shape`` (in local coordinates) at every spot, joined as CadQuery joins it."""
             out = None
-            for x, y, turn in self._spots():
+            for spot in self._spots():
+                x, y, turn = spot
                 frame = self.frame.shift(x, y).turn("z", turn)
                 for op in moves:
                     frame = frame.then(op)
-                out = c.union(out, self._place(shape, frame))
+                out = c.union(out, _again(self._place(shape, frame), spot.turns))
             return self._combine(out, combine)
 
         def _place(self, shape, frame):
@@ -463,37 +484,41 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
 
         def pushPoints(self, points):  # noqa: N802
             spots = []
-            for p in points:
+            for p, turns in unfolded(points):
                 if isinstance(p, Location):
                     raise Unsupported("a Location on the stack")
-                spots.append((*_xy(p), 0))
+                spots.append(Spot.of(*_xy(p), 0, turns))
             if not spots:
                 raise Unsupported("no points pushed")
             return self._next(stack=spots, picked=None)
 
         def polarArray(self, radius, startAngle, angle, count, fill=True, rotate=True):  # noqa: N802, N803
-            count = count if isinstance(count, int) else count.concrete()
             if fill:
                 whole = constant_value(c.e(angle))
                 if whole is None:
                     raise Unsupported("an array over an angle that is a setting")
-                angle = angle / count if whole % 360 == 0 else (
-                    angle / (count - 1) if count > 1 else startAngle)
+                if whole % 360 == 0:
+                    angle = angle / c.num(count)
+                else:
+                    count = count if isinstance(count, int) else count.concrete()
+                    angle = angle / (count - 1) if count > 1 else startAngle
             spots = []
-            for i in range(count):
+            for i, turns in c.loop.spread("polarArray", count):
                 turn = c.num(startAngle) + c.num(angle) * i
                 rad = turn * (3.141592653589793 / 180)
-                spots.append((c.num(radius) * call(c.t, "cos", rad),
-                              c.num(radius) * call(c.t, "sin", rad), turn if rotate else 0))
+                spots.append(Spot.of(c.num(radius) * call(c.t, "cos", rad),
+                                     c.num(radius) * call(c.t, "sin", rad),
+                                     turn if rotate else 0, turns))
             return self._next(stack=spots, picked=None)
 
         def rarray(self, xSpacing, ySpacing, xCount, yCount, center=True):  # noqa: N803
-            nx, ny = (n if isinstance(n, int) else n.concrete() for n in (xCount, yCount))
             cx, cy = (center, center) if isinstance(center, bool) else center
-            return self.pushPoints([
-                (c.num(xSpacing) * (i - (nx - 1) / 2 * bool(cx)),
-                 c.num(ySpacing) * (j - (ny - 1) / 2 * bool(cy)))
-                for i in range(nx) for j in range(ny)])
+            rows = [[(c.num(step) * (i - (c.num(n) - 1) / 2 * int(bool(mid))), turns)
+                     for i, turns in c.loop.spread(name, n)]
+                    for name, step, n, mid in (("rarray x", xSpacing, xCount, cx),
+                                               ("rarray y", ySpacing, yCount, cy))]
+            return self._next(picked=None, stack=[Spot.of(x, y, 0, (*tx, *ty))
+                                                  for x, tx in rows[0] for y, ty in rows[1]])
 
         # ── drawing ───────────────────────────────────────────────────────────
         def circle(self, radius, forConstruction=False):  # noqa: N803
@@ -520,7 +545,7 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
             corners = self.__dict__.get("corners")
             if corners is None or selector is not None:
                 raise Unsupported("Workplane.vertices")
-            return self._next(stack=[(x, y, 0) for x, y in corners], picked=None)
+            return self._next(stack=[Spot.of(x, y) for x, y in corners], picked=None)
 
         def polygon(self, nSides, diameter, forConstruction=False, circumscribed=False):  # noqa: N803
             _drawn(forConstruction)
@@ -543,6 +568,8 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
 
         def _base(self):
             spots = [s for s in self.stack if isinstance(s, tuple)]
+            if spots and spots[0].turns:
+                raise Unroll(name for _, i in spots[0].turns for name in i.loops)
             return (c.num(spots[0][0]), c.num(spots[0][1])) if spots and not self.pen \
                 else (c.num(0), c.num(0))
 
@@ -631,23 +658,33 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
             return self
 
         # ── outlines to solids ────────────────────────────────────────────────
-        def _wires(self):
+        def _wires(self, loops=False):
             if not self.wires:
                 raise Unsupported("a solid from no outline")
+            if not loops:
+                self._apart()
             return nested(c, self.wires)
+
+        def _apart(self):
+            loops = [name for w in self.wires for _, i in w.turns for name in i.loops]
+            if loops:
+                raise Unroll(loops)
 
         def _sweep(self, build):
             """Each body with its holes taken out, then placed in the world."""
             frame, out = self.frame, None
-            for outer, holes in self._wires():
+            for outer, holes in self._wires(loops=True):
                 parts = []
                 for wire in (outer, *holes):
                     profile, owed = wire.profile(c, frame.plane)
-                    parts.append(c.move(build(profile), owed))
+                    solid = c.move(build(profile), owed)
+                    # A hole that repeats with its outline is taken out before they do.
+                    along = outer.turns and wire.turns == outer.turns
+                    parts.append(solid if along else _again(solid, wire.turns))
                 body = parts[0]
                 for hole in parts[1:]:
                     body = c.cut(body, hole)
-                out = c.union(out, body)
+                out = c.union(out, _again(body, outer.turns))
             return c.move(out, frame.outer)
 
         def _extruded(self, distance, both=False, taper=None):
@@ -742,6 +779,7 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
         def loft(self, ruled=False, combine=True, clean=True):
             if len(self.wires) < 2:
                 raise Unsupported("a loft of one outline")
+            self._apart()
             base, stack = self.wires[0].frame, None
             for wire in self.wires:
                 apart = base.apart(wire.frame)
@@ -812,11 +850,11 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
 
         def _bore(self, bits):
             out = None
-            for x, y, _turn in self._spots():
+            for spot in self._spots():
                 for radius, top, depth in bits:
                     shape = c.node("cylinder", {"r": c.e(radius), "h": c.e(depth)})
-                    frame = self.frame.shift(x, y, -c.num(depth) / 2 - top)
-                    out = c.union(out, c.move(shape, frame.ops))
+                    frame = self.frame.shift(*spot[:2], -c.num(depth) / 2 - top)
+                    out = c.union(out, _again(c.move(shape, frame.ops), spot.turns))
             return self._with(c.cut(self.solid, out))
 
         def hole(self, diameter, depth=None, clean=True):
@@ -835,18 +873,21 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
         __or__ = __add__ = union
 
         def add(self, obj):
-            shapes = obj if isinstance(obj, (list, tuple)) else [obj]
+            shapes = obj if isinstance(obj, (list, tuple, Many)) else [obj]
             stack = [s for s in self.stack if isinstance(s, Shape)]
-            out = self._next(stack=[*stack, *(_shape(s) for s in shapes)], picked=None)
+            out = self._next(picked=None, stack=[
+                *stack, *(_again(_shape(s), turns) for s, turns in unfolded(shapes))])
             out.solid = out.stack[0]
             return out
 
         def newObject(self, objs):  # noqa: N802
-            if len(objs) == 1 and isinstance(objs[0], Helix):
-                return self._next(path=objs[0], stack=[], picked=None, wires=[])
-            if not objs or not all(isinstance(o, (Solid, Workplane)) for o in objs):
+            found = list(unfolded(objs))
+            if len(found) == 1 and isinstance(found[0][0], Helix):
+                return self._next(path=found[0][0], stack=[], picked=None, wires=[])
+            if not found or not all(isinstance(o, (Solid, Workplane)) for o, _ in found):
                 raise Unsupported("newObject with something other than solids")
-            out = self._next(stack=[_shape(o) for o in objs], picked=None, wires=[])
+            out = self._next(stack=[_again(_shape(o), turns) for o, turns in found],
+                             picked=None, wires=[])
             out.solid = out.stack[0]
             return out
 
