@@ -204,10 +204,15 @@ class Emit:
             if not _long(text):
                 break
             part = _largest(term)
+            whole = part
+            if part is None:  # a test made of many tests: one of them as 1 or 0
+                part = _largest(term, tests=True)
+                whole = part and Term("if", (part, terms.ONE, terms.ZERO))
             if part is None:
-                raise Gap(f"a formula of {len(text)} characters reads counters throughout: {text[:500]}")
-            term = terms.replace(term, lambda one, p=part: var(self._part(p)) if one == p
-                                 else None)
+                raise Gap(f"a formula of {len(text)} characters reads counters throughout: "
+                          f"{text[:200]}")
+            name = var(self._part(whole))
+            term = terms.replace(term, lambda one, p=part, n=name: n if one == p else None)
         for leaf in terms.leaves(term, "var"):
             self.need(leaf.args[0])
         return terms.text(term, _named)
@@ -278,6 +283,8 @@ class Emit:
                     break
                 env[other] = value
             value, term = trace.run.named[name]
+            # one turn of a loop that is over: its number is all that is left of it
+            term = terms.replace(term, lambda one: num(one.args[1]) if one.op == "loop" else None)
             samples.append(Sample(env, value, term))
         tests = {}
         for trace in self.plan.traces:
@@ -335,9 +342,9 @@ def _too_long(term: Term) -> bool:
     return term.size > 12 and _long(terms.text(terms.replace(term, _unpicked), _named))
 
 
-def _largest(term: Term, counted: bool = False) -> Term | None:
+def _largest(term: Term, counted: bool = False, tests: bool = False) -> Term | None:
     """The largest part of a formula that is short enough and not all of it; one that reads
-    no counter unless ``counted``."""
+    no counter unless ``counted``, and a number unless a test is looked for."""
     best = None
     todo, seen = list(terms.children(term)), set()
     while todo:
@@ -348,7 +355,8 @@ def _largest(term: Term, counted: bool = False) -> Term | None:
         todo.extend(terms.children(one))
         names = {leaf.args[0] for leaf in terms.leaves(one, "var")}
         reads = names & set(fit.COUNTERS) or any(map(_WORKING.match, names))
-        if one.size < 4 or bool(reads) != counted or one.op in ("cmp", "and", "or", "not"):
+        if one.size < 4 or bool(reads) != counted or tests != (
+                one.op in ("cmp", "and", "or", "not")):
             continue
         if not _too_long(one) and (best is None or one.size > best.size):
             best = one

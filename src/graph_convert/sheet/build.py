@@ -324,9 +324,14 @@ class Plan:
                 # check that never fails, of numbers the graph does not work out that way
                 del self.gaps[before:]
                 continue
-            first = self.panels[0]
-            first.last = self.graph.node("require", {"when": fine, "message": message},
-                                         {"sheet": first.last})
+            first, stood = self.panels[0], self.graph.mark()
+            try:
+                first.last = self.graph.node("require", {"when": fine, "message": message},
+                                             {"sheet": first.last})
+            except Gap as gap:
+                self.graph.back(stood)
+                if refused:
+                    self.gap(item.name, gap)
         heard = {one.error for one in self.refused if one.own_refusal
                  and not any(guard[3] for guard in one.run.guards)}
         for error in sorted(heard)[:4]:
@@ -436,7 +441,7 @@ class Plan:
             samples = [Sample({**self.env(one.trace), "n": one.counters["n"]},
                               float(dict(made.turns)[site]))
                        for one in sheet.seen for made in by.get(id(one), ())]
-            if fit.law(samples, fit.Hints()) is None and not self._wide(samples):
+            if fit.law(samples, fit.Hints(), False) is None and not self._wide(samples):
                 own.append(site)
         if len(own) > 3:
             raise Gap(f"{item.name}: {len(own)} loops one inside the other")

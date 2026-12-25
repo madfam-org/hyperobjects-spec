@@ -97,8 +97,12 @@ def _floor_over(a, b):
 
 
 def _mod(a, b):
-    """Python's remainder, which has the sign of what it divides by."""
-    return terms.fn("mod", a, b)
+    """Python's remainder, which has the sign of what it divides by; the graph's own has the sign
+    of what is divided, and is the same where that cannot be negative."""
+    low = _bounds(a)
+    if low is not None and low[0] >= 0:
+        return terms.fn("mod", a, b)
+    return terms.add(a, terms.multiply(b, _floor_over(a, b)), -1.0)
 
 
 def _power(a, b):
@@ -237,6 +241,16 @@ def _bounds(term: Term) -> tuple[float, float] | None:
             ends = (inner[0] * f, inner[1] * f)
             low, high = low + min(ends), high + max(ends)
         return low, high
+    if term.op == "loop":
+        return 0.0, math.inf
+    if term.op == "product":
+        inner = [_bounds(t) for t, _ in term.args[0]]
+        return (0.0, math.inf) if all(b is not None and b[0] >= 0 for b in inner) else None
+    if term.op == "fn" and term.args[0] in ("abs", "sqrt", "hypot"):
+        return 0.0, math.inf
+    if term.op == "fn" and term.args[0] in ("floor", "round", "ceil"):
+        inner = _bounds(term.args[1])
+        return (0.0, math.inf) if inner is not None and inner[0] >= 0 else None
     return None
 
 

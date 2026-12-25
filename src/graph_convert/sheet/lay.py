@@ -53,7 +53,7 @@ class Item:
                                           terms.fn("mod", var(name), wide)):
                                 if found is None and fit.holds(guess, samples):
                                     found = guess
-                found = fit.law(samples, fit.Hints()) or found
+                found = fit.law(samples, fit.Hints(), False) or found
             self._sites[site] = found
         return self._sites[site]
 
