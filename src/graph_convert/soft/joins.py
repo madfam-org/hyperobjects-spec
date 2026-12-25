@@ -378,8 +378,16 @@ class Fork:
         self.Frame = Frame
         self.r, self.t, self.site, self.when = now(), now().t, site, test.e
         self.outer = self.t.mask
-        self.kept = {"before": {}, "yes": {}, "no": {}}
+        self.kept = {"before": {}, "yes": {}, "no": {}, "now": {}}
         self.masks, self.changed = {}, {}
+
+    def sides(self):
+        """Both sides in turn, each starting from what there was before."""
+        for side in ("yes", "no"):
+            self.enter(side)
+            yield side
+            self.leave()
+            self.kept["now"] = self.kept["before"]
 
     def enter(self, side):
         self.side = side
@@ -437,12 +445,26 @@ class NoFork:
     both = False
 
     def __init__(self, truth):
-        self.truth = self.go = truth
+        self.go, self.result = truth, None
+
+    def sides(self):
+        yield "yes" if self.go else "no"
+
+    def keep(self, _slot, name, value):
+        if name == "return":
+            self.result = value
+
+    def get(self, *_):
+        return self.result
+
+    def has(self, *_):
+        return False
 
     def enter(self, side):
         pass
 
-    leave = has = keep = lambda self, *args: False
+    def leave(self):
+        pass
 
 
 __all__ = ["ABSENT", "EitherEdge", "EitherPiece", "Fork", "Join", "NoFork", "choose"]

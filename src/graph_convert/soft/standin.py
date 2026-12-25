@@ -13,7 +13,7 @@ import numpy as np
 
 from ..symbolic import Expr, Num, Unsupported, call
 from .recorder import Values, now, signed_areas, slots, walk
-from .rows import Book, Many, Only, Shelf
+from .rows import Book, Many, Only, Shelf, backwards, neighbours, raw_items
 
 
 def hypotenuse(a, b):
@@ -220,7 +220,7 @@ class Walk(Recorded):
     def parts(self):
         return (*self.segments, self.tol)
 
-    def __iter__(self):
+    def __iter__(self, *_):
         raise Unsupported("the points of a flattened curve")
 
     __len__ = __getitem__ = __iter__
@@ -231,15 +231,34 @@ class Walk(Recorded):
         raise Unsupported("the points of a flattened curve")
 
 
+def _settled(items) -> list:
+    """The entries of a list, once every "is it there?" has been answered."""
+    out = []
+    for item in raw_items(items):
+        if isinstance(item, Only):
+            if not Num(now().t, item.when):
+                continue
+            item = item.value
+        if isinstance(item, Many) and not isinstance(item.value, Segment):
+            now().spread_out(item.counter)
+        out.append(item)
+    return out
+
+
 def _shapes(segments):
-    return tuple(s.pairs() for s in segments)
+    return tuple(Many(s.counter, s.count, s.value.pairs()) if isinstance(s, Many) else s.pairs()
+                 for s in _settled(segments))
+
+
+def _straight(segment) -> bool:
+    return isinstance(segment.value if isinstance(segment, Many) else segment, Line)
 
 
 def length_of(segments, tol):
-    segments = list(segments)
+    segments = _settled(segments)
     if len(segments) == 1 and isinstance(segments[0], Line):
         return segments[0].length()
-    if all(isinstance(s, Line) for s in segments):
+    if all(_straight(s) for s in segments):
         tol = 0.1  # a straight run measures the same at any
     return now().measure("length", {"segments": _shapes(segments), "tol": tol, "of": segments})
 
@@ -247,11 +266,12 @@ def length_of(segments, tol):
 def polyline_length(points):
     if isinstance(points, Walk):
         return length_of(points.segments, points.tol)
-    points = list(points)
-    return length_of([Line(a, b) for a, b in zip(points, points[1:], strict=False)], 0.1)
+    return length_of(neighbours(points, "line").each(lambda ends: Line(*ends)), 0.1)
 
 
 def polygon_area(points):
+    if isinstance(points, Walk):
+        raise Unsupported("the area of a flattened curve")
     points = list(points)
     total = 0.0
     for a, b in zip(points, points[1:] + points[:1], strict=True):
@@ -280,15 +300,16 @@ class Edge(Recorded):
         return self.segments[-1].p1
 
     def flatten(self, tol=0.2):
-        if all(isinstance(s, Line) for s in self.segments):
-            return [self.segments[0].p0, *(s.p1 for s in self.segments)]
-        return Walk(self.segments, tol)
+        segments = Shelf(_settled(self.segments))
+        if all(_straight(s) for s in segments.raw):
+            return Shelf([segments[0].p0]) + segments.each(lambda s: s.p1)
+        return Walk(segments.raw, tol)
 
     def length(self, tol=0.2):
         return length_of(self.segments, tol)
 
     def point_at_fraction(self, t, tol=0.2):
-        if len(self.segments) == 1 and isinstance(self.segments[0], Line):
+        if len(self.segments.raw) == 1 and isinstance(self.segments.raw[0], Line):
             a, b = self.start, self.end
             return a.lerp(b, t), (b - a).normalized()
         shapes = _shapes(self.segments)
@@ -297,11 +318,11 @@ class Edge(Recorded):
         for what in ("x", "y", "dx", "dy"):
             found[what] = r.measure("along", {
                 "segments": shapes, "tol": tol, "t": r.e(t), "what": what,
-                "of": list(self.segments)})
+                "of": _settled(self.segments)})
         return Vec2(found["x"], found["y"]), Vec2(found["dx"], found["dy"])
 
     def reversed(self):
-        return Edge(self.name, [s.reversed() for s in reversed(self.segments)])
+        return Edge(self.name, backwards(self.segments).each(lambda s: s.reversed()))
 
 
 class Notch(Recorded):
@@ -416,7 +437,7 @@ class Piece(Recorded):
             raise KeyError("a piece has no such edge")
 
     def segments(self):
-        return _shapes(s for e in self.edges for s in e.segments)
+        return tuple(s for e in self.edges for s in _shapes(e.segments))
 
     def parts(self):
         return (self.name, self.label, self.seam_allowance, self.allowances, self.grainline,

@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import builtins
+import math
 import re
 from pathlib import Path
+from types import SimpleNamespace
 
-from ..symbolic import Num, Unsupported, call
-from ..trace import Choice, _Branches, _environment, _not
+from ..symbolic import Num, Unroll, Unsupported, call
+from ..trace import Choice, Flag, _Branches, _not
 from .joins import Fork, Join, NoFork, choose
 from .recorder import Recorder, Restart, use
 from .rewrite import rewrite
@@ -20,6 +23,7 @@ from .rows import (
     Whole,
     backwards,
     certain,
+    neighbours,
     numbered,
     raw_items,
     rounded,
@@ -30,15 +34,6 @@ from .standin import Line, PatternSet, Recorded, length_of, make_fc
 from .text import Shown, Text, text
 
 MOST_RUNS = 400
-
-
-class _Canvas:
-    """What the shared environment asks of the solid converter's canvas: nothing, here."""
-
-    trying = 0
-
-    def __init__(self, tracer):
-        self.t = tracer
 
 
 class Entry:
@@ -219,26 +214,104 @@ def _shown(t, value, conversion, spec):
     raise Unsupported(f"a number written as {spec!r}")
 
 
+class _Kind(type):
+    """A builtin type whose instances may also be formulas or texts with settings in them."""
+
+    def __instancecheck__(cls, value):
+        return isinstance(value, cls.kinds)
+
+
+def _mathematics(t) -> SimpleNamespace:
+    """``math``, for numbers and formulas alike."""
+    out = SimpleNamespace(**{k: getattr(math, k) for k in dir(math) if not k.startswith("_")})
+
+    def wrap(name):
+        real = getattr(math, name)
+
+        def run(*args):
+            return call(t, name, *args) if any(isinstance(a, Num) for a in args) else real(*args)
+        return run
+
+    for name in ("sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "log",
+                 "pow"):
+        setattr(out, name, wrap(name))
+    for name in ("floor", "ceil"):
+        real = wrap(name)
+        setattr(out, name, lambda v, f=real: Whole(t, f(v).e) if isinstance(v, Num) else f(v))
+    turn = math.pi / 180
+    out.fabs = abs
+    out.radians = lambda v: v * turn if isinstance(v, Num) else math.radians(v)
+    out.degrees = lambda v: v * (180 / math.pi) if isinstance(v, Num) else math.degrees(v)
+    out.isfinite = lambda v: True if isinstance(v, Num) else math.isfinite(v)
+
+    def hypot(*args):
+        if not any(isinstance(a, Num) for a in args):
+            return math.hypot(*args)
+        return call(t, "hypot", *args) if len(args) == 2 else call(
+            t, "sqrt", sum(a * a for a in args))
+
+    out.hypot = hypot
+    out.dist = lambda p, q: hypot(*(a - b for a, b in zip(p, q, strict=True)))
+    return out
+
+
 def environment(r: Recorder, settings: dict) -> dict:
     t = r.t
-    base = _environment(t, _Canvas(t), settings, "")
-    maths, branches, fc = base["math"], Branches(r), make_fc()
-    safe = base["__builtins__"]
-    exact = {"int": safe["int"], "max": safe["max"], "min": safe["min"]}
+    maths, branches, fc = _mathematics(t), Branches(r), make_fc()
+    flags = settings["__flags__"]
 
-    class Int(metaclass=type(exact["int"])):
-        real = int
+    class Float(metaclass=_Kind):
+        kinds = (float, Num)
 
-        def __new__(cls, value=0, *more):
-            out = exact["int"](value, *more)
-            return Whole(t, out.e) if isinstance(out, Num) else out
+        def __new__(cls, value=0.0):
+            if isinstance(value, Choice):
+                return value.amount()
+            return Num(t, value.e) if isinstance(value, Num) else float(value)
+
+    class Int(metaclass=_Kind):
+        kinds = (int, Num)
+
+        def __new__(cls, value=0, *base):
+            if isinstance(value, Choice):
+                value = value.amount()
+            if not isinstance(value, Num):
+                return int(value, *base)
+            if value.is_integer():
+                return Whole(t, value.e)
+            if (value.e.vals[t.mask] >= 0).all():
+                return Whole(t, call(t, "floor", value).e)
+            raise Unsupported("int() of a setting that can be negative")
+
+    class Bool(metaclass=_Kind):
+        kinds = (bool, Num)
+
+        def __new__(cls, value=False):
+            return value if isinstance(value, Num) else bool(value)
+
+    class Str(metaclass=_Kind):
+        kinds = (str, Text, Choice)
+
+        def __new__(cls, value=""):
+            if isinstance(value, Num):
+                if value.e.op == "var" and value.e.args[0] in flags:
+                    return Flag(t, value.e, ["False", "True"])
+                return written((value, -1, ""))
+            return value if isinstance(value, (Text, Choice)) else str(value)
+
+    def between(item):
+        """The line a distance was measured along."""
+        if isinstance(item, Many):
+            line = between(item.value)
+            return line and Many(item.counter, item.count, line)
+        ends = r.spans_of.get(item.e.uid) if isinstance(item, Num) else None
+        return ends and Line(*ends)
 
     def total(items, start=0):
         items = raw_items(items)
-        spans = [t_ for t_ in (r.spans_of.get(i.e.uid) if isinstance(i, Num) else None
-                               for i in items) if t_]
-        if len(spans) == len(items) > 2 and start == 0:
-            return length_of([Line(p, q) for p, q in spans], 0.1)
+        spans = [between(i) for i in items]
+        if spans and all(spans) and start == 0 and (
+                len(spans) > 2 or isinstance(items[0], Many)):
+            return length_of(spans, 0.1)
         for item in items:
             if isinstance(item, Many):
                 inner = item.value
@@ -256,10 +329,15 @@ def environment(r: Recorder, settings: dict) -> dict:
             items = raw_items(args[0]) if len(args) == 1 else list(args)
             if any(isinstance(i, (Only, Many)) for i in items):
                 items = list(Shelf(items))
-            extra = {} if default is None else {"default": default}
-            if key is not None:
-                extra["key"] = key
-            return exact[name](items, **extra)
+            if key is not None or not any(isinstance(i, Num) for i in items):
+                extra = {} if default is None else {"default": default}
+                return getattr(builtins, name)(items, key=key, **extra)
+            out = items[0]
+            for item in items[1:]:
+                made = call(t, name, out, item)
+                out = Whole(t, made.e) if all(isinstance(v, (int, Whole))
+                                              for v in (out, item)) else made
+            return out
         return pick
 
     def whether(name, stops):
@@ -350,7 +428,7 @@ def environment(r: Recorder, settings: dict) -> dict:
     def named(name, value):
         name = name.strip("_")
         if isinstance(value, Num):
-            if value.e.hint is None and value.e.op not in ("num", "var"):
+            if value.e.hint is None and value.e.op not in ("num", "var") and not value.e.loops:
                 value.e.hint = name
         elif isinstance(value, Recorded) and name not in value.names:
             value.names.append(name)
@@ -368,27 +446,22 @@ def environment(r: Recorder, settings: dict) -> dict:
                 bits.append((values.pop(0), -1, "" if spec == "s" else spec))
         return written(*bits)
 
-    class Str(metaclass=type(safe["str"])):
-        def __new__(cls, value=""):
-            out = value if isinstance(value, Text) else None
-            if isinstance(value, Num) and not (
-                    value.e.op == "var" and value.e.args[0] in settings["__flags__"]):
-                out = written((value, -1, ""))
-            return safe_str(value) if out is None else out
-
-    safe_str = safe["str"]
-    maths.dist = lambda p, q: maths.hypot(*(a - b for a, b in zip(p, q, strict=True)))
+    safe = {k: getattr(builtins, k) for k in (
+        "abs", "divmod", "filter", "frozenset", "isinstance", "map", "pow", "repr", "slice",
+        "Exception", "ValueError", "TypeError", "KeyError", "IndexError", "ZeroDivisionError",
+        "ArithmeticError", "NameError", "RuntimeError", "AssertionError", "AttributeError",
+        "StopIteration", "UnboundLocalError", "True", "False", "None")}
     safe.update(
-        int=Int, sum=total, min=extreme("min"), max=extreme("max"), len=counted, range=span,
+        float=Float, bool=Bool, print=lambda *_, **__: None, int=Int, sum=total, min=extreme("min"), max=extreme("max"), len=counted, range=span,
         round=rounded, enumerate=numbered, reversed=backwards, zip=side_by_side, list=listed,
         dict=Book, sorted=ordered, any=whether("any", True), all=whether("all", False),
         next=one_after, set=lambda items=(): set(items), tuple=lambda items=(): tuple(items),
         iter=iter, str=Str, __import__=load)
-    return {**base, "fc": fc, "__named__": named, "__fork__": branches.fork,
+    return {"__builtins__": safe, "__name__": "__cartridge__", "math": maths, **settings, "fc": fc, "__named__": named, "__fork__": branches.fork,
             "__pick__": branches.pick, "__in__": branches.among, "__both__": branches.both,
             "__either__": branches.either, "__not__": branches.negate, "__text__": written, "__percent__": percent,
             "__shelf__": shelf, "__book__": book, "__pairs__": pairs, "__item__": item_of,
-            "__rows__": branches.rows, "__loop__": branches.loop, "__live__": branches.live,
+            "__rows__": branches.rows, "__loop__": branches.loop, "__links__": lambda site, items: neighbours(items, site), "__live__": branches.live,
             "__refuse__": branches.refuse, "__seek__": branches.seek, "__found__": branches.found}
 
 
@@ -434,7 +507,6 @@ def trace(code, r: Recorder, settings: dict, mode: str | None = None) -> Pattern
     def run():
         r.begin()
         space = environment(r, settings)
-        space.pop("target_part")
         if mode is not None:
             space["target_piece"] = mode
         try:
@@ -458,12 +530,19 @@ def trace(code, r: Recorder, settings: dict, mode: str | None = None) -> Pattern
     for _ in range(MOST_RUNS):
         try:
             out, _ = _joined(r, r.t.explore(run))
-            loose = r.free_in(out)
+            loose = r.free_in(out) | {p.counter for p in out.pieces.raw if isinstance(p, Many)} \
+                if isinstance(out, PatternSet) else ()
             if loose:
                 r.spread_out(sorted(loose)[0])
             break
         except Restart:
             continue
+        except Unroll as exc:
+            try:
+                for counter in sorted(exc.loops):
+                    r.spread_out(counter)
+            except Restart:
+                continue
         except LookupError as exc:
             raise Unsupported(f"two patterns that cannot be joined: {exc}") from exc
     else:

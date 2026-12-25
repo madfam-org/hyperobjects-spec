@@ -58,6 +58,35 @@ def _carried(body, targets) -> set[str]:
     return carried
 
 
+def _next_to_each_other(generator: ast.comprehension, body: list) -> str | None:
+    """``for i in range(len(p) - 1)`` where the body only reads ``p[i]`` and ``p[i + 1]``."""
+    source = ast.unparse(generator.iter)
+    target = generator.target
+    if not isinstance(target, ast.Name) or not source.startswith("range(len(") \
+            or not source.endswith(") - 1)"):
+        return None
+    name = source[len("range(len("):-len(") - 1)")]
+    if not name.isidentifier():
+        return None
+    here, after = f"{name}[{target.id}]", f"{name}[{target.id} + 1]"
+
+    class Reads(ast.NodeVisitor):
+        good = True
+
+        def visit_Subscript(self, node):  # noqa: N802
+            if ast.unparse(node) not in (here, after):
+                self.generic_visit(node)
+
+        def visit_Name(self, node):  # noqa: N802
+            if node.id in (target.id, name):
+                self.good = False
+
+    reads = Reads()
+    for node in body:
+        reads.visit(node)
+    return name if reads.good else None
+
+
 # ── Searches ──────────────────────────────────────────────────────────────────
 
 def _halves(node) -> tuple[str, str] | None:
@@ -229,7 +258,40 @@ class SoftRewriter(Rewriter):
         return ast.Lambda(ast.arguments([], [ast.arg(whole)], None, [], [], None, []),
                           ast.Call(apart, [ast.Starred(_name(whole), LOAD)], []))
 
+    def _linked(self, node, parts):
+        """Segments drawn between neighbouring points, asked for as pairs of points."""
+        if len(node.generators) != 1:
+            return
+        loop = node.generators[0]
+        source = ast.unparse(loop.iter)
+        if source.startswith("zip(") and isinstance(loop.iter, ast.Call) \
+                and len(loop.iter.args) == 2 and isinstance(loop.iter.args[0], ast.Name) \
+                and ast.unparse(loop.iter.args[1]) == f"{loop.iter.args[0].id}[1:]":
+            loop.iter = _call("__links__", self._site(), loop.iter.args[0])
+            return
+        name = _next_to_each_other(loop, [*parts, *loop.ifs])
+        if name is None:
+            return
+        i, ends = loop.target.id, (f"__a{self.count}", f"__b{self.count}")
+
+        class Named(ast.NodeTransformer):
+            def visit_Subscript(self, node):  # noqa: N802
+                text = ast.unparse(node)
+                if text in (f"{name}[{i}]", f"{name}[{i} + 1]"):
+                    return _name(ends[text.endswith("+ 1]")])
+                return self.generic_visit(node)
+
+        change = Named()
+        for field in ("elt", "key", "value"):
+            if hasattr(node, field):
+                setattr(node, field, change.visit(getattr(node, field)))
+        loop.ifs = [change.visit(i) for i in loop.ifs]
+        loop.target = ast.Tuple([_name(e, STORE) for e in ends], STORE)
+        loop.iter = _call("__links__", self._site(), _name(name))
+
     def _rows(self, node, element):
+        self._linked(node, [getattr(node, f) for f in ("elt", "key", "value")
+                            if hasattr(node, f)])
         self.generic_visit(node)
         out = element(node)
         for depth, loop in enumerate(reversed(node.generators)):

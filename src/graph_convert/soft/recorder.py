@@ -152,22 +152,20 @@ class Recorder:
                 todo.pop()
                 continue
             children = [a for a in node.args if isinstance(a, Expr)]
-            own = set()
-            if node.op == "var" and node.args[0][0] == "#":
-                own = {node.args[0]}
-            elif node.op == "var" and node.args[0][0] == "@":
-                about = self.measured[node.args[0]]
-                children = list(exprs_in({k: v for k, v in about.items() if k != "of"}))
-                if about["kind"] == "fit":
-                    own = {"-" + about["unknown"].args[0]}
             waiting = [c for c in children if c.uid not in self._free]
             if waiting:
                 todo += waiting
                 continue
             todo.pop()
-            names = set().union(own, *(self._free[c.uid] for c in children))
-            gone = {n[1:] for n in names if n[0] == "-"}
-            self._free[node.uid] = frozenset(n for n in names if n[0] == "#" and n not in gone)
+            names = frozenset().union(*(self._free[c.uid] for c in children))
+            if node.op == "var" and node.args[0][0] == "#":
+                names = frozenset((node.args[0],))
+            elif node.op == "var" and node.args[0][0] == "@":
+                about = self.measured[node.args[0]]
+                names = self.free_in([v for k, v in about.items() if k != "of"])
+                if about["kind"] == "fit":
+                    names -= {about["unknown"].args[0]}
+            self._free[node.uid] = names
         return self._free[expr.uid]
 
     def free_in(self, value) -> frozenset:
@@ -212,7 +210,9 @@ class Recorder:
                 return v
             if id(v) in memo:
                 return memo[id(v)][1]
-            if isinstance(v, (list, tuple)):
+            if type(v).__name__ == "Many":
+                out = self._swap_many(v, given)
+            elif isinstance(v, (list, tuple)):
                 out = type(v)(thing(x) for x in v)
             elif isinstance(v, dict):
                 out = {k: thing(x) for k, x in v.items()}
@@ -227,6 +227,16 @@ class Recorder:
             return out
 
         return thing(value)
+
+    def _swap_many(self, many, given):
+        """Inside a repeated thing its own counter is its own, whatever is replaced outside."""
+        inner = {k: v for k, v in given.items() if k != many.counter}
+        counter, value = many.counter, many.value
+        if any(counter in self.free(v) for v in inner.values()):
+            fresh = self.counter(Num(self.t, many.count), ("fresh", counter, len(self.locals)))
+            value = self.swap(value, {counter: fresh.e})
+            counter = fresh.e.args[0]
+        return type(many)(counter, self.swap(many.count, given), self.swap(value, inner))
 
     def _value_of(self, about: dict, values: Values) -> np.ndarray:
         kind = about["kind"]
@@ -268,7 +278,7 @@ class Recorder:
 def build(t: Tracer, op: str, args: list[Expr]) -> Expr:
     """An operation on formulas, simplified the way the script's own would be."""
     if op in ("+", "-", "*", "/", "%"):
-        return arithmetic(t, op, *args).e
+        return arithmetic(t, op, *args_as_nums(t, args)).e
     if op == "neg":
         return negative(t, Num(t, args[0])).e
     if op in FUNCTIONS:
@@ -305,6 +315,8 @@ def _signature(value):
         return tuple((k, _signature(v)) for k, v in value.items())
     if isinstance(value, (list, tuple)):
         return tuple(_signature(v) for v in value)
+    if type(value).__name__ == "Many":
+        return ("many", value.counter, value.count.uid, _signature(value.value))
     return value
 
 
@@ -361,7 +373,8 @@ class Values:
 def walk(values: Values, segments) -> np.ndarray:
     """Points along a run of segments: an array of (sample, point, x or y)."""
     runs = []
-    for segment in segments:
+
+    def add(values, segment):
         ends = [np.stack([values(x), values(y)], axis=-1) for x, y in segment]
         if len(ends) == 2:
             run = np.stack(ends, axis=1)
@@ -370,6 +383,21 @@ def walk(values: Values, segments) -> np.ndarray:
             p, a, b, q = (e[:, None, :] for e in ends)
             run = p * (1 - t) ** 3 + 3 * a * t * (1 - t) ** 2 + 3 * b * t * t * (1 - t) + q * t ** 3
         runs.append(run if not runs else run[:, 1:])
+
+    for segment in segments:
+        if type(segment).__name__ != "Many":
+            add(values, segment)
+            continue
+        count = np.maximum(values(segment.count), 1)
+        for i in range(int(min(count.max(), 400))):
+            # A sample with fewer copies stays at its last one, which adds no length.
+            at = np.minimum(i, count - 1)
+            copy = Values(values.r, {**values.given, segment.counter: at})
+            before = len(runs)
+            add(copy, segment.value)
+            if before and (at != i).any():
+                late = at != i
+                runs[-1][late] = runs[-1][late][:, -1:]
     return np.concatenate(runs, axis=1)
 
 

@@ -425,7 +425,7 @@ class Span:
         if site is None:
             site = self.known = self.known or ("span", r.serial_of(self))
         if site not in r.spread:
-            count = call(r.t, "max", self.count, 0)
+            count = call(r.t, "max", self.count, 0) if self.count.e.op != "num" else self.count
             i = r.counter(count, site)
             return Shelf([Many(i.e.args[0], count.e, self.at(Whole(r.t, i.e)))])
         vals = self.count.e.vals[r.t.mask]
@@ -440,9 +440,14 @@ class Span:
         return Shelf(out)
 
 
+#: A loop of this many rounds or more is kept as one repeated thing.
+FEW = 5
+
+
 def span(*args):
     if not any(isinstance(a, Num) for a in args):
-        return range(*args)
+        plain = range(*args)
+        return plain if len(plain) < FEW else Span(plain.start, now().num(len(plain)), plain.step)
     start, stop, step = (0, args[0], 1) if len(args) == 1 else (*args, 1)[:3]
     if isinstance(step, Num):
         step = step.concrete()
@@ -450,9 +455,11 @@ def span(*args):
     count = r.num(stop) - start if step == 1 else call(
         r.t, "ceil", (r.num(stop) - start) / step)
     if len({*count.e.vals[r.t.mask]}) == 1:
-        first = start if not isinstance(start, Num) else None
-        if first is not None:
-            return range(first, first + int(count.e.vals[r.t.mask][0]) * step, step)
+        rounds = int(count.e.vals[r.t.mask][0])
+        if rounds >= FEW:
+            return Span(start, r.num(rounds), step)
+        if not isinstance(start, Num):
+            return range(start, start + rounds * step, step)
     return Span(start, count, step)
 
 
@@ -486,6 +493,38 @@ def numbered(items, start=0) -> Shelf:
     return Shelf(out)
 
 
+def neighbours(items, site) -> Shelf:
+    """Each entry with the one after it: how the points of a line become its segments."""
+    r, out, before = now(), [], None
+    for item in raw_items(items):
+        if isinstance(item, Only):
+            sure = certain(item.when)
+            if sure is None:
+                sure = bool(Num(r.t, item.when))
+            if not sure:
+                continue
+            item = item.value
+        if isinstance(item, Many):
+            if isinstance(item.value, (Only, Many)):
+                r.spread_out(item.counter)
+            count, zero = Num(r.t, item.count), r.t.table.num(0)
+            if (count.e.vals[r.t.mask] < 1).any():
+                r.spread_out(item.counter)
+            if before is not None:
+                out.append((before[0], r.swap(item.value, {item.counter: zero})))
+            before = (r.swap(item.value, {item.counter: (count - 1).e}),)
+            fewer = count - 1
+            i = r.counter(fewer, (site, len(out)))
+            out.append(Many(i.e.args[0], fewer.e, (
+                r.swap(item.value, {item.counter: i.e}),
+                r.swap(item.value, {item.counter: (i + 1).e}))))
+        else:
+            if before is not None:
+                out.append((before[0], item))
+            before = (item,)
+    return Shelf(out)
+
+
 def side_by_side(*lists, strict=False) -> Shelf:
     """``zip``."""
     r, lists = now(), [raw_items(x) for x in lists]
@@ -503,4 +542,4 @@ def side_by_side(*lists, strict=False) -> Shelf:
 
 
 __all__ = ["Book", "Holder", "Many", "Only", "Recorder", "Shelf", "Span", "Whole", "Rounded",
-           "backwards", "certain", "numbered", "raw_items", "rounded", "side_by_side", "span"]
+           "backwards", "certain", "neighbours", "numbered", "raw_items", "rounded", "side_by_side", "span"]
