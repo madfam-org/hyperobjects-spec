@@ -289,7 +289,9 @@ def environment(r: Recorder, settings: dict) -> dict:
         kinds = (bool, Num)
 
         def __new__(cls, value=False):
-            return value if isinstance(value, Num) else bool(value)
+            if not isinstance(value, Num):
+                return bool(value)
+            return Num(t, value.e) if is_condition(value.e, flags) else value != 0
 
     class Str(metaclass=_Kind):
         kinds = (str, Text, Choice)
