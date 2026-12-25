@@ -77,6 +77,20 @@ def test_what_it_cannot_read_it_refuses(tmp_path, change, why):
         convert(home)
 
 
+def test_a_list_that_grows_on_one_side_only_grows_there(tmp_path):
+    home = tmp_path / "strap"
+    shutil.copytree(STRAP, home)
+    script = home / "main.py"
+    old = "    strap = fc.Piece("
+    text = script.read_text(encoding="utf-8")
+    assert old in text
+    script.write_text(text.replace(old, """    if lined:
+        marks += [fc.Internal("lining", [fc.P(5.0, 5.0)], kind="drill")]
+""" + old), encoding="utf-8")
+    lining = [n for n in convert(home)["nodes"] if n["params"].get("label") == "lining"]
+    assert [n["params"]["when"] for n in lining] == [{"expr": "lined"}]
+
+
 def test_a_difference_is_named():
     a = {"pieces": [{"edges": [1.0, 2.0]}], "notes": {"n": 1}}
     assert difference(a, a) is None

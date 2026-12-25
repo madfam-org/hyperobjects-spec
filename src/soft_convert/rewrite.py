@@ -114,6 +114,15 @@ def _settling(loop: ast.For) -> list[str] | None:
     return list(dict.fromkeys(names))
 
 
+def _unshared(statement):
+    """``x += y`` as ``x = x + y``: a list the other side also reads must not grow."""
+    if isinstance(statement, ast.AugAssign) and isinstance(statement.target, ast.Name):
+        name = statement.target.id
+        return ast.Assign([ast.Name(name, ast.Store())],
+                          ast.BinOp(ast.Name(name, ast.Load()), statement.op, statement.value))
+    return statement
+
+
 class _Rewrite(ast.NodeTransformer):
     def __init__(self):
         self.count = 0
@@ -242,7 +251,7 @@ class _Rewrite(ast.NodeTransformer):
             functions.append(ast.FunctionDef(
                 self.fresh("side"),
                 ast.arguments([], [ast.arg(n) for n in need], None, [], [], None, []),
-                [*body, ast.Return(ast.Tuple([ast.Name(n, ast.Load()) for n in names],
+                [*(_unshared(s) for s in body), ast.Return(ast.Tuple([ast.Name(n, ast.Load()) for n in names],
                                              ast.Load()))], [], None))
         load = ast.Name(test, ast.Load())
         call = _call("_ho_both", load, *(ast.Name(f.name, ast.Load()) for f in functions),
