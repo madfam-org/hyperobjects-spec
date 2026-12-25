@@ -83,6 +83,8 @@ class Tracer:
         self.samples = samples
         self.known: dict = {}
         self.unknowns = 0
+        #: Truth at every sample -> the shortest condition with it (see ``merge``).
+        self.conditions: dict[bytes, Expr] = {}
         self.begin([])
 
     # ── Expressions ──────────────────────────────────────────────────────────
@@ -95,7 +97,8 @@ class Tracer:
             found.kind = kind or _kind(op, args)
             free = frozenset().union(*(a.free for a in args if isinstance(a, Expr)))
             # A solved number no longer depends on the unknown it was solved for.
-            found.free = free - args[0].free if op == "solve" else free
+            own = args[:1] if op == "solve" else args[3:3 + args[1]] if op == "loop" else ()
+            found.free = free.difference(*(u.free for u in own))
             found.size = 1 + sum(a.size for a in args if isinstance(a, Expr))
             found._vals = None
             self.known[key] = found
@@ -138,6 +141,8 @@ class Tracer:
             return _measure(self, e, env, cache)
         if op == "solve":
             return self._solve(e, env, cache)
+        if op == "state":
+            return self._loop(args[0], env, cache)[args[2]][args[1]]
         values = [self.vals(a, env, cache) for a in args if isinstance(a, Expr)]
         if op in _BINARY:
             return np.asarray(_BINARY[op](*values), dtype=float)
@@ -166,6 +171,28 @@ class Tracer:
                 lo, hi = np.where(raise_it, mid, lo), np.where(raise_it, hi, mid)
             store[key] = {"low": lo, "high": hi, "middle": (lo + hi) / 2, "last": mid}
         return store[key][take]
+
+    def _loop(self, e, env, cache):
+        key = ("loop", e.uid)
+        store = self.known if not e.free else cache
+        if key not in store:
+            turns, count, stop = e.args[:3]
+            unknowns, begin, after = (e.args[3 + i * count:][:count] for i in range(3))
+            states = [self.vals(b, env, cache) for b in begin]
+            before = states
+            going = np.ones(self.samples, dtype=bool)
+            for _ in range(turns):
+                inner = {**(env or {}), **{u.args[0]: s for u, s in
+                                           zip(unknowns, states, strict=True)}}
+                held: dict = {}
+                before = [np.where(going, s, b) for s, b in zip(states, before, strict=True)]
+                states = [np.where(going, self.vals(a, inner, held), s)
+                          for a, s in zip(after, states, strict=True)]
+                going = going & (self.vals(stop, inner, held) == 0)
+                if not going.any():
+                    break
+            store[key] = {"before": before, "after": states}
+        return store[key]
 
     # ── Branches ─────────────────────────────────────────────────────────────
     def begin(self, decisions):
@@ -204,6 +231,9 @@ class Tracer:
             self.begin(prefix)
             tree = ("leaf", run())
             taken = list(self.taken)
+            for condition, _ in taken[len(prefix):]:
+                for c in (condition, negate(condition)):
+                    self.conditions.setdefault((self.vals(c) != 0).tobytes(), c)
             for at in range(len(taken) - 1, len(prefix) - 1, -1):
                 condition, outcome = taken[at]
                 other = follow([o for _, o in taken[:at]] + [not outcome])
@@ -341,7 +371,9 @@ def operate(op: str, *values):
     if op in ("min", "max") and not (a.free or b.free):
         # Dropped when one side always wins: a guard that never bites leaves no trace.
         x, y = TRACER.vals(a), TRACER.vals(b)
-        first, second = ((x <= y), (y <= x)) if op == "min" else ((x >= y), (y >= x))
+        x, y = (x, y) if op == "min" else (-x, -y)
+        # On a tie Python keeps the first, and a whole number is not a float in the notes.
+        first, second = (x <= y, y <= x) if a.kind == b.kind else (x <= y, y < x)
         if first.all() and a.op != "num":
             return Num(a)
         if second.all() and b.op != "num":

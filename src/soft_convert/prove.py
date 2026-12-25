@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import math
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -107,10 +108,38 @@ def difference(a, b, where="") -> str | None:
     return next((d for d in (difference(x, y, w) for w, x, y in pairs) if d), None)
 
 
+@contextmanager
+def _flattened_once(fc):
+    """The kernel's own ``Bezier.flatten``, not asked twice about one curve. It is a pure
+    function of four points and a tolerance and takes most of a proof's time: script and
+    graph, solving for the same length, flatten the same curves."""
+    flatten, held = fc.Bezier.flatten, {}
+
+    def once(self, tol=0.1, _depth=0):
+        if _depth:
+            return flatten(self, tol, _depth)
+        key = (*(c for p in (self.p0, self.c0, self.c1, self.p1) for c in (p.x, p.y)), tol)
+        if key not in held:
+            if len(held) > 20_000:
+                held.clear()
+            held[key] = tuple(flatten(self, tol))
+        return list(held[key])
+    fc.Bezier.flatten = once
+    try:
+        yield
+    finally:
+        fc.Bezier.flatten = flatten
+
+
 def prove(directory: Path, doc: dict, count: int = RANDOM, seed: int = SEED) -> Verdict:
     import fc  # the private kernel: a proof needs it, the converter does not
 
-    directory, verdict = Path(directory), Verdict()
+    with _flattened_once(fc):
+        return _prove(Path(directory), doc, count, seed, fc)
+
+
+def _prove(directory: Path, doc: dict, count: int, seed: int, fc) -> Verdict:
+    verdict = Verdict()
     manifest = json.loads((directory / "project.json").read_text(encoding="utf-8"))
     verdict.problems = [str(p) for p in core.validate(doc, SOFT_PACK)][:5]
     if verdict.problems:

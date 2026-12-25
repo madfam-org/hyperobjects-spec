@@ -296,6 +296,7 @@ class Piece(_Strict):
         self.seam_allowance = to_float(seam_allowance)
         self.allowances = dict(allowances or {})
         self.notches, self.grainline = list(notches or []), grainline
+        self.given = [id(n) for n in self.notches]
         self.internals, self.cut = list(internals or []), cut or CutSpec()
         self.label = label or name
         names = [e.name for e in self.drawn]
@@ -416,7 +417,7 @@ def text_of(value, spec=""):
         return Text([("integer", e, spec)])
     if e.kind == "f" or spec[-1:] in ("f", "%", "e"):
         return Text([("number", e, spec)])
-    raise Unsupported("a number of undecided kind written into text")
+    return Text([("value", e, spec)])
 
 
 def join_text(*parts):
@@ -442,9 +443,22 @@ class _Split(Exception):
     """The two sides cannot be written as one value."""
 
 
+UNDEFINED = object()
+
+
+def held(read):
+    """What a name holds before a loop, or that it holds nothing yet."""
+    try:
+        return read()
+    except NameError:
+        return UNDEFINED
+
+
 def one_value(condition, yes, no):
-    if yes is no:
+    if yes is no or no is UNDEFINED:
         return yes
+    if yes is UNDEFINED:
+        return no
     if isinstance(yes, NUMBERS) and isinstance(no, NUMBERS):
         return wrap(sym.select(condition, yes, no).e) if isinstance(
             sym.select(condition, yes, no), Num) else yes
@@ -555,6 +569,60 @@ def halve(test, low, high, steps, raises):
         else:
             high = middle
     return low, high, middle
+
+
+def settle(step, turns, start):
+    """A loop that refines numbers until they settle, as the numbers it ends with."""
+    try:
+        found = _settled(step, turns, start)
+    except Unsupported:
+        found = None  # A turn that branches on what it refines is followed turn by turn.
+    if found is not None:
+        return found
+    states = start
+    out = (False, 0.0, *states)
+    for _ in range(turns):
+        stop, out = step(*states)
+        states = out[2:]
+        if stop:
+            break
+    return out
+
+
+def _settled(step, turns, start):
+    if not all(isinstance(v, NUMBERS) or v is UNDEFINED for v in start):
+        return None
+    if not any(isinstance(v, Num) for v in start):
+        stop, first = step(*start)
+        if not isinstance(stop, Num) and not any(isinstance(v, Num) for v in first):
+            return None
+    unknowns = [Num(sym.TRACER.unknown()) for _ in range(len(start) + 2)]
+    stop, after = step(*(v if v is UNDEFINED else u
+                         for v, u in zip(start, unknowns[2:], strict=True)))
+    begin = [False, 0.0, *(0.0 if v is UNDEFINED else v for v in start)]
+    # A state no turn changes is not a state.
+    still = [i for i, v in enumerate(after) if not isinstance(v, Num)
+             and type(v) is type(begin[i]) and v == begin[i]]
+    numbers = [i for i, v in enumerate(after) if isinstance(v, NUMBERS) and i not in still]
+    loop = sym.TRACER.make(
+        "loop", turns, len(numbers), sym.as_condition(expr_of(stop)),
+        *(unknowns[i].e for i in numbers), *(expr_of(begin[i]) for i in numbers),
+        *(expr_of(after[i]) for i in numbers), kind="f")
+
+    def state(i, when):
+        kinds = {expr_of(begin[i]).kind if i < 2 or start[i - 2] is not UNDEFINED
+                 else expr_of(after[i]).kind, expr_of(after[i]).kind}
+        kind = kinds.pop() if len(kinds) == 1 else "m"
+        return Num(sym.TRACER.make("state", loop, numbers.index(i), when, kind=kind))
+    out = [state(i, "after") if i in numbers else begin[i] if i in still else UNDEFINED
+           for i in range(len(after))]
+    if len(numbers) + len(still) < len(after):
+        # What is not a number (an edge drawn on the way) is drawn once more, from what
+        # the last turn started with.
+        _, last = step(*(v if v is UNDEFINED or i in still else state(i, "before")
+                         for i, v in enumerate(start, 2)))
+        out = [last[i] if v is UNDEFINED else v for i, v in enumerate(out)]
+    return tuple(out)
 
 
 # ── The names a script is given ───────────────────────────────────────────────
@@ -669,5 +737,6 @@ def script_builtins() -> dict:
         "range": counting, "isinstance": is_instance, "any": folded(either_of),
         "all": folded(both_of), "_ho_text": join_text, "_ho_ifexp": if_expression,
         "_ho_both": if_statement, "_ho_and": both_of, "_ho_or": either_of, "_ho_not": not_,
-        "_ho_named": named, "_ho_halve": halve,
+        "_ho_named": named, "_ho_halve": halve, "_ho_settle": settle,
+        "_ho_held": held,
     }

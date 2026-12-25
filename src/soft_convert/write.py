@@ -10,7 +10,7 @@ from collections import Counter
 import numpy as np
 
 from fc_spec.formula import OPERANDS
-from fc_spec.soft_pack import NODES, NUMBERS, RESERVED, plain_number
+from fc_spec.soft_pack import NODES, NUMBERS, RESERVED, STATES, plain_number
 from hyperobject_graph.validate import MAX_DERIVED, MAX_NODES
 
 from . import merge
@@ -19,7 +19,7 @@ from .symbols import Expr, Unsupported
 
 _LEVEL = {"if": 0, "||": 1, "&&": 2, "<": 3, "<=": 3, ">": 3, ">=": 3, "==": 3, "!=": 3,
           "+": 4, "-": 4, "*": 5, "/": 5, "%": 5, "neg": 6, "!": 6}
-_MEASURED = frozenset({"length", "area", "point", "solve", "unknown"})
+_MEASURED = frozenset({"length", "area", "point", "solve", "state", "unknown"})
 _CORE_LENGTH, _FORMULA_OPERANDS = 180, 20
 
 
@@ -66,7 +66,9 @@ class Writer:
             return False
         if e.op in ("==", "!="):
             return all(a.kind != "b" for a in e.args)
-        if e.op in ("%", "trunc", "floor"):
+        if e.op == "round" and len(e.args) > 1:
+            return False
+        if e.op in ("%", "trunc", "floor", "ceil", "round"):
             return all((sym.TRACER.vals(a) >= 0).all() for a in e.args)
         if e.op == "pow":
             return e.args[1].op == "num" and e.args[1].args[0] == 2
@@ -150,6 +152,13 @@ class Writer:
         if op in ("trunc", "floor"):
             a = self.atom(args[0])
             return f"({a} - {a} % 1)"
+        if op == "ceil":
+            a = self.atom(args[0])
+            return f"{a} % 1 == 0 ? {a} : {a} - {a} % 1 + 1"
+        if op == "round":  # halves go to the even side, as Python's do
+            a = self.atom(args[0])
+            return (f"{a} % 1 < 0.5 || {a} % 1 == 0.5 && ({a} - {a} % 1) % 2 == 0 "
+                    f"? {a} - {a} % 1 : {a} - {a} % 1 + 1")
         if op == "pow":
             a = self.atom(args[0])
             return f"({a} * {a})"
@@ -229,9 +238,31 @@ class Writer:
                 "low": slots.number(low), "high": slots.number(high), "steps": steps,
                 "raise_when": slots.number(test), "take": take,
             }, {"unknown": self.number_node(unknown), **slots.inputs})
+        elif e.op == "state":
+            node = self.add("settled", e.hint or "settled",
+                            {"state": e.args[1] + 1, "read": e.args[2]},
+                            {"states": self.loop_node(e.args[0])})
         else:
             node = self.add("value", e.hint or "value", {"value": slots.formula(e)},
                             slots.inputs)
+        self.names[("node", e.uid)] = node
+        return node
+
+    def loop_node(self, e: Expr) -> str:
+        found = self.names.get(("node", e.uid))
+        if found:
+            return found
+        slots, (turns, count, stop) = Slots(self), e.args[:3]
+        unknowns, begin, after = (e.args[3 + i * count:][:count] for i in range(3))
+        params = {"turns": turns, "stop": slots.number(stop)}
+        inputs = {}
+        for i in range(count):
+            inputs[f"unknown_{i + 1}"] = self.number_node(unknowns[i])
+            params[f"start_{i + 1}"] = slots.number(begin[i])
+            params[f"next_{i + 1}"] = slots.number(after[i])
+        if count > STATES:
+            raise Unsupported(f"a loop that refines more than {STATES} numbers")
+        node = self.add("settle", "settle", params, {**inputs, **slots.inputs})
         self.names[("node", e.uid)] = node
         return node
 
@@ -307,13 +338,15 @@ class Slots:
             return self.socket(self.w.number_node(e))
         return self.formula(e)
 
-    def formula(self, e: Expr):
-        text, operands = self._formula(e)
+    def formula(self, e: Expr, exact=False):
+        """``e`` over its operands. ``exact`` keeps whole numbers whole, which the core's
+        dialect does not, by leaving it only the settings themselves."""
+        text, operands = self._formula(e, exact)
         if text == OPERANDS[0]:
             return operands[0]
         return ["formula", text, *operands]
 
-    def _formula(self, top: Expr):
+    def _formula(self, top: Expr, exact: bool):
         operands: list = []
         self.w.weight(top)
 
@@ -326,10 +359,10 @@ class Slots:
             if e.op == "num":
                 text = repr(e.args[0]) if e.kind != "b" else str(int(e.args[0]))
                 return f"({text})" if text[0] == "-" else text
-            if self.w.core(e):
+            if e.op == "var" or self.w.core(e) and not exact:
                 return operand({"expr": self.w.render(e)})
             if e is not top and (e.op in _MEASURED
-                                 or self.w.shared(e)
+                                 or self.w.shared(e) and not exact
                                  or e.uid in self.w.cut):
                 return operand(self.socket(self.w.number_node(e)))
             if e.op == "if":
@@ -360,6 +393,8 @@ class Slots:
             return ["text", *(self.text(v) for v in value[1:])]
         if head in ("number", "integer"):
             return [head, self.number(value[1]), value[2]]
+        if head == "value":
+            return [head, self.formula(value[1], exact=True), value[2]]
         return ["choose", self.number(value[1]), self.text(value[2]), self.text(value[3])]
 
     def data(self, value):
@@ -368,7 +403,7 @@ class Slots:
         head = value[0]
         if head == "num":
             if value[1].kind == "m":
-                raise Unsupported("a number of undecided kind in the notes")
+                return ["value", self.formula(value[1], exact=True)]
             kind = {"f": "number", "i": "integer", "b": "boolean"}[value[1].kind]
             return [kind, self.number(value[1])]
         if head == "object":

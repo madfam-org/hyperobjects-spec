@@ -9,7 +9,7 @@ import signal
 import sys
 import time
 from collections import Counter
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
 from .convert import convert
@@ -117,10 +117,11 @@ def main(argv: list[str] | None = None) -> int:
     jobs = [(d, args.out, args.random, args.seed, args.limit, not args.no_proof) for d in found]
     rows = []
     with ProcessPoolExecutor(args.jobs) as pool:
-        for row in pool.map(_row, jobs):
-            rows.append(row)
+        for done in as_completed([pool.submit(_row, job) for job in jobs]):
+            rows.append(done.result())
             if args.report:
                 args.report.write_text("\n".join(map(json.dumps, rows)) + "\n", encoding="utf-8")
+    rows.sort(key=lambda r: r["slug"])
     print(json.dumps(Counter(r["status"] for r in rows)), f"of {len(rows)}")
     for (status, why), n in Counter(
             (r["status"], reason(r)) for r in rows if r["why"]).most_common(60):

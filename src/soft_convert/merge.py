@@ -142,6 +142,14 @@ def _internal(i) -> Part:
                 {"trace": _always([trace] if trace else [])})
 
 
+def _at(piece, notch) -> Expr:
+    """Where the graph's piece must be told a notch is. The kernel counts from the other end
+    of an edge it turned around, but not for a notch added to the piece afterwards."""
+    if id(notch) in piece.given or not piece.turned():
+        return expr_of(notch.t)
+    return expr_of(1.0 - notch.t)
+
+
 def _piece(p) -> Part:
     grain = [] if p.grainline is None else [Part("grainline", {
         "start": _place(p.grainline.start), "end": _place(p.grainline.end)})]
@@ -153,7 +161,7 @@ def _piece(p) -> Part:
          "seam_allowance": expr_of(p.seam_allowance),
          "allowances": tuple((None, words(k), expr_of(v)) for k, v in p.allowances.items())},
         {"edge": _always(_edge(e) for e in p.drawn),
-         "notch": _always(Part("notch", {"edge": words(n.edge), "at": expr_of(n.t),
+         "notch": _always(Part("notch", {"edge": words(n.edge), "at": _at(p, n),
                                          "label": words(n.label)}) for n in p.notches),
          "internal": _always(_internal(i) for i in p.internals),
          "grainline": _always(grain), "cut": _always([cut])},
@@ -175,22 +183,23 @@ def pattern_part(pattern) -> Part:
 
 # ── Two patterns, one ─────────────────────────────────────────────────────────
 
-def simplest(condition: Expr | None, *known) -> Expr | None:
-    """``condition``, or something shorter that agrees with it at every sample."""
+def simplest(condition: Expr | None) -> Expr | None:
+    """``condition``, or the shortest one met so far that agrees with it at every sample.
+    None when it always holds. Where the samples miss a difference the proof finds it."""
     if condition is None:
         return None
     truth = sym.TRACER.vals(condition) != 0
     if truth.all():
         return None
-    for other in known:
-        if other is not None and other.size < condition.size \
-                and np.array_equal(truth, sym.TRACER.vals(other) != 0):
-            return other
-    return condition
+    known = sym.TRACER.conditions
+    key = truth.tobytes()
+    if key not in known or condition.size < known[key].size:
+        known[key] = condition
+    return known[key]
 
 
 def _under(c, condition):
-    return simplest(c if condition is None else sym.both(c, condition), condition, c)
+    return simplest(c if condition is None else sym.both(c, condition))
 
 
 def _either(c, a, b):
@@ -198,11 +207,18 @@ def _either(c, a, b):
         return a
     yes = c if a is None else sym.both(c, a)
     no = sym.negate(c) if b is None else sym.both(sym.negate(c), b)
-    return simplest(sym.either(yes, no), a, b, c, sym.negate(c))
+    return simplest(sym.either(yes, no))
 
 
 def number(c, a, b):
-    return a if a is b else expr_of(sym.select(c, sym.wrap(a), sym.wrap(b)))
+    if a is b:
+        return a
+    # Two choices that share a side are one choice.
+    if a.op == "if" and a.args[2] is b:
+        c, a = simplest(sym.both(c, a.args[0])), a.args[1]
+    elif b.op == "if" and b.args[1] is a:
+        c, b = simplest(sym.either(c, b.args[0])), b.args[2]
+    return a if c is None else expr_of(sym.select(c, sym.wrap(a), sym.wrap(b)))
 
 
 def text(c, a, b):

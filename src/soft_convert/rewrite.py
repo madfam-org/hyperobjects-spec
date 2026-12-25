@@ -84,6 +84,36 @@ def _halving(loop: ast.For):
     return None
 
 
+def _leaves(statement):
+    """``(condition, assignments, what leaves the loop)`` for ``if ...: break`` or return."""
+    if isinstance(statement, ast.If) and not statement.orelse \
+            and isinstance(statement.body[-1], (ast.Break, ast.Return)) \
+            and _targets(statement.body[:-1]) is not None \
+            and getattr(statement.body[-1], "value", 1) is not None:
+        return statement.test, statement.body[:-1], statement.body[-1]
+    return None
+
+
+def _settling(loop: ast.For) -> list[str] | None:
+    """The names a loop that only refines numbers assigns, or None for any other loop."""
+    it = loop.iter
+    if not (isinstance(it, ast.Call) and isinstance(it.func, ast.Name) and it.func.id == "range"
+            and len(it.args) == 1 and isinstance(it.args[0], ast.Constant)
+            and it.args[0].value > 4 and not loop.orelse and isinstance(loop.target, ast.Name)):
+        return None
+    if any(isinstance(n, ast.Name) and n.id == loop.target.id
+           for s in loop.body for n in ast.walk(s)):
+        return None
+    names: list[str] = []
+    for s in loop.body:
+        left = _leaves(s)
+        found = _targets(left[1]) if left else _targets([s])
+        if found is None:
+            return None
+        names += found
+    return list(dict.fromkeys(names))
+
+
 class _Rewrite(ast.NodeTransformer):
     def __init__(self):
         self.count = 0
@@ -91,6 +121,13 @@ class _Rewrite(ast.NodeTransformer):
     def fresh(self, stem):
         self.count += 1
         return f"_ho_{stem}{self.count}"
+
+    def all(self, statements):
+        out = []
+        for s in statements:
+            made = self.visit(s)
+            out += made if isinstance(made, list) else [made]
+        return out
 
     def visit_JoinedStr(self, node):
         parts = []
@@ -134,7 +171,8 @@ class _Rewrite(ast.NodeTransformer):
     def visit_For(self, node):
         found = _halving(node)
         if found is None:
-            return self.generic_visit(node)
+            names = _settling(node)
+            return self.generic_visit(node) if names is None else self.settle(node, names)
         steps, middle, low, high, between, test, raises = found
         name = self.fresh("test")
         body = ast.unparse(ast.Module(between, []))
@@ -143,7 +181,41 @@ class _Rewrite(ast.NodeTransformer):
                   + f"    return {ast.unparse(test)}\n"
                   f"{low}, {high}, {middle} = _ho_halve({name}, {low}, {high}, {steps}, {raises})\n"
                   + body)
-        return [self.visit(s) for s in ast.parse(source).body]
+        return self.all(ast.parse(source).body)
+
+    def settle(self, node, names):
+        """One turn of the loop as a function of what it refines."""
+        step, stop, leave, value, turn = (self.fresh(n) for n in (
+            "step", "stop", "leave", "value", "turn"))
+        lines, stops, returns = [f"{stop} = False", f"{leave} = False", f"{value} = 0.0"], 0, 0
+
+        def under(condition, statements):
+            return [f"if {condition}:", *(
+                f"    {line}" for s in statements for line in ast.unparse(s).splitlines())]
+        for s in node.body:
+            left = _leaves(s)
+            if not left:
+                lines += under(f"not {stop}", [s]) if stops else ast.unparse(s).splitlines()
+                continue
+            test, before, end = left
+            lines.append(f"{turn} = not {stop} and ({ast.unparse(test)})" if stops
+                         else f"{turn} = {ast.unparse(test)}")
+            if before:
+                lines += under(turn, before)
+            if isinstance(end, ast.Return):
+                returns += 1
+                lines += [f"{value} = ({ast.unparse(end.value)}) if {turn} else {value}",
+                          f"{leave} = {leave} or {turn}"]
+            lines.append(f"{stop} = {stop} or {turn}")
+            stops += 1
+        states = ", ".join(names)
+        source = "\n".join([
+            f"def {step}({states}):", *(f"    {line}" for line in lines),
+            f"    return {stop}, ({leave}, {value}, {states})",
+            f"{leave}, {value}, {states} = _ho_settle({step}, {node.iter.args[0].value}, ["
+            + ", ".join(f"_ho_held(lambda: {n})" for n in names) + "])",
+            *([f"if {leave}:", f"    return {value}"] if returns else []), ""])
+        return self.all(ast.parse(source).body)
 
     def visit_If(self, node):
         yes, no = _targets(node.body), _targets(node.orelse)

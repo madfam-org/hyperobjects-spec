@@ -34,7 +34,7 @@ PATTERN_OUTPUT = "pattern"
 NUMBERS = 96
 #: How many of each a node takes. Engine limits, not facts about sewing.
 CURVES, EDGES, NOTCHES, INTERNALS = 64, 64, 96, 200
-PIECES, SEAMS, LINES = 48, 96, 48
+PIECES, SEAMS, LINES, STATES = 48, 96, 48, 12
 
 
 class SoftGraphError(ValueError):
@@ -121,6 +121,14 @@ NODES: dict[str, NodeSpec] = {
     "solve": _node("number", {"unknown": SocketSpec("number")}, optional=False,
                    low=("number", 0), high=("number", 100), steps=("number", 48),
                    raise_when=("number", 0), take=("name", "middle")),
+    "settle": _node(
+        "states", {
+            f"unknown_{i}": SocketSpec("number", required=False) for i in range(1, STATES + 1)},
+        optional=False, turns=("number", 40), stop=("number", 0),
+        **{f"start_{i}": ("number", 0) for i in range(1, STATES + 1)},
+        **{f"next_{i}": ("number", 0) for i in range(1, STATES + 1)}),
+    "settled": _node("number", {"states": SocketSpec("states")}, numbers=False, optional=False,
+                     state=("number", 1), read=("name", "after")),
 }
 NODES = {name: NodeSpec(name, s.output, s.params, s.inputs) for name, s in NODES.items()}
 
@@ -131,7 +139,7 @@ TAKEN = ("low", "high", "middle", "last")
 RESERVED = frozenset({
     "fc", "math", "result", "pattern", "pattern_set", "PARAM", "NODES", "MADE", "ALONG", "abs", "all",
     "any", "bool", "dict", "float", "format", "int", "len", "max", "min", "pow", "range",
-    "round", "str",
+    "round", "str", "zip", "NameError", "ValueError",
 })
 SCRIPT_CONTRACT = ScriptContract(
     languages={"fc": (".py",)}, outputs=("pattern",), part_parameter="target_piece",
@@ -191,6 +199,13 @@ def _run(points):
     return [fc.Line(points[i], points[i + 1]) for i in range(len(points) - 1)]
 
 
+def _accept(*refusals):
+    for refused, why in refusals:
+        if refused():
+            raise ValueError(why)
+    return True
+
+
 def _pattern(name, pieces, seams, materials, notes):
     pattern = fc.PatternSet(name)
     for piece in pieces:
@@ -228,6 +243,22 @@ def _trace(edge, start, end, count, offset, flatness):
         spot, along = _along(edge, start + (end - start) * i / (count - 1), flatness)
         out.append(fc.P(spot.x - along.y * offset, spot.y + along.x * offset))
     return out
+
+
+def _settle(unknowns, moving, turns, start, turn):
+    """Refine some numbers together, ``turns`` times or until a turn says stop."""
+    before = after = start
+    for _ in range(turns):
+        before = after
+        for node in moving:
+            MADE.pop(node, None)
+        MADE.update(zip(unknowns, before))
+        stop, after = turn()
+        if stop:
+            break
+    for node in moving:
+        MADE.pop(node, None)
+    return {"before": before, "after": after}
 
 
 def _solve(unknown, moving, low, high, steps, raise_when, take):
@@ -346,8 +377,9 @@ class _Writer:
             self.fail(f"{value!r} is not text")
         if value[0] == "text":
             return "(" + " + ".join(["''", *(self.text(v) for v in value[1:])]) + ")"
-        if value[0] in ("number", "integer") and len(value) == 3 and isinstance(value[2], str):
-            make = "float" if value[0] == "number" else "int"
+        if value[0] in ("number", "integer", "value") and len(value) == 3 \
+                and isinstance(value[2], str):
+            make = {"number": "float", "integer": "int", "value": ""}[value[0]]
             return f"format({make}({self.slot(value[1])}), {value[2]!r})"
         if value[0] == "choose" and len(value) == 4:
             return (f"({self.text(value[2])} if {self.slot(value[1])} "
@@ -378,8 +410,8 @@ class _Writer:
                 return "[" + ", ".join(parts) + "]"
             if head == "text":
                 return self.text(value)
-            if head in ("number", "integer", "boolean") and len(rest) == 1:
-                make = {"number": "float", "integer": "int", "boolean": "bool"}[head]
+            if head in ("number", "integer", "boolean", "value") and len(rest) == 1:
+                make = {"number": "float", "integer": "int", "boolean": "bool", "value": ""}[head]
                 return f"{make}({self.slot(rest[0])})"
             if head == "choose" and len(rest) == 3:
                 return (f"({self.data(rest[1])} if {self.slot(rest[0])} "
@@ -461,7 +493,8 @@ def _program_of(w: _Writer, kind: str, moving: list[str]) -> str:
     if kind in ("material", "notes"):
         return w.data(v("line" if kind == "material" else "entries"))
     if kind == "pattern":
-        return (f"_pattern({w.text(v('name'))}, _present({w.made('piece')}), "
+        refusals = ", ".join(f"(lambda: {w.slot(c)}, {why!r})" for c, why in v("refuse"))
+        return (f"_accept({refusals}) and _pattern({w.text(v('name'))}, _present({w.made('piece')}), "
                 f"_present({w.made('seam')}), _present({w.made('material')}), "
                 f"_present({w.made('notes')}))")
     if kind == "value":
@@ -476,6 +509,20 @@ def _program_of(w: _Writer, kind: str, moving: list[str]) -> str:
             w.fail("'steps' is a whole number from 1 to 200")
         return (f"_solve({w.inputs['unknown']!r}, {moving!r}, {w.number('low')}, "
                 f"{w.number('high')}, {steps}, lambda: {w.number('raise_when')}, {v('take')!r})")
+    if kind == "settle":
+        turns = v("turns")
+        if not isinstance(turns, int) or not 1 <= turns <= 200:
+            w.fail("'turns' is a whole number from 1 to 200")
+        states = [i for i in range(1, STATES + 1) if f"unknown_{i}" in w.inputs]
+        unknowns = [w.inputs[f"unknown_{i}"] for i in states]
+        start, after = ("".join(f"{w.number(f'{part}_{i}')}, " for i in states)
+                        for part in ("start", "next"))
+        return (f"_settle({unknowns!r}, {moving!r}, {turns}, ({start}), "
+                f"lambda: ({w.number('stop')}, ({after})))")
+    if kind == "settled":
+        if v("read") not in ("before", "after") or not isinstance(v("state"), int):
+            w.fail("'state' is a whole number and 'read' is 'before' or 'after'")
+        return f"_use({w.inputs['states']!r})[{v('read')!r}][{v('state') - 1}]"
     flat = w.number("flatness")
     if kind == "measure_length":
         return f"_use({w.inputs['edge']!r}).length({flat})"
@@ -532,8 +579,8 @@ def transpile(pack_doc: dict, bindings: dict, source_name: str = "graph") -> str
     for node_id, node in nodes.items():
         spec = NODES[node["type"]]
         writer = _Writer(node, bindings, spec)
-        moving = (_downstream(nodes, writer.inputs["unknown"]) if node["type"] == "solve" else [])
-        moving = [m for m in moving if m != node_id]
+        owned = [n for s, n in writer.inputs.items() if s.split("_")[0] == "unknown"]
+        moving = sorted({m for u in owned for m in _downstream(nodes, u)} - {node_id})
         made = _program_of(writer, node["type"], moving)
         if "when" in spec.params and ("when" in writer.params or (node_id, "when") in bindings):
             made = f"{made} if {writer.number('when')} else None"
@@ -542,9 +589,6 @@ def transpile(pack_doc: dict, bindings: dict, source_name: str = "graph") -> str
             writer.fail(f"number input {idle[0]!r} is connected and never read")
         lines.append(f"    {node_id!r}: lambda: {made},")
     lines.append("}")
-    refusals = _Writer(nodes[ends[0]], bindings, NODES["pattern"])
-    for condition, message in refusals.value("refuse"):
-        lines.append(f"if {refusals.slot(condition)}:\n    raise ValueError({message!r})")
     lines.append(f"result = _use({ends[0]!r})\n")
     return "\n".join(lines)
 
