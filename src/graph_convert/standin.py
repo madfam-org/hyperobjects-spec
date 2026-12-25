@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from .loops import Many, unfolded
+from .loops import Leftover, Many, is_loop, unfolded, unrolled
 from .shapes import Canvas, Frame, Shape, Wire, named_frame, nested
-from .symbolic import Num, Unroll, Unsupported, call, constant_value
+from .symbolic import Num, Unsupported, call, constant_value
 
 _FACES = {">Z": ((), 2, 1), "<Z": ((("r", "x", 180),), 2, 0),
           ">X": ((("p", "YZ"),), 0, 1), "<X": ((("r", "z", 180), ("p", "YZ")), 0, 0),
@@ -244,12 +244,14 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
             return shape
         if isinstance(item, Solid):
             return item.shape
+        if isinstance(item, (Leftover, Many)):
+            item._unroll()
         raise Unsupported(f"a {type(item).__name__} used as a shape")
 
     def _again(shape, turns):
         """``shape`` once for every pass of the loops it stands in."""
-        for count, index in reversed(turns):
-            shape = c.loop.repeat(shape, count, index)
+        for turn in reversed(turns):
+            shape = c.loop.repeat(shape, *turn) if is_loop(turn) else c.maybe(shape, turn[0])
         return shape
 
     def _along(frame, direction, angle):
@@ -432,7 +434,8 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
                 if centerOption == "ProjectedOrigin":
                     spot = list(Vector(origin)) if origin is not None else self._origin()
                 elif centerOption == "CenterOfBoundBox":
-                    spot = [sum(c.reach(shape, k)[1:], c.reach(shape, k)[0]) / 2 for k in range(3)]
+                    spot = [0 if k == axis else sum(c.face(shape, axis, end, k)) / 2
+                            for k in range(3)]
                 else:
                     raise Unsupported("a workplane at a face's centre of mass")
                 spot[axis] = at
@@ -569,7 +572,7 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
         def _base(self):
             spots = [s for s in self.stack if isinstance(s, tuple)]
             if spots and spots[0].turns:
-                raise Unroll(name for _, i in spots[0].turns for name in i.loops)
+                raise unrolled(spots[0].turns)
             return (c.num(spots[0][0]), c.num(spots[0][1])) if spots and not self.pen \
                 else (c.num(0), c.num(0))
 
@@ -666,9 +669,9 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
             return nested(c, self.wires)
 
         def _apart(self):
-            loops = [name for w in self.wires for _, i in w.turns for name in i.loops]
-            if loops:
-                raise Unroll(loops)
+            turns = [turn for w in self.wires for turn in w.turns]
+            if turns:
+                raise unrolled(turns)
 
         def _sweep(self, build):
             """Each body with its holes taken out, then placed in the world."""
