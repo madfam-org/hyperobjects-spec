@@ -8,6 +8,8 @@ import re
 from pathlib import Path
 from types import SimpleNamespace
 
+import numpy as np
+
 from ..symbolic import Num, Unroll, Unsupported, call
 from ..trace import Choice, Flag, _Branches, _not
 from .joins import Fork, Join, NoFork, choose
@@ -30,8 +32,8 @@ from .rows import (
     side_by_side,
     span,
 )
-from .standin import Line, PatternSet, Recorded, length_of, make_fc
-from .text import Shown, Text, text
+from .standin import Distance, Line, PatternSet, Recorded, length_of, make_fc
+from .text import Shown, Text, Which, is_condition, text
 
 MOST_RUNS = 400
 
@@ -199,9 +201,12 @@ class Branches(_Branches):
         return self.r.fitted(unknown, low, high, miss, within)
 
 
-def _shown(t, value, conversion, spec):
+def _shown(t, value, conversion, spec, flags=()):
     if isinstance(value, (Choice, Text)):
         return value
+    if isinstance(value, Num) and not spec and not isinstance(value, Whole) \
+            and is_condition(value.e, flags):
+        return Text(t, [Which(value.e, "True", "False")])
     if not isinstance(value, Num):
         value = {-1: lambda v: v, 114: repr, 115: str}[conversion](value)
         return format(value, spec)
@@ -258,7 +263,7 @@ def _mathematics(t) -> SimpleNamespace:
 def environment(r: Recorder, settings: dict) -> dict:
     t = r.t
     maths, branches, fc = _mathematics(t), Branches(r), make_fc()
-    flags = settings["__flags__"]
+    flags = r.flags = settings["__flags__"]
 
     class Float(metaclass=_Kind):
         kinds = (float, Num)
@@ -303,8 +308,7 @@ def environment(r: Recorder, settings: dict) -> dict:
         if isinstance(item, Many):
             line = between(item.value)
             return line and Many(item.counter, item.count, line)
-        ends = r.spans_of.get(item.e.uid) if isinstance(item, Num) else None
-        return ends and Line(*ends)
+        return Line(*item.ends) if isinstance(item, Distance) else None
 
     def total(items, start=0):
         items = raw_items(items)
@@ -435,7 +439,7 @@ def environment(r: Recorder, settings: dict) -> dict:
         return value
 
     def written(*bits):
-        return text(t, [b if isinstance(b, str) else _shown(t, *b) for b in bits])
+        return text(t, [b if isinstance(b, str) else _shown(t, *b, flags) for b in bits])
 
     def percent(pattern, values):
         """``"%.1f mm" % x``."""
@@ -529,7 +533,10 @@ def trace(code, r: Recorder, settings: dict, mode: str | None = None) -> Pattern
 
     for _ in range(MOST_RUNS):
         try:
-            out, _ = _joined(r, r.t.explore(run))
+            r.begin_again()
+            ways = r.t.explore(run)
+            r.finish()
+            out, _ = _joined(r, ways)
             loose = r.free_in(out) | {p.counter for p in out.pieces.raw if isinstance(p, Many)} \
                 if isinstance(out, PatternSet) else ()
             if loose:

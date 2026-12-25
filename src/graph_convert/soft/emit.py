@@ -11,20 +11,20 @@ from __future__ import annotations
 
 import numpy as np
 
+from fc_spec.graph.graph_engine import LETTERS, MOST_EDGES, MOST_FOLLOWED, MOST_IN_A_SEAM
 from hyperobject_graph.expression import FUNCTIONS
 
 from ..emit import MAX_SIZE, MAX_TEXT, Formulas, literal
 from ..symbolic import Expr, Num, Unsupported
 from ..trace import Choice
-from .joins import EitherEdge, EitherPiece
+from .joins import EitherEdge, EitherPiece, OneOf
 from .recorder import Recorder, Restart, Values, exprs_in, walk
 from .rows import Book, Many, Only, Rounded, Shelf, Whole
 from .standin import Bow, Edge, Line, Piece, Segment, Walk, _settled, _shapes
-from .text import Shown, Text, Which, spelled
+from .text import Shown, Text, Which, is_condition, spelled
 from .words import Labels
 
-LETTERS = "abcdefgh"
-MOST_NODES, MOST_EDGES, MOST_IN_A_SEAM, LONGEST = 500, 48, 12, 250
+MOST_NODES, LONGEST = 500, 250
 
 
 class Full(Exception):
@@ -37,6 +37,7 @@ class Scope:
     def __init__(self, local=None, drawn=None):
         self.letters: dict[str, str] = {}
         self.local, self.drawn = local or {}, drawn or {}
+        self.edges: dict[str, str] = {}
         #: Set when the node ran out of sockets: every measured formula gets its own node.
         self.apart = False
 
@@ -48,7 +49,7 @@ class Scope:
         return self.letters[node]
 
     def sockets(self) -> dict:
-        return {letter: node for node, letter in self.letters.items()}
+        return {**self.edges, **{letter: node for node, letter in self.letters.items()}}
 
 
 class Written(Formulas):
@@ -59,20 +60,25 @@ class Written(Formulas):
         self.d, self.r = drawing, drawing.r
         self.scope = Scope()
         self.values: dict[int, str] = {}
-        self._read: dict[int, tuple[bool, bool]] = {}
+        self.tight = False
+        self._read: dict[int, frozenset] = {}
 
-    def reads(self, expr: Expr) -> tuple[bool, bool]:
-        """(whether it reads something measured, whether it only means something here)."""
+    def reads(self, expr: Expr) -> frozenset:
+        """The names it reads that are not settings: ``@n`` and ``#n``."""
         found = self._read.get(expr.uid)
         if found is None:
             if expr.op == "var":
-                mark = expr.args[0][0]
-                found = mark == "@", bool(mark in "@#" and self.r.free(expr))
+                found = frozenset(expr.args) if expr.args[0][0] in "@#" else frozenset()
             else:
-                inner = [self.reads(a) for a in expr.args if isinstance(a, Expr)]
-                found = any(m for m, _ in inner), any(h for _, h in inner)
+                found = frozenset().union(*(self.reads(a) for a in expr.args
+                                            if isinstance(a, Expr)))
             self._read[expr.uid] = found
         return found
+
+    def only_here(self, names) -> bool:
+        """Whether some of the names mean something inside one node only."""
+        return any(n[0] == "#" or n in self.scope.drawn or self.r.free(self.r.variable_named(n).e)
+                   for n in names)
 
     def count(self, expr: Expr):
         self.used[expr.uid] += 1
@@ -82,9 +88,12 @@ class Written(Formulas):
                     self.count(arg)
 
     def text(self, expr: Expr, at: int = 0) -> str:
-        measured, here = self.reads(expr)
-        if not measured and not here:
+        names = self.reads(expr)
+        if not names:
+            if self.tight and expr.hint is None and expr.size > 3:
+                expr.hint = "step"
             return super().text(expr, at)
+        here = self.only_here(names)
         if expr.op == "var":
             name = expr.args[0]
             if name in self.scope.local:
@@ -96,12 +105,17 @@ class Written(Formulas):
             return self.scope.letter(self.d.number_node(name))
         if here:
             level, body = self._body(expr)
+            if len(body) > LONGEST and not self.tight:
+                # Whatever is the same for every copy gets a name of its own.
+                self.tight = True
+                level, body = self._body(expr)
+                self.tight = False
             if len(body) > LONGEST:
                 raise Unsupported("a formula for one copy that is too long")
             return f"({body})" if level < at else body
         if expr.uid in self.values:
             return self.scope.letter(self.values[expr.uid])
-        if (expr.hint is not None or self.scope.apart or expr.size > MAX_SIZE
+        if (expr.hint is not None or self.scope.apart or self.tight or expr.size > MAX_SIZE
                 or self.used[expr.uid] > 2 and expr.size > 3):
             return self.scope.letter(self.value_node(expr))
         level, body = self._body(expr)
@@ -454,6 +468,50 @@ class Drawing:
                 if when is not None else [copies] if copies is not None else []
         return row
 
+    def placed(self, w, item):
+        """A point of a marking, or a row of them."""
+        if not isinstance(item, Many):
+            return self.pair(w, item)
+        with self.local(w, {item.counter: "k"}):
+            return ["each", w(item.count), *self.pair(w, item.value)]
+
+    def followed(self, w, item, tols):
+        """The same for points that sit along an edge, or beside it."""
+        point = item.value if isinstance(item, Many) else item
+        names = frozenset().union(*(w.reads(e) for e in point.pair()))
+        places = {n: self.r.measured[n] for n in names
+                  if n[0] == "@" and self.r.measured[n]["kind"] == "along"}
+        if isinstance(item, Many):
+            places = {n: a for n, a in places.items()
+                      if item.counter in self.r.free(self.r.variable_named(n).e)}
+        if not places:
+            return None
+        about = next(iter(places.values()))
+        if any((a["t"], a["tol"]) != (about["t"], about["tol"])
+               or a["segments"] != about["segments"] for a in places.values()):
+            return None
+        edge = self.follow(w, self._measured_line(about["of"]))
+        if edge is None:
+            return None
+        tols.add(about["tol"])
+        with self.local(w, {item.counter: "k"} if isinstance(item, Many) else {}):
+            share = w(about["t"])
+            before, w.scope.drawn = w.scope.drawn, {n: a["what"] for n, a in places.items()}
+            pair = self.pair(w, point)
+            w.scope.drawn = before
+            return ["along", edge, w(item.count) if isinstance(item, Many) else 1, share, *pair]
+
+    def follow(self, w, node):
+        """The socket of this node that an edge is connected to."""
+        for socket, connected in w.scope.edges.items():
+            if connected == node:
+                return socket
+        if len(w.scope.edges) == MOST_FOLLOWED:
+            return None
+        socket = f"edge_{len(w.scope.edges) + 1}"
+        w.scope.edges[socket] = node
+        return socket
+
     def marking(self, w, mark, when):
         copies, counter = None, None
         if isinstance(mark, Many):
@@ -465,16 +523,15 @@ class Drawing:
         if not isinstance(mark.kind, str):
             raise Unsupported("a marking whose kind a setting picks")
         with self.local(w, {counter: "i"} if counter else {}):
-            points = []
+            points, tols = [], set()
             for item in mark.points.raw:
-                if isinstance(item, Many) and not isinstance(item.value, Only):
-                    with self.local(w, {item.counter: "k"}):
-                        points.append(["each", w(item.count), *self.pair(w, item.value)])
-                elif isinstance(item, (Only, Many)):
+                if isinstance(item, Only) or isinstance(item, Many) and isinstance(item.value, Only):
                     raise Unsupported("a marking with a point that is not always there")
-                else:
-                    points.append(self.pair(w, item))
+                points.append(self.followed(w, item, tols) or self.placed(w, item))
             out = {"label": self.text(w, mark.label), "kind": mark.kind, "points": points}
+            if len(tols) > 1:
+                raise Unsupported("a marking that follows edges at two tolerances")
+            out.update(self._tolerance(*tols) if tols else {})
             if copies is not None:
                 out["copies"] = copies
             if when is not None:
@@ -506,13 +563,16 @@ class Drawing:
         if isinstance(value, (Text, Choice)):
             said = self.text(w, value)
             return said if isinstance(said, str) else ["text", said]
+        if isinstance(value, OneOf):
+            return ["if", {"expr": w.text(value.when)}, self.value(w, value.yes),
+                    self.value(w, value.no)]
         if isinstance(value, Rounded):
             return ["round", {"expr": w.text(value.source)}, value.digits]
         if isinstance(value, Num):
             if value.e.op == "num":
                 number = value.e.args[0]
                 return int(number) if isinstance(value, Whole) else number
-            if self.is_condition(value.e):
+            if is_condition(value.e, self.flags) and not isinstance(value, Whole):
                 return ["yes_no", {"expr": w.text(value.e)}]
             formula = {"expr": w.text(value.e)}
             return ["whole", formula] if isinstance(value, Whole) else formula
@@ -536,13 +596,6 @@ class Drawing:
                 raise Unsupported("a table with an entry that is not always there")
             return ["table", *([str(k), self.value(w, v)] for k, v in rows.items())]
         raise Unsupported(f"{type(value).__name__} among the facts")
-
-    def is_condition(self, e: Expr) -> bool:
-        if e.op in ("<", "<=", ">", ">=", "==", "!=", "!", "&&", "||"):
-            return True
-        if e.op == "if":
-            return self.is_condition(e.args[1]) and self.is_condition(e.args[2])
-        return e.op == "var" and e.args[0] in self.flags
 
     def facts(self, w, book, path=(), when=None):
         """A table of facts as rows, each with the whole path of names to it."""
@@ -575,6 +628,9 @@ class Drawing:
 
     def edge_of(self, piece, name) -> str:
         if isinstance(piece, EitherPiece):
+            having = [p for p in (piece.yes, piece.no) if _has(p, name)]
+            if len(having) == 1:  # the seam is there when that outline is
+                return self.edge_of(having[0], name)
             yes, no = self.edge_of(piece.yes, name), self.edge_of(piece.no, name)
             if yes == no:
                 return yes
@@ -601,6 +657,12 @@ class _Local:
 
     def __exit__(self, *_):
         self.scope.local = self.before
+
+
+def _has(piece, name) -> bool:
+    if isinstance(piece, EitherPiece):
+        return _has(piece.yes, name) or _has(piece.no, name)
+    return any(e.name == name for e in piece.edges.raw)
 
 
 def _when(item):

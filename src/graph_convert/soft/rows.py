@@ -8,7 +8,7 @@ written in terms of a counter). Loops over them run once for each entry, not for
 from __future__ import annotations
 
 from ..symbolic import Expr, Num, Unsupported, call
-from .recorder import Recorder, now
+from .recorder import Recorder, Restart, now
 
 
 class Only:
@@ -76,10 +76,12 @@ def rounded(value, digits=None):
 class Holder:
     """A list or a dictionary. It tells the recorder before it changes."""
 
-    __slots__ = ("raw", "depth", "serial")
+    __slots__ = ("raw", "depth", "serial", "fork")
 
     def __init__(self, raw):
         self.raw, self.depth, self.serial = raw, len(now().loops), now().tick()
+        #: The branch this is one of two lists by, as long as it was not copied.
+        self.fork = None
 
     def state(self):
         return self.raw.copy()
@@ -91,6 +93,9 @@ class Holder:
         return tuple(self.raw) if isinstance(self.raw, list) else tuple(self.raw.values())
 
     def _change(self):
+        if self.fork is not None:
+            now().t.unjoined.add(self.fork)
+            raise Restart
         now().changing(self)
 
 
@@ -202,14 +207,16 @@ class Shelf(Holder):
                              for v in (at.start, at.stop, at.step))
         if self.plain():
             return Shelf(self.raw[start:stop:step])
-        r = now()
-        if len(self.raw) == 1 and isinstance(self.raw[0], Many) and step in (None, 1) \
+        r, every = now(), 1 if step is None else step
+        if len(self.raw) == 1 and isinstance(self.raw[0], Many) and every > 0 \
                 and (start or 0) >= 0 and (stop is None or stop < 0):
             item, first = self.raw[0], start or 0
             count = Num(r.t, item.count) - (first - (stop or 0))
+            if every > 1:
+                count = Whole(r.t, call(r.t, "ceil", count / every).e)
             new = r.counter(count, r.locals[item.counter]["site"])
             return Shelf([Many(new.e.args[0], count.e,
-                               r.swap(item.value, {item.counter: (new + first).e}))])
+                               r.swap(item.value, {item.counter: (new * every + first).e}))])
         for item in self.raw:
             if isinstance(item, Many):
                 r.spread_out(item.counter)
@@ -240,6 +247,10 @@ class Shelf(Holder):
 
     def append(self, item):
         self._change()
+        loops = now().loops
+        if len(loops) > self.depth and not getattr(type(item), "any_order", False) and any(
+                isinstance(i, Many) and i.counter == loops[-1] for i in self.raw):
+            now().spread_out(loops[-1])  # one of each in turn, not all of one and then the other
         self.raw += self._repeated([item])
 
     def extend(self, items):
@@ -429,7 +440,7 @@ class Span:
             i = r.counter(count, site)
             return Shelf([Many(i.e.args[0], count.e, self.at(Whole(r.t, i.e)))])
         vals = self.count.e.vals[r.t.mask]
-        if len(vals) and vals.max() > 60:
+        if len(vals) and vals.max() > (60 if self.count.e.op != "num" else 200):
             raise Unsupported("a count that can pass 60")
         out = []
         for i in range(int(vals.max()) if len(vals) else 0):

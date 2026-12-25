@@ -36,6 +36,54 @@
         "h": {
           "required": false,
           "type": "number"
+        },
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
         }
       },
       "output": "number",
@@ -94,7 +142,55 @@
           "required": false,
           "type": "number"
         },
-        "piece": "piece"
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "piece": "piece",
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
+        }
       },
       "output": "number",
       "params": {
@@ -141,7 +237,55 @@
           "required": false,
           "type": "number"
         },
-        "to": "point"
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "to": "point",
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
+        }
       },
       "output": "edge",
       "params": {
@@ -194,7 +338,55 @@
           "required": false,
           "type": "number"
         },
-        "to": "point"
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "to": "point",
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
+        }
       },
       "output": "edge",
       "params": {
@@ -258,7 +450,55 @@
           "required": false,
           "type": "number"
         },
-        "piece": "piece"
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "piece": "piece",
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
+        }
       },
       "output": "piece",
       "params": {
@@ -323,7 +563,55 @@
           "type": "number"
         },
         "if_false": "edge",
-        "if_true": "edge"
+        "if_true": "edge",
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
+        }
       },
       "output": "edge",
       "params": {
@@ -370,7 +658,55 @@
           "type": "number"
         },
         "if_false": "piece",
-        "if_true": "piece"
+        "if_true": "piece",
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
+        }
       },
       "output": "piece",
       "params": {
@@ -413,6 +749,54 @@
           "type": "number"
         },
         "h": {
+          "required": false,
+          "type": "number"
+        },
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
           "required": false,
           "type": "number"
         }
@@ -464,6 +848,54 @@
           "type": "number"
         },
         "h": {
+          "required": false,
+          "type": "number"
+        },
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
           "required": false,
           "type": "number"
         }
@@ -562,7 +994,55 @@
           "required": false,
           "type": "number"
         },
-        "piece": "piece"
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "piece": "piece",
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
+        }
       },
       "output": "piece",
       "params": {
@@ -627,7 +1107,55 @@
           "required": false,
           "type": "number"
         },
-        "to": "point"
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "to": "point",
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
+        }
       },
       "output": "edge",
       "params": {
@@ -661,6 +1189,22 @@
           "required": false,
           "type": "number"
         },
+        "edge_1": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_2": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_3": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_4": {
+          "required": false,
+          "type": "edge"
+        },
         "f": {
           "required": false,
           "type": "number"
@@ -673,7 +1217,55 @@
           "required": false,
           "type": "number"
         },
-        "piece": "piece"
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "piece": "piece",
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
+        }
       },
       "output": "piece",
       "params": {
@@ -700,6 +1292,12 @@
           "default": [],
           "expr": true,
           "kind": "copied_points"
+        },
+        "tolerance": {
+          "bindable": false,
+          "default": 0.2,
+          "expr": true,
+          "kind": "number"
         },
         "when": {
           "bindable": false,
@@ -740,6 +1338,54 @@
           "type": "number"
         },
         "h": {
+          "required": false,
+          "type": "number"
+        },
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
           "required": false,
           "type": "number"
         }
@@ -788,6 +1434,54 @@
         "h": {
           "required": false,
           "type": "number"
+        },
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
         }
       },
       "output": "number",
@@ -834,7 +1528,55 @@
           "required": false,
           "type": "number"
         },
-        "piece": "piece"
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "piece": "piece",
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
+        }
       },
       "output": "piece",
       "params": {
@@ -880,7 +1622,55 @@
           "required": false,
           "type": "number"
         },
-        "piece": "piece"
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "piece": "piece",
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
+        }
       },
       "output": "piece",
       "params": {
@@ -927,7 +1717,55 @@
           "required": false,
           "type": "number"
         },
-        "to": "point"
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "to": "point",
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
+        }
       },
       "output": "edge",
       "params": {
@@ -1170,6 +2008,54 @@
         "h": {
           "required": false,
           "type": "number"
+        },
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
         }
       },
       "output": "piece",
@@ -1219,6 +2105,54 @@
           "type": "number"
         },
         "h": {
+          "required": false,
+          "type": "number"
+        },
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
           "required": false,
           "type": "number"
         }
@@ -1272,6 +2206,54 @@
         "h": {
           "required": false,
           "type": "number"
+        },
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
         }
       },
       "output": "rule",
@@ -1321,6 +2303,46 @@
           "type": "number"
         },
         "h": {
+          "required": false,
+          "type": "number"
+        },
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
           "required": false,
           "type": "number"
         },
@@ -1419,6 +2441,14 @@
         "this_9": {
           "required": false,
           "type": "edge"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
         }
       },
       "output": "seam",
@@ -1477,7 +2507,55 @@
           "required": false,
           "type": "number"
         },
-        "piece": "piece"
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "piece": "piece",
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
+        }
       },
       "output": "piece",
       "params": {
@@ -1528,6 +2606,54 @@
         "h": {
           "required": false,
           "type": "number"
+        },
+        "j": {
+          "required": false,
+          "type": "number"
+        },
+        "l": {
+          "required": false,
+          "type": "number"
+        },
+        "m": {
+          "required": false,
+          "type": "number"
+        },
+        "n": {
+          "required": false,
+          "type": "number"
+        },
+        "o": {
+          "required": false,
+          "type": "number"
+        },
+        "p": {
+          "required": false,
+          "type": "number"
+        },
+        "q": {
+          "required": false,
+          "type": "number"
+        },
+        "r": {
+          "required": false,
+          "type": "number"
+        },
+        "s": {
+          "required": false,
+          "type": "number"
+        },
+        "t": {
+          "required": false,
+          "type": "number"
+        },
+        "u": {
+          "required": false,
+          "type": "number"
+        },
+        "w": {
+          "required": false,
+          "type": "number"
         }
       },
       "output": "number",
@@ -1554,7 +2680,19 @@
         "e",
         "f",
         "g",
-        "h"
+        "h",
+        "j",
+        "l",
+        "m",
+        "n",
+        "o",
+        "p",
+        "q",
+        "r",
+        "s",
+        "t",
+        "u",
+        "w"
       ]
     },
     "copied_number": {
@@ -1570,13 +2708,25 @@
         "f",
         "g",
         "h",
+        "j",
+        "l",
+        "m",
+        "n",
+        "o",
+        "p",
+        "q",
+        "r",
+        "s",
+        "t",
+        "u",
+        "w",
         "i"
       ]
     },
     "copied_points": {
       "bindable": false,
       "expr": true,
-      "literal": "a list of [x, y] and [\"each\", count, x, y], where i counts the copies and k the points",
+      "literal": "a list of [x, y]; [\"each\", count, x, y], where k counts the points; and [\"along\", edge socket, count, share, x, y], where x, y is the place that share of the way along the edge and dx, dy the way it runs there; i counts the copies",
       "reads": [
         "a",
         "b",
@@ -1586,8 +2736,24 @@
         "f",
         "g",
         "h",
+        "j",
+        "l",
+        "m",
+        "n",
+        "o",
+        "p",
+        "q",
+        "r",
+        "s",
+        "t",
+        "u",
+        "w",
         "i",
-        "k"
+        "k",
+        "x",
+        "y",
+        "dx",
+        "dy"
       ]
     },
     "copied_text": {
@@ -1603,6 +2769,18 @@
         "f",
         "g",
         "h",
+        "j",
+        "l",
+        "m",
+        "n",
+        "o",
+        "p",
+        "q",
+        "r",
+        "s",
+        "t",
+        "u",
+        "w",
         "i"
       ]
     },
@@ -1619,6 +2797,18 @@
         "f",
         "g",
         "h",
+        "j",
+        "l",
+        "m",
+        "n",
+        "o",
+        "p",
+        "q",
+        "r",
+        "s",
+        "t",
+        "u",
+        "w",
         "i"
       ]
     },
@@ -1635,6 +2825,18 @@
         "f",
         "g",
         "h",
+        "j",
+        "l",
+        "m",
+        "n",
+        "o",
+        "p",
+        "q",
+        "r",
+        "s",
+        "t",
+        "u",
+        "w",
         "i"
       ]
     },
@@ -1650,7 +2852,19 @@
         "e",
         "f",
         "g",
-        "h"
+        "h",
+        "j",
+        "l",
+        "m",
+        "n",
+        "o",
+        "p",
+        "q",
+        "r",
+        "s",
+        "t",
+        "u",
+        "w"
       ]
     },
     "name": {
@@ -1670,7 +2884,19 @@
         "e",
         "f",
         "g",
-        "h"
+        "h",
+        "j",
+        "l",
+        "m",
+        "n",
+        "o",
+        "p",
+        "q",
+        "r",
+        "s",
+        "t",
+        "u",
+        "w"
       ]
     },
     "position": {
@@ -1685,7 +2911,19 @@
         "e",
         "f",
         "g",
-        "h"
+        "h",
+        "j",
+        "l",
+        "m",
+        "n",
+        "o",
+        "p",
+        "q",
+        "r",
+        "s",
+        "t",
+        "u",
+        "w"
       ]
     },
     "sides": {
@@ -1706,6 +2944,18 @@
         "f",
         "g",
         "h",
+        "j",
+        "l",
+        "m",
+        "n",
+        "o",
+        "p",
+        "q",
+        "r",
+        "s",
+        "t",
+        "u",
+        "w",
         "k"
       ]
     },
@@ -1721,7 +2971,19 @@
         "e",
         "f",
         "g",
-        "h"
+        "h",
+        "j",
+        "l",
+        "m",
+        "n",
+        "o",
+        "p",
+        "q",
+        "r",
+        "s",
+        "t",
+        "u",
+        "w"
       ]
     },
     "tried_number": {
@@ -1737,6 +2999,18 @@
         "f",
         "g",
         "h",
+        "j",
+        "l",
+        "m",
+        "n",
+        "o",
+        "p",
+        "q",
+        "r",
+        "s",
+        "t",
+        "u",
+        "w",
         "v",
         "drawn",
         "drawn_2",
@@ -1756,6 +3030,18 @@
         "f",
         "g",
         "h",
+        "j",
+        "l",
+        "m",
+        "n",
+        "o",
+        "p",
+        "q",
+        "r",
+        "s",
+        "t",
+        "u",
+        "w",
         "v",
         "k"
       ]
@@ -1772,7 +3058,19 @@
         "e",
         "f",
         "g",
-        "h"
+        "h",
+        "j",
+        "l",
+        "m",
+        "n",
+        "o",
+        "p",
+        "q",
+        "r",
+        "s",
+        "t",
+        "u",
+        "w"
       ]
     },
     "word": {

@@ -9,7 +9,7 @@ import numpy as np
 from ..symbolic import Expr, Num, Unsupported
 from ..trace import Choice, _not
 from .recorder import Restart, now
-from .rows import Book, Many, Only, Rounded, Shelf, Whole
+from .rows import Book, Holder, Many, Only, Rounded, Shelf, Whole
 from .standin import (
     Bow,
     CutSpec,
@@ -24,7 +24,7 @@ from .standin import (
     Segment,
     Vec2,
 )
-from .text import Shown, Text, Which, is_text, key_of, text
+from .text import Shown, Text, Which, is_condition, is_text, key_of, text
 
 #: How many samples a side needs before "the same at all of them" counts as the same.
 ENOUGH = 8
@@ -126,6 +126,18 @@ def _optional(item) -> bool:
     return not isinstance(item, (Vec2, Segment, Edge))
 
 
+class OneOf:
+    """A fact that is one thing or another. Only at the end: nothing reads it any more."""
+
+    __slots__ = ("when", "yes", "no")
+
+    def __init__(self, when, yes, no):
+        self.when, self.yes, self.no = when, yes, no
+
+    def parts(self):
+        return self.when, self.yes, self.no
+
+
 class Join:
     def __init__(self, when: Expr, yes_mask, no_mask, final=False):
         self.r, self.t = now(), now().t
@@ -153,9 +165,28 @@ class Join:
         if not isinstance(a, Num) and not isinstance(b, Num) and a == b \
                 and type(a) is type(b):
             return a
+        truth = self._truth(a, b)
+        if truth is not None:
+            return truth
         kind = Whole if all(isinstance(v, (Whole, int)) and not isinstance(v, bool)
                             for v in (a, b)) else Num
         return kind(self.t, self.expr(self.r.e(a), self.r.e(b)))
+
+    def _truth(self, a, b):
+        """Yes, no, or a question on either side: the question they come down to."""
+        sides = [v if isinstance(v, bool) else v.e if type(v) is Num and is_condition(
+            v.e, self.r.flags) else None for v in (a, b)]
+        if None in sides or all(isinstance(v, Expr) for v in sides):
+            return None
+        here = Num(self.t, self.when)
+        if isinstance(sides[0], bool) and isinstance(sides[1], bool):
+            return here if sides[0] else _not(self.t, here)
+        at = 0 if isinstance(sides[0], bool) else 1
+        fixed, other = sides[at], sides[1 - at]
+        # True on this side: here or the other. False on this side: not here, and the other.
+        if fixed == bool(at):
+            here = _not(self.t, here)
+        return Num(self.t, self.t.table.make("||" if fixed else "&&", here.e, other))
 
     def both(self, a: Expr, side: bool) -> Expr:
         """``a`` holds, on this side."""
@@ -209,6 +240,9 @@ class Join:
                 return self._recorded(a, b)
             except LookupError:
                 return EitherPiece(self.when, a, b)
+        said = (Num, int, float, str, Text, Choice, type(None), OneOf)
+        if self.final and isinstance(a, said) and isinstance(b, said):
+            return a if a is None and b is None else OneOf(self.when, a, b)
         if type(a) is not type(b):
             raise LookupError(f"{type(a).__name__} or {type(b).__name__}")
         if isinstance(a, tuple):
@@ -290,6 +324,8 @@ class Join:
                     raise LookupError("two outlines")
             if name == "refusals":
                 out[name] = self.refusals(a[name], b[name])
+            elif name == "grainline" and (a[name] is None) != (b[name] is None):
+                out[name] = self(*(ABSENT if v[name] is None else v[name] for v in (a, b)))
             elif name == "extra":
                 out[name] = self.entries(a[name], b[name])
             else:
@@ -377,7 +413,7 @@ class Fork:
 
         self.Frame = Frame
         self.r, self.t, self.site, self.when = now(), now().t, site, test.e
-        self.outer = self.t.mask
+        self.outer, self.opened = self.t.mask, self.r.tick()
         self.kept = {"before": {}, "yes": {}, "no": {}, "now": {}}
         self.masks, self.changed = {}, {}
 
@@ -417,6 +453,14 @@ class Fork:
     def get(self, slot, name):
         return self.kept[slot][name]
 
+    def _one(self, join, yes, no):
+        out = join(yes, no)
+        if isinstance(out, Holder) and yes is not no \
+                and max(yes.serial, no.serial) < self.opened:
+            # One of two lists the script goes on using: changing it here would not show there.
+            out.fork = self.site
+        return out
+
     def _join(self):
         join = Join(self.when, self.masks["yes"], self.masks["no"])
         yes, no = self.changed["yes"], self.changed["no"]
@@ -429,7 +473,7 @@ class Fork:
                 holder.restore(state)
             yes, no = self.kept["yes"], self.kept["no"]
             joined = self.kept["joined"] = {
-                name: join(yes[name], no[name]) if name in yes and name in no
+                name: self._one(join, yes[name], no[name]) if name in yes and name in no
                 else (yes if name in yes else no)[name] for name in {**yes, **no}}
         except LookupError:
             self.t.unjoined.add(self.site)
@@ -467,5 +511,5 @@ class NoFork:
         pass
 
 
-__all__ = ["ABSENT", "EitherEdge", "EitherPiece", "Fork", "Join", "NoFork", "choose"]
+__all__ = ["ABSENT", "EitherEdge", "EitherPiece", "Fork", "Join", "NoFork", "OneOf", "choose"]
 

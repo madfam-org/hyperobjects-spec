@@ -48,6 +48,16 @@ class Recorded:
         return ()
 
 
+class Distance(Num):
+    """From one point to another. A sum of them is one length, measured along the line."""
+
+    __slots__ = ("ends",)
+
+    def __init__(self, t, e, *ends):
+        super().__init__(t, e)
+        self.ends = ends
+
+
 class Vec2(Recorded):
     __slots__ = ("x", "y")
 
@@ -84,9 +94,7 @@ class Vec2(Recorded):
 
     def distance(self, o):
         out = hypotenuse(self.x - o.x, self.y - o.y)
-        if isinstance(out, Num):
-            now().spans_of[out.e.uid] = (self, o)
-        return out
+        return Distance(out.t, out.e, self, o) if isinstance(out, Num) else out
 
     def normalized(self):
         n = self.length()
@@ -326,6 +334,7 @@ class Edge(Recorded):
 
 
 class Notch(Recorded):
+    any_order = True
     __slots__ = ("edge", "t", "label")
 
     def __init__(self, edge, t, label=""):
@@ -360,6 +369,7 @@ class CutSpec(Recorded):
 
 
 class Internal(Recorded):
+    any_order = True
     __slots__ = ("label", "points", "kind")
 
     def __init__(self, label, points, kind="marking"):
@@ -426,8 +436,8 @@ class Piece(Recorded):
         if (area < 0).all():
             self.edges = Shelf(e.reversed() for e in reversed(self.edges))
             self.notches = self.notches.each(lambda n: Notch(n.edge, 1.0 - n.t, n.label))
-        elif (area < 0).any():
-            raise Unsupported("a piece that turns over at some settings")
+        # A piece that turns over at some settings only is left as it was drawn: the kernel
+        # turns the finished one, in the graph's program as in the script's.
         known = {e.name for e in self.edges}
         wanted = [*self.allowances.raw]
         self.notches.each(lambda n: wanted.append(n.edge))

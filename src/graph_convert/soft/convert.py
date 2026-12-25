@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from fc_spec.soft_pack import RESERVED
+from graph_census.soft_sweep import hard_constraints
 from graph_census.sweep import settings as sweep_settings
 from y4d_spec.constraint_dialect import broken_constraints
 
@@ -21,8 +22,7 @@ MOST_TRIES = 40
 
 
 def samples_of(manifest: dict, mode: str) -> list[dict]:
-    hard = {**manifest, "constraints": [
-        c for c in manifest.get("constraints") or [] if c.get("severity", "error") == "error"]}
+    hard = hard_constraints(manifest)
     return [v for _, v in sweep_settings(manifest, mode, SAMPLES, "convert")
             if not broken_constraints(hard, v)]
 

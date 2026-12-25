@@ -188,6 +188,36 @@ def _too_far(node) -> bool:
             and isinstance(test.comparators[0], ast.Constant) and test.comparators[0].value == 0)
 
 
+def _own_names(function) -> set[str]:
+    """The names a function sets, and does not only change what they hold."""
+    args = function.args
+    names = {a.arg for a in (*args.posonlyargs, *args.args, *args.kwonlyargs)}
+    names |= {n.id for n in ast.walk(function)
+              if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    return names | {a.arg for a in (args.vararg, args.kwarg) if a}
+
+
+class _Borrowed(ast.NodeTransformer):
+    """A list of the module that a function adds to is never given back to it as its own."""
+
+    def __init__(self, own):
+        self.own = own
+
+    def visit_FunctionDef(self, node):  # noqa: N802
+        return self.generic_visit(node)
+
+    def visit_If(self, node):  # noqa: N802
+        self.generic_visit(node)
+        test = node.test
+        if isinstance(test, ast.Call) and isinstance(test.func, ast.Attribute) \
+                and test.func.attr == "has" and len(test.args) == 2 \
+                and isinstance(test.func.value, ast.Name) \
+                and test.func.value.id.startswith("__") \
+                and test.args[1].value not in self.own:
+            return ast.Pass()
+        return node
+
+
 class SoftRewriter(Rewriter):
     def _site(self):
         self.count += 1
@@ -405,7 +435,8 @@ class SoftRewriter(Rewriter):
 
     def visit_FunctionDef(self, node):  # noqa: N802
         node.body = self._searched(node.body)
-        return super().visit_FunctionDef(node)
+        own = _own_names(node)
+        return _Borrowed(own).visit(super().visit_FunctionDef(node))
 
     def visit_If(self, node):  # noqa: N802
         if len(node.body) == 1 and isinstance(node.body[0], ast.Raise) and not node.orelse \

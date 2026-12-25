@@ -10,7 +10,8 @@ Cabinet runs a cartridge in, and what they hand the exporters is compared as it 
 * the pieces, in order, with their names, labels, seam allowances and cutting instructions;
 * every edge of every piece, segment by segment: a line against a line and a curve against a
   curve, each of its points within ``TOLERANCE`` millimetres;
-* every notch, grain line and internal marking, with its text and each of its points;
+* every notch, grain line and internal marking, with its text and each of its points, in
+  whatever order they were put on the piece, which is nothing a cutter could see;
 * every seam declared, the materials, and everything the pattern says about itself;
 * what the kernel's own verification answers, so a broken outline is broken on both sides.
 
@@ -29,8 +30,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from commons_sandbox.core import build_sandbox_builtins
-from y4d_spec.constraint_dialect import broken_constraints, constraint_dialect_notes
+from y4d_spec.constraint_dialect import (
+    broken_constraints,
+    constraint_dialect_notes,
+    expression_problems,
+)
 
+from . import quick_kernel
 from .sweep import settings
 
 #: Millimetres. A curve bent to a length stops where two halving searches agree, not at an
@@ -67,6 +73,7 @@ def use_platform(checkout: Path):
     if not place.is_dir():
         raise FileNotFoundError(f"{place}: not a Fashion Cabinet checkout")
     sys.path.insert(0, str(place))
+    quick_kernel.install()
 
 
 def _builtins() -> dict:
@@ -113,7 +120,7 @@ class Comparison:
 
     def same(self, where, a, b):
         if a != b:
-            raise Different(f"{where}: script {a!r}, graph {b!r}"[:300])
+            raise Different(f"{where}: script {a!r}, graph {b!r}"[:900])
 
     def number(self, where, a, b):
         gap = abs(a - b)
@@ -148,6 +155,24 @@ class Comparison:
         else:
             self.same(where, (type(a).__name__, a), (type(b).__name__, b))
 
+    def any_order(self, where, a, b, look, match):
+        """Each of ``a`` with one of ``b`` that says the same and sits in the same place."""
+        self.same(f"{where}s", sorted(map(look, a)), sorted(map(look, b)))
+        left = list(b)
+        for item in a:
+            near = [other for other in left if look(other) == look(item)]
+            for at, other in enumerate(near):
+                worst = self.worst
+                try:
+                    match(f"{where} {look(item)}", item, other)
+                except Different:
+                    self.worst = worst
+                    if at == len(near) - 1:
+                        raise
+                else:
+                    left = [x for x in left if x is not other]
+                    break
+
     def edge(self, where, a, b):
         self.same(f"{where}, its name", a.name, b.name)
         self.same(f"{where}, its segments", [type(s).__name__ for s in a.segments],
@@ -166,18 +191,14 @@ class Comparison:
             self.edge(f"{where} edge {e.name}", e, f)
             self.number(f"{where} allowance at {e.name}", a.allowance_for(e.name),
                         b.allowance_for(e.name))
-        self.same(f"{where}, its notches", [(n.edge, n.label) for n in a.notches],
-                  [(n.edge, n.label) for n in b.notches])
-        for n, m in zip(a.notches, b.notches, strict=True):
-            self.number(f"{where} notch on {n.edge}", n.t, m.t)
+        self.any_order(f"{where} notch", a.notches, b.notches, lambda n: (n.edge, n.label),
+                       lambda at, n, m: self.number(at, n.t, m.t))
         self.same(f"{where}, a grain line", a.grainline is None, b.grainline is None)
         if a.grainline is not None:
             self.point(f"{where} grain line start", a.grainline.start, b.grainline.start)
             self.point(f"{where} grain line end", a.grainline.end, b.grainline.end)
-        self.same(f"{where}, its markings", [(i.label, i.kind) for i in a.internals],
-                  [(i.label, i.kind) for i in b.internals])
-        for n, (i, j) in enumerate(zip(a.internals, b.internals, strict=True), 1):
-            self.points(f"{where} marking {n} ({i.label})", i.points, j.points)
+        self.any_order(f"{where} marking", a.internals, b.internals, lambda i: (i.label, i.kind),
+                       lambda at, i, j: self.points(at, i.points, j.points))
         for name in ("quantity", "on_fold", "fold_edge", "mirror"):
             self.same(f"{where}, cut {name}", getattr(a.cut, name), getattr(b.cut, name))
 
@@ -242,6 +263,18 @@ def _single_pieces(script, graph, params, report):
                                     "params": asked})
 
 
+def hard_constraints(manifest: dict) -> dict:
+    """The manifest with only the constraints that stop a visitor.
+
+    One the Studio cannot read never fires there, so what it would refuse is a setting a
+    visitor reaches, and the sweep has to go there too.
+    """
+    values = {p["id"]: p.get("default") for p in manifest.get("parameters") or []}
+    return {**manifest, "constraints": [
+        c for c in manifest.get("constraints") or [] if c.get("severity", "error") == "error"
+        and not expression_problems(c.get("expression") or c.get("rule") or "", values)]}
+
+
 def graph_program(doc: dict, name: str):
     from fc_spec.soft_pack import SOFT_PACK
     from hyperobject_graph import transpile
@@ -255,9 +288,9 @@ def sweep(directory: Path, samples: int = 24, seed: str = "sweep",
     directory, began = Path(directory), time.monotonic()
     manifest = json.loads((directory / "project.json").read_text(encoding="utf-8"))
     report = SoftReport(directory.name)
-    hard = {**manifest, "constraints": [
-        c for c in manifest.get("constraints") or [] if c.get("severity", "error") == "error"]}
-    report.unread_constraints = [str(n) for n in constraint_dialect_notes(hard)]
+    hard = hard_constraints(manifest)
+    report.unread_constraints = [
+        str(n) for n in constraint_dialect_notes(manifest) if "severity error" in str(n)]
     several = len(manifest["modes"]) > 1
     for mode in manifest["modes"]:
         if graphs is not None:
@@ -289,5 +322,5 @@ def sweep(directory: Path, samples: int = 24, seed: str = "sweep",
     return report
 
 
-__all__ = ["TOLERANCE", "Comparison", "Different", "SoftReport", "draft", "graph_program",
+__all__ = ["TOLERANCE", "Comparison", "Different", "SoftReport", "draft", "graph_program", "hard_constraints",
            "sweep", "use_platform"]

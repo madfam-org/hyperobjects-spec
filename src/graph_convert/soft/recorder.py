@@ -25,6 +25,7 @@ from ..symbolic import (
     expr_of,
     negative,
 )
+from ..trace import Choice
 
 #: How finely a curve is walked to know its length while tracing. Only branches are decided
 #: with it; the graph measures with the kernel's own flattening.
@@ -68,8 +69,8 @@ class Recorder:
         self._free: dict[int, frozenset] = {}
         #: Loops that are run round by round, because once for all rounds did not work.
         self.spread: set = set()
-        #: How a distance came about, so that a sum of them is one length measured.
-        self.spans_of: dict[int, tuple] = {}
+        #: The settings that are yes or no.
+        self.flags: frozenset = frozenset()
         self.begin()
 
     def begin(self):
@@ -80,6 +81,19 @@ class Recorder:
         self.refusals: list[tuple[Expr, object]] = []
         self.serial = 0
         self._serials: dict[int, int] = {}
+
+    def begin_again(self):
+        self.t.__dict__.pop("decide", None)
+
+    def finish(self):
+        """Every run is done: from here on nothing may ask which way a setting goes."""
+        def decide(condition):
+            truth = condition.vals != 0
+            if truth.all() or not truth.any():
+                return bool(truth.all())
+            raise Unsupported("a question about a setting once the script has run")
+        self.t.mask = np.ones(self.samples, dtype=bool)
+        self.t.decide = decide
 
     def tick(self) -> int:
         self.serial += 1
@@ -305,6 +319,8 @@ def _inside(value):
         return value.values()
     if isinstance(value, (list, tuple)):
         return value
+    if isinstance(value, Choice):
+        return (value.e,)
     return value.parts() if hasattr(value, "parts") else ()
 
 
@@ -324,7 +340,7 @@ def exprs_in(value):
     """Every formula inside a record, a list or a recorded shape."""
     if isinstance(value, Expr):
         yield value
-    elif isinstance(value, Num):
+    elif isinstance(value, (Num, Choice)):
         yield value.e
     elif isinstance(value, dict):
         for child in value.values():

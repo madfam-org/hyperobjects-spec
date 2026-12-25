@@ -156,8 +156,17 @@ def text(t, bits):
     return out[0] if len(out) == 1 and isinstance(out[0], str) else Text(t, out)
 
 
+def is_condition(e: Expr, flags) -> bool:
+    """Whether a formula is true or false, not a number."""
+    if e.op in ("<", "<=", ">", ">=", "==", "!=", "!", "&&", "||"):
+        return True
+    if e.op == "if":
+        return is_condition(e.args[1], flags) and is_condition(e.args[2], flags)
+    return e.op == "var" and e.args[0] in flags
+
+
 def is_text(value) -> bool:
     return isinstance(value, (str, Text, Choice))
 
 
-__all__ = ["Shown", "Text", "Which", "is_text", "key_of", "spelled", "text"]
+__all__ = ["Shown", "Text", "Which", "is_condition", "is_text", "key_of", "spelled", "text"]

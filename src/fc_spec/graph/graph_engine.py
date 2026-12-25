@@ -31,14 +31,16 @@ from hyperobject_graph.expression import is_expression, parse_expression
 ENGINE_VERSION = "1.0.0"
 
 #: Numbers a node takes in through its number sockets; its formulas read them by letter.
-LETTERS = ("a", "b", "c", "d", "e", "f", "g", "h")
+LETTERS = tuple("abcdefghjlmnopqrstuw")
 #: The number of a copy, and the number of a point along a line.
 COPY, POINT = "i", "k"
 #: What a ``fit`` tries, and how long the lines drawn with it are.
 TRIED, DRAWN = "v", ("drawn", "drawn_2", "drawn_3")
+#: A place along an edge, and the way the edge runs there.
+PLACE = ("x", "y", "dx", "dy")
 RESERVED = frozenset({"fc", "math", "result", "target_piece", *LETTERS, COPY, POINT, TRIED,
-                      *DRAWN})
-MOST_EDGES, MOST_IN_A_SEAM = 48, 12
+                      *DRAWN, *PLACE})
+MOST_EDGES, MOST_IN_A_SEAM, MOST_FOLLOWED = 48, 12, 4
 _DEEPEST = 60
 
 
@@ -63,8 +65,10 @@ PARAM_KINDS = {
                    reads=(*LETTERS, POINT)),
     "copied_text": _kind("a text, where i counts the copies", reads=(*LETTERS, COPY)),
     "copied_number": _kind("a number, where i counts the copies", reads=(*LETTERS, COPY)),
-    "copied_points": _kind("a list of [x, y] and [\"each\", count, x, y], where i counts the "
-                           "copies and k the points", reads=(*LETTERS, COPY, POINT)),
+    "copied_points": _kind("a list of [x, y]; [\"each\", count, x, y], where k counts the points; "
+                           "and [\"along\", edge socket, count, share, x, y], where x, y is the "
+                           "place that share of the way along the edge and dx, dy the way it runs "
+                           "there; i counts the copies", reads=(*LETTERS, COPY, POINT, *PLACE)),
     "marks": _kind("a list of [edge, share of its length, text, copies, when], where i counts "
                    "the copies", reads=(*LETTERS, COPY)),
     "widths": _kind("a list of [edge, width, when]"),
@@ -113,7 +117,8 @@ NODE_TYPES = {
     "notches": _node("piece", _PIECE, marks=_param("marks", [])),
     "grain_line": _node("piece", _PIECE, start=_param("position", [0, 0]),
                         end=_param("position", [0, 100]), when=_param("condition", True)),
-    "marking": _node("piece", _PIECE, label=_param("copied_text", ""),
+    "marking": _node("piece", {**_PIECE, **_optional("edge", "edge", MOST_FOLLOWED, first=0)},
+                     tolerance=_param("number", 0.2), label=_param("copied_text", ""),
                      kind=_param("word", "marking"), points=_param("copied_points", []),
                      copies=_param("number", 1), when=_param("copied_number", True)),
     "cut": _node("piece", _PIECE, quantity=_param("number", 1), on_fold=_param("condition", False),
@@ -283,12 +288,20 @@ class _Writer:
             raise _fail(self.where, "a line that is tried starts with [\"from\", x, y]")
         return self.steps(value[1:], self.point(first[1:]), None)
 
-    def points(self, value) -> str:
+    def points(self, value, edges, tolerance) -> str:
         out = []
         for item in value if isinstance(value, list) else [None]:
             if isinstance(item, list) and len(item) == 4 and item[0] == "each":
                 inner = self.also(**{POINT: "k"})
                 out.append(f"*[{inner.point(item[2:])} for k in _count({self.number(item[1])})]")
+            elif isinstance(item, list) and len(item) == 6 and item[0] == "along":
+                if item[1] not in edges:
+                    raise _fail(self.where, f"follows {item[1]!r}, which is not connected")
+                inner = self.also(**{POINT: "k"})
+                there = inner.also(**{name: name for name in PLACE})
+                out.append(f"*[(lambda x, y, dx, dy: {there.point(item[4:])})(*_place("
+                           f"{edges[item[1]]}, {inner.number(item[3])}, {tolerance})) "
+                           f"for k in _count({self.number(item[2])})]")
             else:
                 out.append(self.point(item))
         return "[" + ", ".join(out) + "]"
@@ -413,9 +426,10 @@ def _node_code(node: dict, scope: dict) -> str:
     if kind == "marking":
         if p["kind"] not in MARKING_KINDS:
             raise _fail(where, f"{p['kind']!r} is not one of {list(MARKING_KINDS)}")
-        inner = w.also(**{COPY: "i"})
+        inner, tolerance = w.also(**{COPY: "i"}), w.number(p["tolerance"])
+        followed = {s: at for s, at in got.items() if s.startswith("edge_")}
         return f"_marked({got['piece']}, [fc.Internal({inner.text(p['label'])}, " \
-               f"{inner.points(p['points'])}, kind={p['kind']!r}) " \
+               f"{inner.points(p['points'], followed, tolerance)}, kind={p['kind']!r}) " \
                f"for i in _count({w.number(p['copies'])}) if {inner.condition(p['when'])}])"
     if kind == "cut":
         return f"_with({got['piece']}, cut=fc.CutSpec(quantity=int(round(" \
@@ -475,7 +489,7 @@ def _setting(value, name, table):
     if isinstance(value, (int, float)):
         return float(value)
     if table is not None and value in table:
-        return table[value]
+        return float(table[value])
     try:
         return float(value)
     except Exception:
@@ -586,12 +600,16 @@ def _area(piece, tolerance):
     return fc.Piece(piece["name"], piece["edges"]).area(tolerance)
 
 
-def _along(edge, at, tolerance, read):
+def _place(edge, at, tolerance):
     key = (id(edge), at, tolerance)
     if key not in _places:
-        _places[key] = edge.point_at_fraction(at, tolerance)
-    point, way = _places[key]
-    return {"x": point.x, "y": point.y, "dx": way.x, "dy": way.y}[read]
+        point, way = edge.point_at_fraction(at, tolerance)
+        _places[key] = (point.x, point.y, way.x, way.y)
+    return _places[key]
+
+
+def _along(edge, at, tolerance, read):
+    return _place(edge, at, tolerance)[("x", "y", "dx", "dy").index(read)]
 
 
 def _fit(low, high, miss, within):
@@ -600,6 +618,8 @@ def _fit(low, high, miss, within):
         return low if abs(at_low) < abs(at_high) else high
     for _ in range(80):
         middle = (low + high) / 2.0
+        if middle in (low, high):
+            break
         here = miss(middle)
         if abs(here) < within:
             return middle
