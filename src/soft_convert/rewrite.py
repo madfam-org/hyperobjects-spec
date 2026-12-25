@@ -251,8 +251,8 @@ class _Rewrite(ast.NodeTransformer):
             functions.append(ast.FunctionDef(
                 self.fresh("side"),
                 ast.arguments([], [ast.arg(n) for n in need], None, [], [], None, []),
-                [*(_unshared(s) for s in body), ast.Return(ast.Tuple([ast.Name(n, ast.Load()) for n in names],
-                                             ast.Load()))], [], None))
+                [*(_unshared(s) for s in body), ast.Return(ast.Tuple(
+                    [ast.Name(n, ast.Load()) for n in names], ast.Load()))], [], None))
         load = ast.Name(test, ast.Load())
         call = _call("_ho_both", load, *(ast.Name(f.name, ast.Load()) for f in functions),
                      _thunk(ast.Tuple([ast.Name(n, ast.Load()) for n in need], ast.Load())))
