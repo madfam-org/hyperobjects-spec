@@ -371,7 +371,8 @@ class Slots:
             elif e.op in ("neg", "!"):
                 text = f"{'-' if e.op == 'neg' else '!'}{write(e.args[0], 7)}"
             elif e.op in _LEVEL:
-                text = f"{write(e.args[0], _LEVEL[e.op])} {e.op} {write(e.args[1], _LEVEL[e.op] + 1)}"
+                level = _LEVEL[e.op]
+                text = f"{write(e.args[0], level)} {e.op} {write(e.args[1], level + 1)}"
             else:
                 return f"{e.op}({', '.join(write(a) for a in e.args)})"
             return f"({text})" if _LEVEL[e.op] < level else text

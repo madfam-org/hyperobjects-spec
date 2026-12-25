@@ -1,0 +1,126 @@
+{
+  "project": {
+    "name": "Belt loop strap",
+    "slug": "belt-loop-strap",
+    "version": "0.1.0",
+    "engine": "fc"
+  },
+  "modes": [
+    {
+      "id": "strap",
+      "label": {
+        "en": "Strap",
+        "es": "Strap",
+        "fr": "Strap"
+      },
+      "script_file": "main.py",
+      "graph_file": "main.graph.json",
+      "pieces": [
+        "strap"
+      ]
+    }
+  ],
+  "pieces": [
+    {
+      "id": "strap",
+      "label": {
+        "en": "Strap",
+        "es": "Strap",
+        "fr": "Strap"
+      }
+    }
+  ],
+  "parameters": [
+    {
+      "id": "width",
+      "type": "slider",
+      "default": 60,
+      "min": 30,
+      "max": 120,
+      "step": 5,
+      "label": {
+        "en": "Width",
+        "es": "Width",
+        "fr": "Width"
+      }
+    },
+    {
+      "id": "length",
+      "type": "slider",
+      "default": 300,
+      "min": 200,
+      "max": 500,
+      "step": 10,
+      "label": {
+        "en": "Length",
+        "es": "Length",
+        "fr": "Length"
+      }
+    },
+    {
+      "id": "holes",
+      "type": "slider",
+      "default": 3,
+      "min": 0,
+      "max": 6,
+      "step": 1,
+      "label": {
+        "en": "Holes",
+        "es": "Holes",
+        "fr": "Holes"
+      }
+    },
+    {
+      "id": "lined",
+      "type": "checkbox",
+      "default": true,
+      "label": {
+        "en": "Lined",
+        "es": "Lined",
+        "fr": "Lined"
+      }
+    },
+    {
+      "id": "tip",
+      "type": "select",
+      "default": "round",
+      "options": [
+        {
+          "value": "round",
+          "label": {
+            "en": "Round",
+            "es": "Round",
+            "fr": "Round"
+          }
+        },
+        {
+          "value": "point",
+          "label": {
+            "en": "Pointed",
+            "es": "Pointed",
+            "fr": "Pointed"
+          }
+        }
+      ],
+      "label": {
+        "en": "Tip",
+        "es": "Tip",
+        "fr": "Tip"
+      }
+    }
+  ],
+  "presets": [
+    {
+      "id": "narrow",
+      "label": {
+        "en": "Narrow",
+        "es": "Narrow",
+        "fr": "Narrow"
+      },
+      "values": {
+        "width": 35,
+        "tip": "point"
+      }
+    }
+  ]
+}

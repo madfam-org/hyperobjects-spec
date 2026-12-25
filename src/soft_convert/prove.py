@@ -182,9 +182,11 @@ def _prove(directory: Path, doc: dict, count: int, seed: int, fc) -> Verdict:
 
 
 def _moves(graph, parameter, manifest, fc) -> bool:
-    """Whether some setting of a parameter the defaults hide changes the pattern."""
-    for _, base in settings(manifest, 16, SEED + 1)[1:]:
-        drawn = [_render(graph, {**base, parameter["id"]: v}, fc)[0] for v in ends(parameter)]
+    """Whether some setting of a parameter the defaults hide changes the pattern. Its ends
+    are compared with a setting between them too, where both ends may be refused."""
+    pid = parameter["id"]
+    for _, base in settings(manifest, 16, SEED + 1):
+        drawn = [_render(graph, {**base, pid: v}, fc)[0] for v in (base[pid], *ends(parameter))]
         if any(d != drawn[0] for d in drawn[1:]):
             return True
     return False

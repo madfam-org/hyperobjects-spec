@@ -30,7 +30,8 @@ class Part:
     def key(self):
         v = self.values
         names = {"edge": ("name",), "piece": ("name",), "notch": ("edge", "label"),
-                 "internal": ("label", "kind"), "trace": ("count",), "seam": ("side_a", "side_b")}.get(self.op, ())
+                 "internal": ("label", "kind"), "trace": ("count",),
+                 "seam": ("side_a", "side_b")}.get(self.op, ())
         if self.op == "material":
             return "material", v["line"][1:2]
         return (self.op, *(v[n] for n in names))

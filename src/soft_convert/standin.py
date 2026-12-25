@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import builtins
 import math
+import re
 import types
 
 from commons_sandbox import SAFE_BUILTINS
@@ -437,6 +438,34 @@ def join_text(*parts):
     return Text(out) if any(isinstance(p, Text) for p in out) else "".join(out)
 
 
+_PERCENT = re.compile(r"%([-+ 0#]*\d*(?:\.\d+)?)([sdfge%])")
+
+
+def percent(words, values):
+    """``"... %.1f ..." % value``."""
+    given = list(values) if isinstance(values, tuple) else [values]
+    if not any(isinstance(v, (Num, Text)) for v in given):
+        return words % values
+    out, at = [], 0
+    for match in _PERCENT.finditer(words):
+        out.append(words[at:match.start()])
+        at = match.end()
+        shape, kind = match.groups()
+        if kind == "%":
+            out.append("%")
+            continue
+        value = given.pop(0)
+        if not isinstance(value, (Num, Text)):
+            out.append(match.group() % value)
+        elif kind == "s" and not shape:
+            out.append(text_of(value))
+        elif kind == "s" or "-" in shape or "#" in shape:
+            raise Unsupported(f"the text format {match.group()}")
+        else:
+            out.append(text_of(to_int(value) if kind == "d" else value, shape + kind))
+    return Text([*out, words[at:]])
+
+
 # ── Choices read both ways ────────────────────────────────────────────────────
 
 class _Split(Exception):
@@ -465,7 +494,7 @@ def one_value(condition, yes, no):
     if isinstance(yes, Vec2) and isinstance(no, Vec2):
         return Vec2(one_value(condition, yes.x, no.x), one_value(condition, yes.y, no.y))
     if isinstance(yes, (str, Text)) and isinstance(no, (str, Text)):
-        if isinstance(yes, str) and yes == no:
+        if isinstance(yes, str) and isinstance(no, str) and yes == no:
             return yes
         a, b = (v.value() if isinstance(v, Text) else v for v in (yes, no))
         return Text([("choose", condition, a, b)])
@@ -735,7 +764,8 @@ def script_builtins() -> dict:
         **SAFE_BUILTINS, "__import__": importing, "float": to_float, "int": to_int,
         "str": to_str, "bool": to_bool, "min": _extreme("min"), "max": _extreme("max"),
         "range": counting, "isinstance": is_instance, "any": folded(either_of),
-        "all": folded(both_of), "_ho_text": join_text, "_ho_ifexp": if_expression,
+        "all": folded(both_of), "_ho_text": join_text, "_ho_percent": percent,
+        "_ho_ifexp": if_expression,
         "_ho_both": if_statement, "_ho_and": both_of, "_ho_or": either_of, "_ho_not": not_,
         "_ho_named": named, "_ho_halve": halve, "_ho_settle": settle,
         "_ho_held": held,

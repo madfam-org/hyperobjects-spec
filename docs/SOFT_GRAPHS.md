@@ -1,0 +1,60 @@
+# Soft graphs: patterns as nodes, and the program that writes them
+
+A soft hyperobject (a sewing pattern) can carry a native node graph beside its script. This
+page is about the soft side only. The document format, the expression language and the caps
+are the core's, in [GRAPH_CORE.md](GRAPH_CORE.md); what counts as native is in
+[GRAPH_CENSUS.md](GRAPH_CENSUS.md).
+
+## The node pack
+
+`fc_spec.soft_pack.SOFT_PACK` is the pack for `"kernel": "soft"`. It holds no code of the
+soft kernel: a graph becomes a program with the same contract as a cartridge script
+(`import fc`, `result = <PatternSet>`), so whatever runs a script today runs a graph.
+
+| What | Nodes |
+|---|---|
+| Curves | `line`, `polyline`, `bezier`, `curve_through` |
+| A piece | `edge`, `notch`, `internal`, `trace`, `grainline`, `cut`, `piece` |
+| A pattern | `seam`, `material`, `notes`, `pattern` |
+| Numbers | `value`, `measure_length`, `measure_area`, `measure_point` |
+| Searches | `unknown` + `solve` (halving), `unknown_N` + `settle` + `settled` (refining) |
+
+Two rules go beyond the core's:
+
+- **A number slot** is a number, `{"expr": "..."}` as everywhere, `{"input": "n1"}` for the
+  number on socket `n1`, or `["formula", "sqrt(a) + b", slot, slot]`. A formula reads only
+  its operands, called `a`, `b`, `c` in order, so the core still sees every setting used.
+  It adds to the core's dialect the functions of `fc_spec.formula.FUNCTIONS` (`min`, `max`,
+  `round`, `sin`, `cos`, `sqrt`, `hypot` and so on).
+- **`when`** on a node that makes something: where it is zero, that thing is absent. One
+  graph covers settings that change how many pieces, edges or holes there are.
+
+A graph's outputs are its pieces, by name, and `"pattern"`.
+
+## The converter
+
+```bash
+soft-convert path/to/soft-hyperobjects patch-pocket briefs --out graphs --report report.jsonl
+soft-convert path/to/soft-hyperobjects --no-proof --jobs 4 --out graphs
+```
+
+`soft_convert` runs `main.py` against a stand-in `fc` that records what is drawn, with the
+settings as symbols. It follows every branch the settings can take, folds the branches into
+one pattern, and writes that pattern as nodes. It needs `numpy`, which is not a dependency
+of this package (the `geometry` extra brings it).
+
+It drops a clamp that no declared setting reaches, and it refuses what it cannot read
+rather than guess.
+
+## The proof
+
+The converter is not the judge. `soft_convert.prove` renders script and graph with the real
+kernel at the defaults, with nothing set, at every preset, at both ends of every slider, at
+every choice, and at 24 seeded random settings. It compares pieces, edges, every defining
+point of every curve, notches, internals, grainline, cut, allowances, seams, materials and
+notes. Coordinates may differ by 1e-9 mm; words, whole numbers and names must be the same.
+Where the script refuses a setting the graph must refuse it. Every setting must change
+something, or be declared `intentionally_unused`.
+
+The `fc` kernel is private to the Fashion Cabinet platform. Without it `--no-proof` still
+writes graphs, and an unproven graph is not to be published.

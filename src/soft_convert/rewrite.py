@@ -141,6 +141,13 @@ class _Rewrite(ast.NodeTransformer):
                                         spec], ast.Load()))
         return _call("_ho_text", *parts)
 
+    def visit_BinOp(self, node):
+        self.generic_visit(node)
+        if isinstance(node.op, ast.Mod) and isinstance(node.left, ast.Constant) \
+                and isinstance(node.left.value, str):
+            return _call("_ho_percent", node.left, node.right)
+        return node
+
     def visit_IfExp(self, node):
         self.generic_visit(node)
         return _call("_ho_ifexp", node.test, _thunk(node.body), _thunk(node.orelse))

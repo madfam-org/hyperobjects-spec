@@ -84,7 +84,8 @@ def dump(doc: dict) -> str:
         elif key == "parameters":
             lines.append(f' "{key}": {{')
             lines += [f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}"
-                      f"{',' if j < len(value) - 1 else ''}" for j, (k, v) in enumerate(value.items())]
+                      f"{',' if j < len(value) - 1 else ''}"
+                      for j, (k, v) in enumerate(value.items())]
             lines.append(f" }}{comma}")
         else:
             lines.append(f" {json.dumps(key)}: {json.dumps(value, ensure_ascii=False)}{comma}")

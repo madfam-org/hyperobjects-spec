@@ -33,7 +33,7 @@ PATTERN_OUTPUT = "pattern"
 #: Number sockets on a node: what its slots may read from other nodes.
 NUMBERS = 96
 #: How many of each a node takes. Engine limits, not facts about sewing.
-CURVES, EDGES, NOTCHES, INTERNALS = 64, 64, 96, 200
+CURVES, EDGES, NOTCHES, INTERNALS = 64, 128, 96, 400
 PIECES, SEAMS, LINES, STATES = 48, 96, 48, 12
 
 
@@ -137,8 +137,8 @@ TAKEN = ("low", "high", "middle", "last")
 
 #: The names the written program defines or calls. A setting may not take one.
 RESERVED = frozenset({
-    "fc", "math", "result", "pattern", "pattern_set", "PARAM", "NODES", "MADE", "ALONG", "abs", "all",
-    "any", "bool", "dict", "float", "format", "int", "len", "max", "min", "pow", "range",
+    "fc", "math", "result", "pattern", "pattern_set", "PARAM", "NODES", "MADE", "ALONG",
+    "abs", "all", "any", "bool", "dict", "float", "format", "int", "len", "max", "min", "pow", "range",
     "round", "str", "zip", "NameError", "ValueError",
 })
 SCRIPT_CONTRACT = ScriptContract(
@@ -494,7 +494,8 @@ def _program_of(w: _Writer, kind: str, moving: list[str]) -> str:
         return w.data(v("line" if kind == "material" else "entries"))
     if kind == "pattern":
         refusals = ", ".join(f"(lambda: {w.slot(c)}, {why!r})" for c, why in v("refuse"))
-        return (f"_accept({refusals}) and _pattern({w.text(v('name'))}, _present({w.made('piece')}), "
+        return (f"_accept({refusals}) and "
+                f"_pattern({w.text(v('name'))}, _present({w.made('piece')}), "
                 f"_present({w.made('seam')}), _present({w.made('material')}), "
                 f"_present({w.made('notes')}))")
     if kind == "value":

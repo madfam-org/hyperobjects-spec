@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+import sys
 from pathlib import Path
 
 from . import merge, standin
@@ -101,6 +102,7 @@ def _declared(parameter):
 def convert(directory: Path, extra=()) -> dict:
     """The graph document. Raises ``Unsupported`` with what stands in the way."""
     directory = Path(directory)
+    sys.setrecursionlimit(max(sys.getrecursionlimit(), 40_000))  # a long sum is a deep one
     manifest = json.loads((directory / "project.json").read_text(encoding="utf-8"))
     sources = {m.get("script_file") for m in manifest["modes"]}
     if len(sources) != 1:
