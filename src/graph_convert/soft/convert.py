@@ -45,16 +45,18 @@ def _traced(code, manifest: dict, mode: str | None, samples: list[dict]):
     r = Recorder(len(samples))
     settings, declared = settings_of(r, manifest, samples)
 
-    def finish(title: str, sets=(), sum_all=False):
+    pattern = trace(code, r, settings, mode)
+
+    def finish(title: str, sets=(), sum_all=False, pattern=pattern):
         for _ in range(MOST_TRIES):
-            pattern = trace(code, r, settings, mode)
+            pattern = pattern or trace(code, r, settings, mode)
             try:
                 return document(r, pattern, declared, settings["__flags__"], title, RESERVED,
                                 Labels(manifest), sets, sum_all)
             except Restart:
-                continue
+                pattern = None
         raise Unsupported("repeated things that depend on each other")
-    return finish, piece_names(trace(code, r, settings, mode))
+    return finish, piece_names(pattern)
 
 
 #: How the modes of a garment share a graph, in the order to try: one graph, counting the cloth

@@ -18,7 +18,7 @@ from ..emit import MAX_SIZE, MAX_TEXT, Formulas, literal
 from ..symbolic import Expr, Num, Unsupported
 from ..trace import Choice
 from .joins import EitherEdge, EitherPiece, OneOf
-from .recorder import Recorder, Restart, Values, exprs_in, walk
+from .recorder import Recorder, Restart, Values, exprs_in, use, walk
 from .rows import Book, Many, Only, Rounded, Shelf, Whole
 from .standin import Bow, Edge, Line, Piece, Segment, Walk, _settled, _shapes
 from .text import Shown, Text, Which, is_condition, spelled
@@ -720,6 +720,7 @@ def document(r: Recorder, pattern, declared: dict, flags, title: str, reserved,
              labels: Labels, sets=(), sum_all=False) -> dict:
     """``sets``: the pieces of each mode this graph also stands for. ``sum_all``: whether the
     script counts the cloth of pieces such a mode leaves out."""
+    use(r)
     d = Drawing(r, [*reserved, *declared], labels)
     d.sum_all = sum_all
     d.flags = flags

@@ -124,8 +124,11 @@ class Recorder:
         """The number ``kind`` of measurement gives, the same variable for the same thing."""
         about = {"kind": kind, **about}
         key = _signature({k: v for k, v in about.items() if k != "of"})
-        return self._variable(self.measured, "@", key,
-                              lambda: self._value_of(about, Values(self)), about)
+        found = self._variable(self.measured, "@", key,
+                               lambda: self._value_of(about, Values(self)), about)
+        if "of" in about:  # the thing as this run of the script drew it
+            self.measured[found.e.args[0]]["of"] = about["of"]
+        return found
 
     def _random(self):
         return np.random.default_rng([self.seed, len(self.locals)]).random(self.samples)
