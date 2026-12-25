@@ -1,0 +1,132 @@
+"""``soft-convert``: write graphs for a soft commons, prove them, and count what is left."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import signal
+import sys
+import time
+from collections import Counter
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+from .convert import convert
+from .prove import RANDOM, SEED, prove
+from .symbols import Unsupported
+
+GRAPH = "main.graph.json"
+
+
+class _TooSlow(BaseException):
+    pass
+
+
+def _late(*_):
+    raise _TooSlow
+
+
+def _row(job) -> dict:
+    directory, out, count, seed, limit, proving = job
+    row = {"slug": directory.name, "status": "refused", "why": "", "nodes": 0}
+    started = time.time()
+    signal.signal(signal.SIGALRM, _late)
+    signal.alarm(limit)
+    try:
+        # A setting the proof finds wrong joins the samples, and the script is read again.
+        wrong: list[dict] = []
+        for _ in range(3):
+            doc = convert(directory, wrong)
+            row.update(nodes=len(doc["nodes"]), status="written")
+            if not proving:
+                break
+            verdict = prove(directory, doc, count, seed)
+            row.update(settings=verdict.settings, refused=verdict.refused, idle=verdict.idle)
+            if verdict.equal:
+                row["status"] = "equal"
+                break
+            row["status"] = "differs"
+            row["why"] = "; ".join(verdict.problems) or (
+                f"idle: {', '.join(verdict.idle)}" if not verdict.differ else
+                f"{len(verdict.differ)} of {verdict.settings}: {verdict.differ[0][:2]}")
+            if verdict.problems or not verdict.differ:
+                break
+            wrong += [values for _, _, values in verdict.differ if values]
+        if out and row["status"] in ("equal", "written"):
+            target = out / f"{directory.name}.graph.json"
+            target.write_text(dump(doc), encoding="utf-8")
+    except Unsupported as exc:
+        row["why"] = str(exc)
+    except _TooSlow:
+        row["why"] = f"more than {limit} seconds, {row['status']}"
+        row["status"] = "refused"
+    except RecursionError:
+        row["why"] = "a formula too deep to follow"
+    except Exception as exc:  # noqa: BLE001 - one bad cartridge must not end the count
+        row.update(status="refused", why=f"converter: {type(exc).__name__}: {exc}"[:300])
+    finally:
+        signal.alarm(0)
+    row["seconds"] = round(time.time() - started, 1)
+    return row
+
+
+def dump(doc: dict) -> str:
+    """A graph as a file: one node, formula or parameter a line, so a change reads as one."""
+    lines = ["{"]
+    for i, (key, value) in enumerate(doc.items()):
+        comma = "," if i < len(doc) - 1 else ""
+        if key in ("derived", "nodes"):
+            lines.append(f' "{key}": [')
+            lines += [f"  {json.dumps(v, ensure_ascii=False)}{',' if j < len(value) - 1 else ''}"
+                      for j, v in enumerate(value)]
+            lines.append(f" ]{comma}")
+        elif key == "parameters":
+            lines.append(f' "{key}": {{')
+            lines += [f"  {json.dumps(k)}: {json.dumps(v, ensure_ascii=False)}"
+                      f"{',' if j < len(value) - 1 else ''}" for j, (k, v) in enumerate(value.items())]
+            lines.append(f" }}{comma}")
+        else:
+            lines.append(f" {json.dumps(key)}: {json.dumps(value, ensure_ascii=False)}{comma}")
+    return "\n".join([*lines, "}", ""])
+
+
+def reason(row: dict) -> str:
+    """A refusal without the names and numbers that make each one look new."""
+    return re.sub(r"'[^']*'|\d+(\.\d+)?", "·", row["why"])[:110]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="soft-convert", description=__doc__)
+    parser.add_argument("commons", type=Path)
+    parser.add_argument("slugs", nargs="*")
+    parser.add_argument("--out", type=Path, help="write the graphs here, as <slug>.graph.json")
+    parser.add_argument("--report", type=Path, help="write one JSON row per cartridge here")
+    parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--limit", type=int, default=900, help="seconds for one cartridge")
+    parser.add_argument("--random", type=int, default=RANDOM, help="random settings to prove")
+    parser.add_argument("--seed", type=int, default=SEED)
+    parser.add_argument("--no-proof", action="store_true", help="only write; nothing is proven")
+    args = parser.parse_args(argv)
+    found = sorted(p.parent for p in args.commons.glob("*/project.json"))
+    found = [d for d in found if not args.slugs or d.name in args.slugs]
+    if not found:
+        parser.error(f"no cartridge under {args.commons}")
+    if args.out:
+        args.out.mkdir(parents=True, exist_ok=True)
+    jobs = [(d, args.out, args.random, args.seed, args.limit, not args.no_proof) for d in found]
+    rows = []
+    with ProcessPoolExecutor(args.jobs) as pool:
+        for row in pool.map(_row, jobs):
+            rows.append(row)
+            if args.report:
+                args.report.write_text("\n".join(map(json.dumps, rows)) + "\n", encoding="utf-8")
+    print(json.dumps(Counter(r["status"] for r in rows)), f"of {len(rows)}")
+    for (status, why), n in Counter(
+            (r["status"], reason(r)) for r in rows if r["why"]).most_common(60):
+        print(f"{n:5} {status:8} {why}")
+    return 0 if all(r["status"] in ("equal", "written") for r in rows) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
