@@ -1,0 +1,12 @@
+{
+  "_comment": "sha256 of the vendored Fashion Cabinet graph engine and its node catalogue. Re-pin only after re-vendoring; see VENDORED.md.",
+  "canonical_repo": "madfam-org/fashion-cabinet",
+  "canonical_paths": {
+    "graph_engine.py": "apps/api/services/engine/graph_engine.py",
+    "graph-node-catalog.json": "packages/schemas/graph-node-catalog.json"
+  },
+  "hashes": {
+    "graph_engine.py": "5bcf7e5e2f115cc14e58d4321996ff9d75b5043580ea2f766eb981a61322d2eb",
+    "graph-node-catalog.json": "ce38404bad80573a0d05b006bde7f517c32d1c4dd4b77c60354dd0547f801d37"
+  }
+}

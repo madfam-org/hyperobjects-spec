@@ -1,0 +1,1784 @@
+{
+  "engine_version": "1.0.0",
+  "kernel": "soft",
+  "nodes": {
+    "along": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "edge": "edge",
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        }
+      },
+      "output": "number",
+      "params": {
+        "at": {
+          "bindable": false,
+          "default": 0.5,
+          "expr": true,
+          "kind": "number"
+        },
+        "read": {
+          "bindable": false,
+          "default": "x",
+          "expr": false,
+          "kind": "word"
+        },
+        "tolerance": {
+          "bindable": false,
+          "default": 0.2,
+          "expr": true,
+          "kind": "number"
+        }
+      }
+    },
+    "area": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        },
+        "piece": "piece"
+      },
+      "output": "number",
+      "params": {
+        "tolerance": {
+          "bindable": false,
+          "default": 0.2,
+          "expr": true,
+          "kind": "number"
+        }
+      }
+    },
+    "bow": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "from": "point",
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        },
+        "to": "point"
+      },
+      "output": "edge",
+      "params": {
+        "bulge": {
+          "bindable": false,
+          "default": 0.25,
+          "expr": true,
+          "kind": "number"
+        },
+        "name": {
+          "bindable": false,
+          "default": "",
+          "expr": false,
+          "kind": "name"
+        }
+      }
+    },
+    "curve": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "from": "point",
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        },
+        "to": "point"
+      },
+      "output": "edge",
+      "params": {
+        "handle_1": {
+          "bindable": false,
+          "default": [
+            0,
+            0
+          ],
+          "expr": true,
+          "kind": "position"
+        },
+        "handle_2": {
+          "bindable": false,
+          "default": [
+            0,
+            0
+          ],
+          "expr": true,
+          "kind": "position"
+        },
+        "name": {
+          "bindable": false,
+          "default": "",
+          "expr": false,
+          "kind": "name"
+        }
+      }
+    },
+    "cut": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        },
+        "piece": "piece"
+      },
+      "output": "piece",
+      "params": {
+        "fold_edge": {
+          "bindable": false,
+          "default": "",
+          "expr": true,
+          "kind": "text"
+        },
+        "mirror": {
+          "bindable": false,
+          "default": false,
+          "expr": true,
+          "kind": "condition"
+        },
+        "on_fold": {
+          "bindable": false,
+          "default": false,
+          "expr": true,
+          "kind": "condition"
+        },
+        "quantity": {
+          "bindable": false,
+          "default": 1,
+          "expr": true,
+          "kind": "number"
+        }
+      }
+    },
+    "either_edge": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        },
+        "if_false": "edge",
+        "if_true": "edge"
+      },
+      "output": "edge",
+      "params": {
+        "when": {
+          "bindable": false,
+          "default": true,
+          "expr": true,
+          "kind": "condition"
+        }
+      }
+    },
+    "either_piece": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        },
+        "if_false": "piece",
+        "if_true": "piece"
+      },
+      "output": "piece",
+      "params": {
+        "when": {
+          "bindable": false,
+          "default": true,
+          "expr": true,
+          "kind": "condition"
+        }
+      }
+    },
+    "facts": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        }
+      },
+      "output": "facts",
+      "params": {
+        "entries": {
+          "bindable": false,
+          "default": [],
+          "expr": true,
+          "kind": "facts"
+        },
+        "pattern": {
+          "bindable": false,
+          "default": "",
+          "expr": false,
+          "kind": "name"
+        }
+      }
+    },
+    "fit": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        }
+      },
+      "output": "number",
+      "params": {
+        "high": {
+          "bindable": false,
+          "default": 1,
+          "expr": true,
+          "kind": "number"
+        },
+        "line": {
+          "bindable": false,
+          "default": [],
+          "expr": true,
+          "kind": "tried_steps"
+        },
+        "line_2": {
+          "bindable": false,
+          "default": [],
+          "expr": true,
+          "kind": "tried_steps"
+        },
+        "line_3": {
+          "bindable": false,
+          "default": [],
+          "expr": true,
+          "kind": "tried_steps"
+        },
+        "low": {
+          "bindable": false,
+          "default": 0,
+          "expr": true,
+          "kind": "number"
+        },
+        "makes": {
+          "bindable": false,
+          "default": {
+            "expr": "drawn"
+          },
+          "expr": true,
+          "kind": "tried_number"
+        },
+        "target": {
+          "bindable": false,
+          "default": 0,
+          "expr": true,
+          "kind": "tried_number"
+        },
+        "tolerance": {
+          "bindable": false,
+          "default": 0.2,
+          "expr": true,
+          "kind": "number"
+        },
+        "within": {
+          "bindable": false,
+          "default": 0,
+          "expr": true,
+          "kind": "number"
+        }
+      }
+    },
+    "grain_line": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        },
+        "piece": "piece"
+      },
+      "output": "piece",
+      "params": {
+        "end": {
+          "bindable": false,
+          "default": [
+            0,
+            100
+          ],
+          "expr": true,
+          "kind": "position"
+        },
+        "start": {
+          "bindable": false,
+          "default": [
+            0,
+            0
+          ],
+          "expr": true,
+          "kind": "position"
+        },
+        "when": {
+          "bindable": false,
+          "default": true,
+          "expr": true,
+          "kind": "condition"
+        }
+      }
+    },
+    "line": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "from": "point",
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        },
+        "to": "point"
+      },
+      "output": "edge",
+      "params": {
+        "name": {
+          "bindable": false,
+          "default": "",
+          "expr": false,
+          "kind": "name"
+        }
+      }
+    },
+    "marking": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        },
+        "piece": "piece"
+      },
+      "output": "piece",
+      "params": {
+        "copies": {
+          "bindable": false,
+          "default": 1,
+          "expr": true,
+          "kind": "number"
+        },
+        "kind": {
+          "bindable": false,
+          "default": "marking",
+          "expr": false,
+          "kind": "word"
+        },
+        "label": {
+          "bindable": false,
+          "default": "",
+          "expr": true,
+          "kind": "copied_text"
+        },
+        "points": {
+          "bindable": false,
+          "default": [],
+          "expr": true,
+          "kind": "copied_points"
+        },
+        "when": {
+          "bindable": false,
+          "default": true,
+          "expr": true,
+          "kind": "copied_number"
+        }
+      }
+    },
+    "materials": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        }
+      },
+      "output": "materials",
+      "params": {
+        "lines": {
+          "bindable": false,
+          "default": [],
+          "expr": true,
+          "kind": "materials"
+        }
+      }
+    },
+    "measure": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "edge": "edge",
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        }
+      },
+      "output": "number",
+      "params": {
+        "tolerance": {
+          "bindable": false,
+          "default": 0.2,
+          "expr": true,
+          "kind": "number"
+        }
+      }
+    },
+    "notches": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        },
+        "piece": "piece"
+      },
+      "output": "piece",
+      "params": {
+        "marks": {
+          "bindable": false,
+          "default": [],
+          "expr": true,
+          "kind": "marks"
+        }
+      }
+    },
+    "optional_piece": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        },
+        "piece": "piece"
+      },
+      "output": "piece",
+      "params": {
+        "when": {
+          "bindable": false,
+          "default": true,
+          "expr": true,
+          "kind": "condition"
+        }
+      }
+    },
+    "path": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "from": "point",
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        },
+        "to": "point"
+      },
+      "output": "edge",
+      "params": {
+        "name": {
+          "bindable": false,
+          "default": "",
+          "expr": false,
+          "kind": "name"
+        },
+        "steps": {
+          "bindable": false,
+          "default": [],
+          "expr": true,
+          "kind": "steps"
+        }
+      }
+    },
+    "piece": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "edge_1": {
+          "required": true,
+          "type": "edge"
+        },
+        "edge_10": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_11": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_12": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_13": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_14": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_15": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_16": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_17": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_18": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_19": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_2": {
+          "required": true,
+          "type": "edge"
+        },
+        "edge_20": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_21": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_22": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_23": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_24": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_25": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_26": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_27": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_28": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_29": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_3": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_30": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_31": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_32": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_33": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_34": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_35": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_36": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_37": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_38": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_39": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_4": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_40": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_41": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_42": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_43": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_44": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_45": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_46": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_47": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_48": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_5": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_6": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_7": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_8": {
+          "required": false,
+          "type": "edge"
+        },
+        "edge_9": {
+          "required": false,
+          "type": "edge"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        }
+      },
+      "output": "piece",
+      "params": {
+        "label": {
+          "bindable": false,
+          "default": "",
+          "expr": true,
+          "kind": "text"
+        },
+        "name": {
+          "bindable": false,
+          "default": "",
+          "expr": false,
+          "kind": "name"
+        }
+      }
+    },
+    "point": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        }
+      },
+      "output": "point",
+      "params": {
+        "x": {
+          "bindable": false,
+          "default": 0,
+          "expr": true,
+          "kind": "number"
+        },
+        "y": {
+          "bindable": false,
+          "default": 0,
+          "expr": true,
+          "kind": "number"
+        }
+      }
+    },
+    "refuse": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        }
+      },
+      "output": "rule",
+      "params": {
+        "say": {
+          "bindable": false,
+          "default": "",
+          "expr": true,
+          "kind": "text"
+        },
+        "when": {
+          "bindable": false,
+          "default": false,
+          "expr": true,
+          "kind": "condition"
+        }
+      }
+    },
+    "seam": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        },
+        "that_1": {
+          "required": true,
+          "type": "edge"
+        },
+        "that_10": {
+          "required": false,
+          "type": "edge"
+        },
+        "that_11": {
+          "required": false,
+          "type": "edge"
+        },
+        "that_12": {
+          "required": false,
+          "type": "edge"
+        },
+        "that_2": {
+          "required": false,
+          "type": "edge"
+        },
+        "that_3": {
+          "required": false,
+          "type": "edge"
+        },
+        "that_4": {
+          "required": false,
+          "type": "edge"
+        },
+        "that_5": {
+          "required": false,
+          "type": "edge"
+        },
+        "that_6": {
+          "required": false,
+          "type": "edge"
+        },
+        "that_7": {
+          "required": false,
+          "type": "edge"
+        },
+        "that_8": {
+          "required": false,
+          "type": "edge"
+        },
+        "that_9": {
+          "required": false,
+          "type": "edge"
+        },
+        "this_1": {
+          "required": true,
+          "type": "edge"
+        },
+        "this_10": {
+          "required": false,
+          "type": "edge"
+        },
+        "this_11": {
+          "required": false,
+          "type": "edge"
+        },
+        "this_12": {
+          "required": false,
+          "type": "edge"
+        },
+        "this_2": {
+          "required": false,
+          "type": "edge"
+        },
+        "this_3": {
+          "required": false,
+          "type": "edge"
+        },
+        "this_4": {
+          "required": false,
+          "type": "edge"
+        },
+        "this_5": {
+          "required": false,
+          "type": "edge"
+        },
+        "this_6": {
+          "required": false,
+          "type": "edge"
+        },
+        "this_7": {
+          "required": false,
+          "type": "edge"
+        },
+        "this_8": {
+          "required": false,
+          "type": "edge"
+        },
+        "this_9": {
+          "required": false,
+          "type": "edge"
+        }
+      },
+      "output": "seam",
+      "params": {
+        "ease": {
+          "bindable": false,
+          "default": 0,
+          "expr": true,
+          "kind": "number"
+        },
+        "tolerance": {
+          "bindable": false,
+          "default": 1.5,
+          "expr": true,
+          "kind": "number"
+        },
+        "when": {
+          "bindable": false,
+          "default": true,
+          "expr": true,
+          "kind": "condition"
+        }
+      }
+    },
+    "seam_allowance": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        },
+        "piece": "piece"
+      },
+      "output": "piece",
+      "params": {
+        "edges": {
+          "bindable": false,
+          "default": [],
+          "expr": true,
+          "kind": "widths"
+        },
+        "width": {
+          "bindable": false,
+          "default": 10,
+          "expr": true,
+          "kind": "number"
+        }
+      }
+    },
+    "value": {
+      "inputs": {
+        "a": {
+          "required": false,
+          "type": "number"
+        },
+        "b": {
+          "required": false,
+          "type": "number"
+        },
+        "c": {
+          "required": false,
+          "type": "number"
+        },
+        "d": {
+          "required": false,
+          "type": "number"
+        },
+        "e": {
+          "required": false,
+          "type": "number"
+        },
+        "f": {
+          "required": false,
+          "type": "number"
+        },
+        "g": {
+          "required": false,
+          "type": "number"
+        },
+        "h": {
+          "required": false,
+          "type": "number"
+        }
+      },
+      "output": "number",
+      "params": {
+        "value": {
+          "bindable": false,
+          "default": 0,
+          "expr": true,
+          "kind": "number"
+        }
+      }
+    }
+  },
+  "param_kinds": {
+    "condition": {
+      "bindable": false,
+      "expr": true,
+      "literal": "true, false or a formula",
+      "reads": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g",
+        "h"
+      ]
+    },
+    "copied_number": {
+      "bindable": false,
+      "expr": true,
+      "literal": "a number, where i counts the copies",
+      "reads": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g",
+        "h",
+        "i"
+      ]
+    },
+    "copied_points": {
+      "bindable": false,
+      "expr": true,
+      "literal": "a list of [x, y] and [\"each\", count, x, y], where i counts the copies and k the points",
+      "reads": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g",
+        "h",
+        "i",
+        "k"
+      ]
+    },
+    "copied_text": {
+      "bindable": false,
+      "expr": true,
+      "literal": "a text, where i counts the copies",
+      "reads": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g",
+        "h",
+        "i"
+      ]
+    },
+    "facts": {
+      "bindable": false,
+      "expr": true,
+      "literal": "a list of [[name, …], value, when]",
+      "reads": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g",
+        "h",
+        "i"
+      ]
+    },
+    "marks": {
+      "bindable": false,
+      "expr": true,
+      "literal": "a list of [edge, share of its length, text, copies, when], where i counts the copies",
+      "reads": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g",
+        "h",
+        "i"
+      ]
+    },
+    "materials": {
+      "bindable": false,
+      "expr": true,
+      "literal": "a list of [item, quantity, unit, note, when]",
+      "reads": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g",
+        "h"
+      ]
+    },
+    "name": {
+      "bindable": false,
+      "expr": false,
+      "literal": "a plain name"
+    },
+    "number": {
+      "bindable": false,
+      "expr": true,
+      "literal": "a number",
+      "reads": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g",
+        "h"
+      ]
+    },
+    "position": {
+      "bindable": false,
+      "expr": true,
+      "literal": "[x, y]",
+      "reads": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g",
+        "h"
+      ]
+    },
+    "sides": {
+      "bindable": false,
+      "expr": false,
+      "literal": "a list of [piece, edge]"
+    },
+    "steps": {
+      "bindable": false,
+      "expr": true,
+      "literal": "a list of [\"line\", x, y], [\"curve\", x1, y1, x2, y2, x, y] and [\"bow\", bulge, x, y], the last one without its x, y; also [\"each\", count, step], where k counts, and [\"if\", formula, step]",
+      "reads": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g",
+        "h",
+        "k"
+      ]
+    },
+    "text": {
+      "bindable": false,
+      "expr": true,
+      "literal": "a text, or a list of its parts: texts, [formula, decimals] and [\"if\", formula, text, text]",
+      "reads": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g",
+        "h"
+      ]
+    },
+    "tried_number": {
+      "bindable": false,
+      "expr": true,
+      "literal": "a number, where v is the value tried and drawn the length it gives",
+      "reads": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g",
+        "h",
+        "v",
+        "drawn",
+        "drawn_2",
+        "drawn_3"
+      ]
+    },
+    "tried_steps": {
+      "bindable": false,
+      "expr": true,
+      "literal": "a line that starts [\"from\", x, y], where v is the value tried",
+      "reads": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g",
+        "h",
+        "v",
+        "k"
+      ]
+    },
+    "widths": {
+      "bindable": false,
+      "expr": true,
+      "literal": "a list of [edge, width, when]",
+      "reads": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e",
+        "f",
+        "g",
+        "h"
+      ]
+    },
+    "word": {
+      "bindable": false,
+      "expr": false,
+      "literal": "one of a few words"
+    }
+  }
+}
