@@ -62,7 +62,8 @@ def build():
     marks = [fc.Internal(f"hole {i + 1}", [fc.P(length - 20.0 - 25.0 * i, width / 2.0)],
                          kind="drill") for i in range(holes)]
     marks.append(fc.Internal("wave", [
-        fc.P(10.0 + 5.0 * i, width / 2.0 + 3.0 * math.sin(i * width / 40.0)) for i in range(5)]))
+        fc.P(10.0 + 5.0 * i, width / 2.0 + 3.0 * (math.sin(i * width / 40.0) + 0.5))
+        for i in range(5)]))
     strap = fc.Piece(
         "strap",
         [fc.Edge("bottom", [fc.Line(fc.P(0.0, 0.0), fc.P(length, 0.0))]), end,

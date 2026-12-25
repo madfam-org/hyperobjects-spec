@@ -55,6 +55,13 @@ def test_each_habit_has_its_node(graph):
     assert pattern["params"]["refuse"][0][1].startswith("a strap is at least twice")
 
 
+def test_a_sum_that_is_multiplied_keeps_its_brackets(graph):
+    points = next(n for n in graph["nodes"] if n["type"] == "internal"
+                  and n["params"]["label"] == "wave")["params"]["points"]
+    formulas = [str(p[1][1]) for p in points if isinstance(p[1], list)]
+    assert any("(sin(" in f and "+ 0.5)" in f for f in formulas), formulas
+
+
 def test_the_census_counts_it_native(graph, tmp_path):
     home = tmp_path / STRAP.name
     shutil.copytree(STRAP, home)
