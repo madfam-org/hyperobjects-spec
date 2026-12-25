@@ -140,6 +140,7 @@ class Plan:
             self.split([(trace, trace.made[id(thing)]) for trace in self.traces
                         for thing in things(trace) if id(thing) in trace.made],
                        lambda thing: thing.label)
+        by_name = kind == "step" and self._own_names(things)
         groups: OrderedDict = OrderedDict()
         order, single = {}, True
         for trace in self.traces:
@@ -147,6 +148,8 @@ class Plan:
             for place, thing in enumerate(things(trace)):
                 made = trace.made.get(id(thing))
                 key = self.key(made) if made else (kind, "by hand", place)
+                if by_name:
+                    key = (kind, "named", plain(thing.id))
                 if key not in groups:
                     groups[key] = Item(self, f"{kind} {len(groups) + 1}")
                     groups[key].key = key
@@ -177,6 +180,18 @@ class Plan:
             if item.order:
                 item.order = item.value(lambda one: one.place, "order")
         return items
+
+    def _own_names(self, things) -> bool:
+        """Whether every step is known by a name of its own, and a loop that turns more often in
+        some runs than in others made some of them."""
+        names, ragged = set(), False
+        for trace in self.traces:
+            for thing in things(trace):
+                names.add(plain(thing.id))
+                made = trace.made.get(id(thing))
+                ragged = ragged or made is not None and any(
+                    site not in self.apart and not self._steady(site) for site, _ in made.turns)
+        return ragged and len(names) <= 80
 
     def _in_turn(self, items: list) -> list:
         """The groups in an order that holds in every run, where there is one."""

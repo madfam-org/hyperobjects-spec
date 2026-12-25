@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
+from itertools import combinations
 
 from . import terms
 from .terms import Term, num, var
@@ -52,7 +53,17 @@ class Hints:
 
 
 def _same(a: float, b: float) -> bool:
-    return abs(a - b) <= _CLOSE * (1.0 + abs(b))
+    off = abs(a - b)
+    return off <= _CLOSE * (1.0 + abs(b)) or off <= _GRID and _on_grid(b)
+
+
+def _on_grid(value: float) -> bool:
+    """Whether a number was rounded to the kernel's six decimals, and really was cut short."""
+    return round(value, 6) == value and round(value, 4) != value
+
+
+#: How far the kernel's rounding of a corner may move it, and a little.
+_GRID = 5.3e-7
 
 
 def _between(names):
@@ -274,7 +285,8 @@ def law(samples: list[Sample], hints: Hints):
               and all(name in one.env for one in samples)
               and len({one.env[name] for one in samples}) > 1 and name not in hints.options]
     if len({one.value for one in samples}) >= 4 or len(names) == 0:
-        return _line(samples, others) or _line(samples, [*names, *others], most=3)
+        return _line(samples, others) or _line(samples, [*names, *others], most=3) or \
+            _products_of(samples, others) or _products_of(samples, [*names, *others])
     return None
 
 
@@ -298,32 +310,97 @@ def _line(samples, names, most: int = 2):
     """value = a + Σ b·x over the fewest names that give every sample back."""
     if len(samples) < 3 or not names:
         return None
-    chosen: list[str] = []
-    for _ in range(min(most, len(names))):
+    return _greedy(samples, [(var(name), lambda env, x=name: env[x]) for name in names], most)
+
+
+def _greedy(samples, parts, most: int):
+    chosen: list = []
+    for _ in range(min(most, len(parts))):
         best = None
-        for name in names:
-            if name in chosen:
+        for part in parts:
+            if part in chosen:
                 continue
-            trial = [*chosen, name]
-            solved = _least(samples, trial)
-            if solved is None:
-                continue
-            off = max(abs(sum(b * one.env[x] for b, x in zip(solved[1:], trial, strict=True))
-                          + solved[0] - one.value) for one in samples)
-            if best is None or off < best[0]:
-                best = (off, name, solved)
+            found = _solved(samples, [*chosen, part])
+            if found is not None and (best is None or found[0] < best[0]):
+                best = (*found, part)
         if best is None:
             return None
-        chosen.append(best[1])
-        if best[0] < 1e-7 and len(samples) >= len(chosen) + 2 or \
-                best[0] < 1e-9 and len(samples) > len(chosen):
-            out = num(_neat(best[2][0]))
-            for name, factor in zip(chosen, best[2][1:], strict=True):
-                out = terms.add(out, terms.scale(var(name), _neat(factor)))
-            exact = all(abs(terms.evaluate(out, one.env) - one.value)
-                        < 1e-7 * (1 + abs(one.value)) for one in samples)
-            return out if exact else None
+        chosen.append(best[2])
+        out = _written(samples, chosen, best[0], best[1])
+        if out is not None:
+            return out
     return None
+
+
+def _solved(samples, parts):
+    """(how far off the worst sample is, the factors) of the best sum of these parts."""
+    rows = [[at(one.env) for _, at in parts] for one in samples]
+    values = [one.value for one in samples]
+    found = _least(rows, values)
+    if found is None:
+        return None
+    return max(abs(sum(b * x for b, x in zip(found[1:], row, strict=True)) + found[0] - value)
+               for row, value in zip(rows, values, strict=True)), found
+
+
+def _written(samples, parts, off: float, found):
+    """The sum as a formula, where it gives every sample back and there are samples to spare."""
+    rough = any(_on_grid(one.value) for one in samples)
+    if not (off < 1e-9 and len(samples) > len(parts) or len(samples) >= len(parts) + 2
+            and off < (_GRID if rough else 1e-7)):
+        return None
+    close = 3e-8 if rough else 1e-11
+    out = _constant(found[0], close * 60 if rough else close)
+    for (term, _), factor in zip(parts, found[1:], strict=True):
+        out = terms.add(out, terms.multiply(_constant(factor, close), term))
+    limit = _GRID * 1.2 if rough else 1e-7
+    exact = all((value := gives(out, one.env)) is not None
+                and abs(value - one.value) < limit * (1 if rough else 1 + abs(one.value))
+                for one in samples)
+    return out if exact else None
+
+
+def _products_of(samples, names):
+    """Sums of the settings and of products of two of them, which is what lengths that grow
+    with the model and also with a share of it are."""
+    parts = [(var(name), lambda env, x=name: env[x]) for name in names]
+    for at, a in enumerate(names):
+        for b in names[at:]:
+            parts.append((terms.multiply(var(a), var(b)),
+                          lambda env, x=a, y=b: env[x] * env[y]))
+    if len(samples) < 6:
+        return None
+    found = _greedy(samples, parts, 3)
+    if found is not None or len(parts) > 21:
+        return found
+    for at, one in enumerate(parts):
+        for other in parts[at + 1:]:
+            solved = _solved(samples, [one, other])
+            if solved is not None:
+                out = _written(samples, [one, other], *solved)
+                if out is not None:
+                    return out
+    return None
+
+
+_ROOTS = {2: math.sqrt(2.0), 3: math.sqrt(3.0), 5: math.sqrt(5.0)}
+
+
+def _constant(value: float, close: float) -> Term:
+    """A number, as the roots it is made of where it plainly is."""
+    neat = _neat(value)
+    if neat != value or abs(value) < 1e-12:
+        return num(neat)
+    if abs(value - round(value, 4)) < close:
+        return num(round(value, 4) + 0.0)
+    for under in (1, 2, 3, 4, 6, 8, 12, 16):
+        for root, size in _ROOTS.items():
+            for b in range(-8, 9):
+                a = value * under - b * size
+                if b and abs(a - round(a)) < close * under and abs(a) < 13:
+                    return terms.scale(terms.add(num(round(a)), terms.scale(
+                        terms.fn("sqrt", num(root)), float(b))), 1.0 / under)
+    return num(value)
 
 
 def _neat(value: float) -> float:
@@ -336,13 +413,15 @@ def _neat(value: float) -> float:
     return value
 
 
-def _least(samples, names):
+def _least(rows, values):
     """Least squares by the normal equations, centred so that size does not matter."""
-    size = len(names) + 1
-    mean = [sum(one.env[x] for one in samples) / len(samples) for x in names]
+    size = len(rows[0]) + 1
+    mean = [sum(column) / len(rows) for column in zip(*rows, strict=True)]
+    wide = [max(abs(x - m) for x in column) or 1.0
+            for column, m in zip(zip(*rows, strict=True), mean, strict=True)]
     table = [[0.0] * (size + 1) for _ in range(size)]
-    for one in samples:
-        row = [1.0, *(one.env[x] - m for x, m in zip(names, mean, strict=True)), one.value]
+    for given, value in zip(rows, values, strict=True):
+        row = [1.0, *((x - m) / w for x, m, w in zip(given, mean, wide, strict=True)), value]
         for a in range(size):
             for b in range(size + 1):
                 table[a][b] += row[a] * row[b]
@@ -356,6 +435,7 @@ def _least(samples, names):
                 f = table[r][at] / table[at][at]
                 table[r] = [a - f * b for a, b in zip(table[r], table[at], strict=True)]
     solved = [table[at][size] / table[at][at] for at in range(size)]
+    solved[1:] = [b / w for b, w in zip(solved[1:], wide, strict=True)]
     solved[0] -= sum(b * m for b, m in zip(solved[1:], mean, strict=True))
     return solved
 
@@ -378,6 +458,8 @@ def _split(samples, hints, depth):
             cost = sum(one.size for one in choices)
             if best is None or cost < best[0]:
                 best = (cost, pick(var(name), choices))
+    if best is None:
+        best = _by_turn(samples, hints, depth)
     if best is not None:
         return best[1]
     tried = []
@@ -392,6 +474,21 @@ def _split(samples, hints, depth):
         found = _each(groups, hints, depth)
         if found is not None:
             return either(test, found[1.0], found[0.0])
+    return None
+
+
+def _by_turn(samples, hints, depth):
+    """A formula for each turn of a counter that turns only a few times."""
+    for name in COUNTERS:
+        if any(name not in one.env for one in samples):
+            continue
+        groups = _groups(samples, lambda env, x=name: env[x])
+        if not 1 < len(groups) <= 12 or sorted(groups) != list(range(len(groups))) \
+                or min(map(len, groups.values())) < 2:
+            continue
+        found = _each(groups, hints, depth + 1)
+        if found is not None:
+            return 0, pick(var(name), (found[at] for at in sorted(found)))
     return None
 
 
@@ -433,7 +530,7 @@ def truth(samples: list[Sample], hints: Hints):
         return None
 
     def solve(some):
-        found = _tree(some, hints, 0)
+        found = _tree(some, hints, 0) or _listed(some, hints)
         if found is None:
             raise Gap("no test tells when this is there", samples)
         return found
@@ -477,6 +574,32 @@ def _tree(samples, hints, depth):
         if yes is not None and no is not None:
             return _joined(test, yes, no)
     return None
+
+
+def _listed(samples, hints):
+    """Which turns of one, two or three counters or options there are, one by one."""
+    names = [name for name in (*hints.options, *COUNTERS)
+             if all(name in one.env and one.env[name] == int(one.env[name]) >= 0
+                    for one in samples) and len({one.env[name] for one in samples}) > 1]
+    for many in (1, 2, 3):
+        for some in combinations(names, many):
+            rows: dict = {}
+            for one in samples:
+                key = tuple(int(one.env[name]) for name in some)
+                if rows.setdefault(key, bool(one.value)) != bool(one.value):
+                    break
+            else:
+                wide = [1 + max(key[at] for key in rows) for at in range(many)]
+                if math.prod(wide) <= 160:
+                    return _rows(rows, some, wide, ())
+    return None
+
+
+def _rows(rows, names, wide, known):
+    if len(known) == len(names):
+        return num(float(rows.get(known, False)))
+    return pick(var(names[len(known)]), (_rows(rows, names, wide, (*known, at))
+                                         for at in range(wide[len(known)])))
 
 
 def _joined(test, yes, no):
