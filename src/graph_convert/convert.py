@@ -66,7 +66,8 @@ def convert(directory: Path, bound: dict | None = None) -> tuple[dict, set[str]]
             if part not in outputs:
                 outputs[part] = trace_part(code[source], tracer, canvas, values, part)
     title = f"{(manifest.get('project') or {}).get('name') or directory.name}"
-    doc, functions, words = document(outputs, declared, title, RESERVED, Labels(part_names(manifest)))
+    labels = Labels(part_names(manifest))
+    doc, functions, words = document(outputs, declared, title, RESERVED, labels)
     if bound is not None:
         bound.update(words)
     lost = _lost(manifest, doc) - set(words)
