@@ -19,11 +19,14 @@ class Unsupported(BaseException):  # past a script's own `except Exception`
 
 
 class Unroll(BaseException):
-    """A loop this formula counts has to be followed one step at a time."""
+    """A loop this formula counts has to be followed one step at a time.
 
-    def __init__(self, loops):
+    ``places`` are branches: a list whose length they decide has to have one length.
+    """
+
+    def __init__(self, loops, places=()):
         super().__init__(loops)
-        self.loops = frozenset(loops)
+        self.loops, self.places = frozenset(loops), frozenset(places)
 
 
 class Expr:
@@ -115,6 +118,11 @@ class Tracer:
         self.live: list[Expr] = []
         #: The branches and loops the script is inside of.
         self.open: list = []
+
+    def certain(self, condition: Expr) -> bool | None:
+        """What a condition always is here, or None when it can be either."""
+        truth = condition.vals[self.mask] != 0
+        return True if truth.all() else (None if truth.any() else False)
 
     def decide(self, condition: Expr) -> bool:
         truth = condition.vals[self.mask] != 0
@@ -215,6 +223,9 @@ def expr_of(tracer: Tracer, value) -> Expr:
         return value.e
     if isinstance(value, (bool, int, float, np.floating, np.integer)):
         return tracer.table.num(value)
+    counted_out = getattr(type(value), "_unroll", None)
+    if counted_out:
+        counted_out(value)
     raise Unsupported(f"a {type(value).__name__} where a number belongs")
 
 
