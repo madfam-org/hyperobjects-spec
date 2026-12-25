@@ -129,7 +129,7 @@ class Emit:
                 if value.op == "pick":
                     return Term("pick", tuple(shorter(one) for one in value.args))
                 for _ in range(12):
-                    if not _too_long(value) or _largest(value) is not None:
+                    if not _too_long(value):
                         return value
                     part = _largest(value, counted=True)
                     if part is None:

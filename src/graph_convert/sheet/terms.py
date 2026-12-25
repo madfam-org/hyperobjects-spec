@@ -17,12 +17,13 @@ LARGEST = 1500
 
 
 class Term:
-    __slots__ = ("args", "hash", "op", "size")
+    __slots__ = ("args", "hash", "op", "reads", "size")
 
     def __init__(self, op: str, args: tuple):
         self.op, self.args = op, args
         self.hash = hash((op, args))
-        self.size = 1 + sum(arg.size for arg in _children(op, args))
+        self.size = 1 + sum([arg.size for arg in _children(op, args)])
+        self.reads = None
 
     def __hash__(self):
         return self.hash
@@ -47,8 +48,17 @@ def children(term: Term) -> list[Term]:
     return _children(term.op, term.args)
 
 
+#: Formulas already made: many runs of one script make the same ones over and over.
+MADE: dict = {}
+
+
 def num(value) -> Term:
-    return Term("num", (float(value),))
+    value = float(value)
+    made = MADE.get(value)
+    if made is None or value == 0.0:
+        made = Term("num", (value,))
+        MADE[value] = made
+    return made
 
 
 ZERO, ONE = num(0.0), num(1.0)
@@ -163,6 +173,8 @@ def evaluate(term: Term, env, cache: dict | None = None):
         return float(term.args[1])
     if cache is None:
         cache = {}
+    if term.op == "num":
+        return term
     if term in cache:
         return cache[term]
     args = term.args
@@ -208,6 +220,8 @@ def replace(term: Term, swap, cache: dict | None = None) -> Term:
     """The formula with every part ``swap(part)`` gives a formula for replaced by it."""
     if cache is None:
         cache = {}
+    if term.op == "num":
+        return term
     if term in cache:
         return cache[term]
     new = swap(term)
@@ -232,20 +246,32 @@ def replace(term: Term, swap, cache: dict | None = None) -> Term:
     return new
 
 
-def leaves(term: Term, op: str, found: set | None = None) -> set:
-    """Every ``var`` or ``loop`` a formula reads."""
-    if found is None:
-        found = set()
-    todo, seen = [term], set()
+def _reads(term: Term) -> frozenset:
+    """Every ``var`` and ``loop`` in a formula, worked out once for each part of it."""
+    todo = [term]
     while todo:
-        one = todo.pop()
-        if one in seen:
+        one = todo[-1]
+        if one.reads is not None:
+            todo.pop()
             continue
-        seen.add(one)
-        if one.op == op:
-            found.add(one)
-        todo.extend(children(one))
-    return found
+        inner = children(one)
+        waiting = [part for part in inner if part.reads is None]
+        if waiting:
+            todo.extend(waiting)
+            continue
+        todo.pop()
+        if one.op in ("var", "loop"):
+            one.reads = frozenset((one,))
+        elif len(inner) == 1:
+            one.reads = inner[0].reads
+        else:
+            one.reads = frozenset().union(*[part.reads for part in inner])
+    return term.reads
+
+
+def leaves(term: Term, op: str) -> set:
+    """Every ``var`` or ``loop`` a formula reads."""
+    return {one for one in _reads(term) if one.op == op}
 
 
 # ── the dialect's text ───────────────────────────────────────────────────────

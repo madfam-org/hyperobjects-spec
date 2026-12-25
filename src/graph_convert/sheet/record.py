@@ -15,6 +15,7 @@ from dataclasses import dataclass, field
 import pliego
 import pliego.assembly
 import pliego.geometry
+import pliego.linalg
 import pliego.params
 import pliego.sheet
 
@@ -176,6 +177,7 @@ class Recorder:
             module = getattr(pliego, name)
             self._set(module, "float", tracing._Float)
             self._set(module, "math", tagged.t_math)
+        self._set(pliego.linalg, "svd", _quick_svd(pliego.linalg.svd))
         for name in ("cached_arrangement", "build_arrangement"):
             if hasattr(pliego.sheet, name):
                 self._set(pliego.sheet, name, _plainly(getattr(pliego.sheet, name)))
@@ -302,6 +304,26 @@ def _bare_step(step):
     out.targets = [(target, plain(angle)) for target, angle in step.targets]
     out.duration_ms = plain(step.duration_ms)
     return out
+
+
+def _quick_svd(exact):
+    """The same split of a matrix by a faster library. A draft only looks at what a script does
+    with a solved motion; the sweep solves every motion with the kernel's own code."""
+    try:
+        import numpy
+    except ImportError:
+        return exact
+
+    def svd(a, n, sweeps=80):
+        if not a or not n:
+            return exact(a, n, sweeps)
+        u, sigma, v = numpy.linalg.svd(numpy.array(a, dtype=float), full_matrices=True)
+        found = [*map(float, sigma), *[0.0] * (n - len(sigma))]
+        left = u[:, :n].tolist()
+        for row in left:
+            row.extend([0.0] * (n - len(row)))
+        return found, left, v.T.tolist()
+    return svd
 
 
 def _plainly(call):

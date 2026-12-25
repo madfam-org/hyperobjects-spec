@@ -12,6 +12,7 @@ import ast
 import builtins
 import operator
 import re
+import string
 import sys
 
 from . import tagged, terms
@@ -114,6 +115,14 @@ class Rewrite(ast.NodeTransformer):
         self.loops += 1
         node.iter = self._call("t_loop", ast.Constant(self.loops), node.iter, at=node.iter)
         node.ifs = [self._call("t_test", test, at=test) for test in node.ifs]
+        return node
+
+    def visit_Call(self, node):
+        self.generic_visit(node)
+        name = getattr(node.func, "attr", None)
+        if name in ("join", "format") and isinstance(node.func, ast.Attribute):
+            return ast.copy_location(ast.Call(ast.Name(f"t_{name}s", ast.Load()),
+                                              [node.func.value, *node.args], node.keywords), node)
         return node
 
     def visit_JoinedStr(self, node):
@@ -265,10 +274,21 @@ def t_bin(name, a, b):
             or not isinstance(b, _NUMBERS):
         return _PLAIN[name](a, b)
     value = _PLAIN[name](_bare(a), _bare(b))
-    try:
-        return keep(value, tagged._OPS[name](term_of(a), term_of(b)))
-    except (ZeroDivisionError, AttributeError):
-        return value
+    asked = (name, term_of(a), term_of(b))
+    made = _WORKED.get(asked)
+    if made is None:
+        if asked in _WORKED:
+            return value
+        try:
+            made = tagged._OPS[name](*asked[1:])
+        except (ZeroDivisionError, AttributeError):
+            made = None
+        _WORKED[asked] = made
+    return value if made is None else keep(value, made)
+
+
+#: What each sum, product and so on of two formulas came to, for as long as one draft takes.
+_WORKED: dict = {}
 
 
 _TAGGED = (Real, Whole)
@@ -423,6 +443,33 @@ def t_while(number, test):
             turn += 1
     finally:
         del run.stack[depth:]
+
+
+def t_joins(between, *args):
+    """``between.join(texts)``, the pieces of the texts kept."""
+    if not isinstance(between, str) or len(args) != 1:
+        return between.join(*args)
+    out: list = []
+    for text in args[0]:
+        out += [between, *tagged.pieces_of(text)] if out else list(tagged.pieces_of(text)) or [""]
+    return phrase(out) if out else ""
+
+
+def t_formats(text, *args, **more):
+    """``text.format(...)``, what fills it kept."""
+    if not isinstance(text, str) or type(text) in (tagged.Word, tagged.Phrase):
+        return text.format(*args, **more)
+    out, number = [], 0
+    for words, field, spec, _ in string.Formatter().parse(text):
+        out.append(words)
+        if field is None:
+            continue
+        if not field.isidentifier() and field and not field.isdigit():
+            return text.format(*args, **more)
+        value = more[field] if field in more else args[int(field) if field else number]
+        number += field == ""
+        out.append((value, spec or ""))
+    return phrase(out)
 
 
 def t_words(*pieces):

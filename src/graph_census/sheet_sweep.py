@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import math
 import sys
+from collections import OrderedDict
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -39,7 +40,31 @@ def runner(pliego_repo: Path):
     if engine not in sys.path:
         sys.path.insert(0, engine)
     import pliego_runner
+    from pliego import linalg
+    if not hasattr(linalg.svd, "kept"):
+        linalg.svd = _once(linalg.svd)
     return pliego_runner
+
+
+def _once(svd):
+    """The kernel's own answer for the very same matrix, given again without working it out.
+
+    A folding motion is solved twice at each setting, for the script and for the graph, and the
+    kernel's routine gives the same digits for the same digits."""
+    kept: OrderedDict = OrderedDict()
+
+    def once(a, n, sweeps=80):
+        key = (n, sweeps, tuple(map(tuple, a)))
+        if key in kept:
+            kept.move_to_end(key)
+        else:
+            kept[key] = svd(a, n, sweeps)
+            if len(kept) > 400:
+                kept.popitem(last=False)
+        sigma, u, v = kept[key]
+        return list(sigma), [list(row) for row in u], [list(row) for row in v]
+    once.kept = kept
+    return once
 
 
 def document(run, script: Path, values: dict, mode: str, materials: str) -> tuple:
@@ -78,7 +103,12 @@ def difference(a, b, where: str = "") -> str | None:
             if found:
                 return found
         return None
-    return None if a == b else f"{where}: {a!r} and {b!r}"[:300]
+    if a == b:
+        return None
+    if isinstance(a, str) and len(a) > 60:
+        at = next((at for at, (x, y) in enumerate(zip(a, b, strict=False)) if x != y), 0)
+        a, b = f"…{a[max(0, at - 30):at + 40]}", f"…{b[max(0, at - 30):at + 40]}"
+    return f"{where}: {a!r} and {b!r}"[:300]
 
 
 def compared(script_doc: dict, graph_doc: dict) -> str | None:
