@@ -124,7 +124,7 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
         def makeCone(r1, r2, height, pnt=(0, 0, 0), dir=(0, 0, 1), angle=360):  # noqa: N802, A002
             _whole(angle)
             shape = c.node("cone", {"r1": c.e(r1), "r2": c.e(r2), "h": c.e(height)})
-            return Solid(c.move(shape, _aim(pnt, dir).ops))
+            return Solid(c.move(shape, _aim(pnt, dir).shift(0, 0, c.num(height) / 2).ops))
 
         @staticmethod
         def makeTorus(r1, r2, pnt=(0, 0, 0), dir=(0, 0, 1), a1=0, a2=360, a3=360):  # noqa: N802, A002
@@ -148,6 +148,20 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
             if shape is None:
                 raise Unsupported("an empty compound")
             return Solid(shape)
+
+    class Helix:
+        """``Wire.makeHelix``: the one path a sweep follows here."""
+
+        def __init__(self, pitch, height, radius, center=(0, 0, 0), dir=(0, 0, 1),  # noqa: A002
+                     angle=360, lefthand=False):
+            if not all(c.is_zero(v) for v in Vector(center)) or angle != 360 or \
+                    [constant_value(c.e(v)) for v in Vector(dir)] != [0, 0, 1]:
+                raise Unsupported("a helix off the Z axis")
+            self.size = {"pitch": c.e(pitch), "height": c.e(height), "radius": c.e(radius),
+                         "left_handed": bool(lefthand)}
+
+        def __getattr__(self, name):
+            raise Unsupported(f"a helix's {name}")
 
     class Missing:
         def __init__(self, name):
@@ -320,7 +334,9 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
                 obj = inPlane
             else:
                 raise Unsupported(f"a workplane from a {type(inPlane).__name__}")
-            if obj is not None:
+            if isinstance(obj, Helix):
+                self.path = obj
+            elif obj is not None:
                 self._hold(_shape(obj))
 
         def __getattr__(self, name):
@@ -355,7 +371,7 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
             return spots or [(0, 0, 0)]
 
         def _draw(self, wire):
-            made = [wire.at(c, x, y, turn) for x, y, turn in self._spots()]
+            made = [wire.at(c, x, y, turn).on(self.frame) for x, y, turn in self._spots()]
             return self._next(wires=[*self.wires, *made], stack=[])
 
         def _solids(self, shape, combine, moves=()):
@@ -724,7 +740,51 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
             return self._combine(c.move(out, frame.outer), combine)
 
         def loft(self, ruled=False, combine=True, clean=True):
-            raise Unsupported("Workplane.loft")
+            if len(self.wires) < 2:
+                raise Unsupported("a loft of one outline")
+            base, stack = self.wires[0].frame, None
+            for wire in self.wires:
+                apart = base.apart(wire.frame)
+                if apart is None:
+                    raise Unsupported("a loft between tilted sections")
+                x, y, up = apart
+                drawn, owed = wire.at(c, x, y).profile(c, base.plane)
+                if owed:
+                    raise Unsupported("a loft of a turned outline")
+                stack = drawn if stack is None else c.node(
+                    "profile_stack", {"height": c.e(up)}, {"lower": stack, "upper": drawn})
+            solid = c.node("loft", {"ruled": bool(ruled)}, {"profile": stack})
+            return self._combine(c.move(solid, base.outer), combine)
+
+        def sweep(self, path, multisection=False, sweepAlongWires=None,  # noqa: N803
+                  makeSolid=True, isFrenet=False, combine=True, clean=True, **more):  # noqa: N803
+            path = path.path if isinstance(path, Workplane) else path
+            if not isinstance(path, Helix):
+                raise Unsupported("a sweep along a path that is not a helix")
+            if multisection or not makeSolid or not isFrenet or more:
+                raise Unsupported("a sweep that is not a plain solid along its helix")
+            ops = [op for op in self.frame.ops if op[0] != "p"]
+            if any(op[0] != "t" for op in ops):
+                raise Unsupported("a swept outline on a tilted workplane")
+            wx, wy, wz = ops[0][1] if ops else (0, 0, 0)
+            # The path stays where it is, so the outline carries the workplane's own shift.
+            x, y, off = {"XY": (wx, wy, wz), "XZ": (wx, wz, wy), "YZ": (wy, wz, wx)}[
+                self.frame.plane]
+            if not c.is_zero(off):
+                raise Unsupported("a swept outline off the plane its path starts in")
+            out = None
+            for outer, holes in self._wires():
+                parts = []
+                for wire in (outer, *holes):
+                    drawn, owed = wire.at(c, x, y).profile(c, self.frame.plane)
+                    if owed:
+                        raise Unsupported("a turned outline swept along a helix")
+                    parts.append(c.node("sweep_helix", dict(path.size), {"profile": drawn}))
+                body = parts[0]
+                for hole in parts[1:]:
+                    body = c.cut(body, hole)
+                out = c.union(out, body)
+            return self._combine(out, combine)
 
         def box(self, length, width, height, centered=True, combine=True, clean=True):
             cx, cy, cz = (centered,) * 3 if isinstance(centered, bool) else centered
@@ -782,6 +842,8 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
             return out
 
         def newObject(self, objs):  # noqa: N802
+            if len(objs) == 1 and isinstance(objs[0], Helix):
+                return self._next(path=objs[0], stack=[], picked=None, wires=[])
             if not objs or not all(isinstance(o, (Solid, Workplane)) for o in objs):
                 raise Unsupported("newObject with something other than solids")
             out = self._next(stack=[_shape(o) for o in objs], picked=None, wires=[])
@@ -854,7 +916,7 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
             elif faces:
                 params["faces"] = faces[0]
             if c.trying:
-                c.guarded += 1
+                params["if_possible"] = True
             return self._with(c.node(kind, params, {"shape": shape}))
 
         def fillet(self, radius):
@@ -908,7 +970,9 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
     known = {"Workplane": Workplane, "Vector": Vector, "Solid": Solid, "Compound": Compound,
              "Shape": Solid, "Plane": Plane, "Location": Location}
     module = SimpleNamespace(**known)
-    for name in ("Assembly", "Color", "Edge", "Wire", "Face", "Shell", "Sketch", "Matrix",
+    module.Wire = Missing("Wire")
+    module.Wire.makeHelix = Helix
+    for name in ("Assembly", "Color", "Edge", "Face", "Shell", "Sketch", "Matrix",
                  "NearestToPointSelector", "RadiusNthSelector", "exporters", "selectors",
                  "BoxSelector", "StringSyntaxSelector"):
         setattr(module, name, Missing(name))

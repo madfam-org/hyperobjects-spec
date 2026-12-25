@@ -5,6 +5,8 @@ from __future__ import annotations
 import re
 from collections import Counter
 
+from hyperobject_graph.expression import FUNCTIONS
+
 from .shapes import Shape
 from .symbolic import COMPARISONS, Expr, Unsupported
 
@@ -35,7 +37,6 @@ class Formulas:
         self.derived: list[dict] = []
         self.parameters: set[str] = set()
         self.functions: set[str] = set()
-        self.doubled: set[int] = set()
 
     def count(self, expr: Expr):
         self.used[expr.uid] += 1
@@ -43,8 +44,6 @@ class Formulas:
             for arg in expr.args:
                 if isinstance(arg, Expr):
                     self.count(arg)
-                    if expr.op in ("min", "max", "abs") and arg.size > 3:
-                        self.doubled.add(arg.uid)
 
     def claim(self, wanted: str) -> str:
         base = re.sub(r"[^A-Za-z0-9_]", "_", wanted).strip("_") or "value"
@@ -66,9 +65,7 @@ class Formulas:
         if op == "var":
             self.parameters.add(expr.args[0])
             return expr.args[0]
-        # `min` and `max` write each side twice, so a side worth a name gets one here.
-        named = expr.hint is not None or expr.uid in self.doubled \
-            or (self.used[expr.uid] > 2 and expr.size > 5)
+        named = expr.hint is not None or (self.used[expr.uid] > 2 and expr.size > 5)
         level, body = self._body(expr)
         if named or len(body) > MAX_TEXT or expr.size > MAX_SIZE:
             if not (len(body) > MAX_TEXT and op in COMPARISONS and not named):
@@ -83,13 +80,6 @@ class Formulas:
         if op == "if":
             parts = (self.text(args[0], 1), self.text(args[1], 1), self.text(args[2], 1))
             return 0, "{} ? {} : {}".format(*parts)
-        if op in ("min", "max"):
-            # The dialect has no calls; the smaller of two is still one formula.
-            a, b = (self.text(x, 5) for x in args)
-            return 0, f"{a} {'<' if op == 'min' else '>'} {b} ? {a} : {b}"
-        if op == "abs":
-            a = self.text(args[0], 5)
-            return 0, f"{a} < 0 ? -({a}) : {a}"
         if op == "neg":
             return 7, "-" + self.text(args[0], 8)
         if op == "!":
@@ -98,7 +88,19 @@ class Formulas:
             level = _BINDING[op]
             return level, f"{self.text(args[0], level)} {op} {self.text(args[1], level + 1)}"
         self.functions.add(op)
+        if op in ("min", "max"):
+            args = self._flat(expr)
         return 9, f"{op}({', '.join(self.text(a) for a in args)})"
+
+    def _flat(self, expr) -> list[Expr]:
+        """The smallest of a smallest is one call, unless a step in it has its own name."""
+        out = []
+        for arg in expr.args:
+            inner = [arg]
+            if arg.op == expr.op and arg.hint is None and self.used[arg.uid] == 1:
+                inner = self._flat(arg)
+            out += inner
+        return out if len(out) <= FUNCTIONS[expr.op][1] else list(expr.args)
 
 
 _SUFFIX = {"profile": "outline", "translate": "placed", "rotate": "turned", "reflect": "mirrored"}
@@ -133,20 +135,24 @@ def order(roots: list[Shape]) -> list[Shape]:
 def _own_outlines(nodes: list[Shape]) -> list[Shape]:
     """An outline drawn once and used twice becomes two: the engine lets it feed one node."""
     out, used = [], set()
+
+    def own(outline: Shape) -> Shape:
+        inputs = {socket: own(child) for socket, child in outline.inputs.items()}
+        if outline.uid in used:
+            copy = Shape()
+            copy.type, copy.params, copy.hints = outline.type, outline.params, outline.hints[:]
+            copy.uid = -len(out) - 1
+            outline = copy
+        outline.inputs = inputs
+        used.add(outline.uid)
+        out.append(outline)
+        return outline
+
     for node in nodes:
-        if node.type.startswith("profile_"):
-            continue
-        for socket, child in list(node.inputs.items()):
-            if child.type.startswith("profile_"):
-                if child.uid in used:
-                    copy = Shape()
-                    copy.type, copy.params, copy.inputs = child.type, child.params, {}
-                    copy.hints, copy.uid = list(child.hints), -len(used) - len(out) * 1000 - 1
-                    child = copy
-                    node.inputs = {**node.inputs, socket: copy}
-                used.add(child.uid)
-                out.append(child)
-        out.append(node)
+        if not node.type.startswith("profile_"):
+            node.inputs = {socket: own(child) if child.type.startswith("profile_") else child
+                           for socket, child in node.inputs.items()}
+            out.append(node)
     return out
 
 

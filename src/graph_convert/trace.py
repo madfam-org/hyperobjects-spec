@@ -388,9 +388,21 @@ class _Joiner:
         (a, am), (b, bm) = self.tree(yes), self.tree(no)
         mask = am | bm
         if a is None or b is None:
-            return (b if a is None else a), mask
+            # The script refuses one side: the graph refuses the same settings.
+            return self._refusing(condition, b if a is None else a, a is None), mask
         self.condition, self.am, self.bm, self.memo = condition, am, bm, {}
         return self.shape(a, b)[0], mask
+
+    def _refusing(self, condition, kept, when_true):
+        if kept is None:
+            return None
+        allowed = Num(self.c.t, condition)
+        if when_true:
+            allowed = _not(self.c.t, allowed)
+        if kept.type == "require":
+            both = self.c.t.table.make("&&", allowed.e, kept.params["when"])
+            return self.c.node("require", {"when": both}, kept.inputs)
+        return self.c.node("require", {"when": allowed.e}, {"shape": kept})
 
     def expr(self, a, b):
         if a is b or np.array_equal(a.vals[self.bm], b.vals[self.bm]):

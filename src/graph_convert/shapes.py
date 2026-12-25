@@ -22,9 +22,6 @@ class Canvas:
         self.known: dict = {}
         #: How many `try` blocks the script is inside: what it builds there may fail.
         self.trying = 0
-        #: How many roundings were recorded there. The graph has no such escape, so one
-        #: that does fail at some setting is caught by the sweep, not here.
-        self.guarded = 0
 
     # ── numbers ───────────────────────────────────────────────────────────────
     def num(self, value) -> Num:
@@ -133,6 +130,28 @@ class Canvas:
             return self._outline(profile, {"XY": "xy.", "XZ": "x.y", "YZ": ".xy"}[plane][axis])
         if kind in ("cut", "fillet", "chamfer", "intersect"):
             return self.reach(shape.inputs["a" if kind in ("cut", "intersect") else "shape"], axis)
+        if kind == "require":
+            return self.reach(shape.inputs["shape"], axis)
+        if kind == "select":
+            sides = [self.reach(shape.inputs[k], axis) for k in ("if_true", "if_false")]
+            return tuple(Num(self.t, self.t.table.make("if", shape.params["when"], self.e(a),
+                                                       self.e(b)))
+                         for a, b in zip(*sides, strict=True))
+        if kind == "cone":
+            half = p["h"] / 2 if axis == 2 else call(self.t, "max", p["r1"], p["r2"])
+            return -half, half
+        if kind == "torus":
+            half = p["minor"] if axis == 2 else p["major"] + p["minor"]
+            return -half, half
+        if kind == "revolve" and constant_value(shape.params["angle"]) == 360:
+            profile = shape.inputs["profile"]
+            turn = "xyz".index(shape.params["axis"])
+            drawn = {"XY": "xy.", "XZ": "x.y", "YZ": ".xy"}[profile.params["plane"]]
+            if axis == turn:
+                return self._outline(profile, drawn[turn])
+            low, high = self._outline(profile, drawn.replace(drawn[turn], "").strip("."))
+            far = call(self.t, "max", high, -low)
+            return -far, far
         if kind == "union":
             a, b = (self.reach(shape.inputs[k], axis) for k in "ab")
             return call(self.t, "min", a[0], b[0]), call(self.t, "max", a[1], b[1])
@@ -192,6 +211,27 @@ class Frame:
     def turn(self, axis, angle) -> Frame:
         return self.then(("r", axis, angle))
 
+    def apart(self, other):
+        """How far ``other`` lies from here, in local coordinates, if it is parallel."""
+        def split(ops):
+            named = ops[-1:] if ops and ops[-1][0] == "p" else ()
+            rest = ops[:len(ops) - len(named)]
+            shift = rest[-1][1] if rest and rest[-1][0] == "t" else (0, 0, 0)
+            return rest[:-1] if rest and rest[-1][0] == "t" else rest, named, shift
+        (mine, named, a), (its, its_named, b) = split(self.ops), split(other.ops)
+        if named != its_named or len(mine) != len(its) or any(
+                not self._same(p, q) for p, q in zip(mine, its, strict=True)):
+            return None
+        x, y, z = (self.c.num(q) - p for p, q in zip(a, b, strict=True))
+        return {"XY": (x, y, z), "XZ": (x, z, -y), "YZ": (y, z, x)}[self.plane]
+
+    def _same(self, p, q):
+        if p[0] != q[0]:
+            return False
+        flat = [(*op[1:2], op[2]) if op[0] == "r" else op[1] for op in (p, q)]
+        return all(a == b if isinstance(a, str) else self.c.is_zero(self.c.num(a) - b)
+                   for a, b in zip(*flat, strict=True))
+
     @property
     def plane(self) -> str:
         return self.ops[-1][1] if self.ops and self.ops[-1][0] == "p" else "XY"
@@ -225,6 +265,13 @@ class Wire:
 
     def __init__(self, kind, data, x=0, y=0, angle=0):
         self.kind, self.data, self.x, self.y, self.angle = kind, data, x, y, angle
+        self.frame = None
+
+    def on(self, frame) -> Wire:
+        """The same outline, remembering the workplane it was drawn on."""
+        out = Wire(self.kind, self.data, self.x, self.y, self.angle)
+        out.frame = frame
+        return out
 
     def at(self, canvas, x, y, angle=0) -> Wire:
         if canvas.is_zero(angle):

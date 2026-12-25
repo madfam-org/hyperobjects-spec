@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 
 from graph_census.sweep import settings as sweep_settings
+from hyperobject_graph.expression import FUNCTIONS
 from y4d_spec.constraint_dialect import broken_constraints
 from y4d_spec.solid_pack import RESERVED, SOLID_PACK
 
@@ -52,7 +53,7 @@ def convert(directory: Path) -> tuple[dict, set[str]]:
     lost = _lost(manifest, doc)
     if lost:
         raise Unsupported(f"a setting the graph lost: {', '.join(sorted(lost))}")
-    return doc, {f"function {f}" for f in functions} | _missing(doc)
+    return doc, {f"function {f}" for f in functions - set(FUNCTIONS)} | _missing(doc)
 
 
 def _lost(manifest: dict, doc: dict) -> set[str]:
