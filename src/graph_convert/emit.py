@@ -7,6 +7,7 @@ from collections import Counter
 
 from hyperobject_graph.expression import FUNCTIONS
 
+from .library import Words
 from .shapes import Shape
 from .symbolic import COMPARISONS, Expr, Unsupported
 
@@ -219,11 +220,18 @@ def document(outputs: dict[str, Shape], declared: dict, title: str, reserved, la
             return {k: written(v) for k, v in value.items()}
         if isinstance(value, list):
             return [written(v) for v in value]
+        if isinstance(value, Words):
+            return value.default
         return value
 
     params = [written(node.params) for node in nodes]
     names, wanted = _name_nodes(nodes, outputs, formulas)
     ends = {shape.uid for shape in outputs.values()}
+    bound = {}
+    for node in nodes:
+        for key, value in node.params.items():
+            if isinstance(value, Words):
+                bound.setdefault(value.name, []).append(f"{names[node.uid]}.{key}")
     out = []
     for node, values in zip(nodes, params, strict=True):
         entry = {"id": names[node.uid], "type": node.type}
@@ -243,4 +251,4 @@ def document(outputs: dict[str, Shape], declared: dict, title: str, reserved, la
         "derived": formulas.derived,
         "nodes": out,
         "outputs": {part: names[shape.uid] for part, shape in outputs.items()},
-    }, formulas.functions
+    }, formulas.functions, bound

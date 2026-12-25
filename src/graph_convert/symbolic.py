@@ -107,6 +107,8 @@ class Tracer:
             return False
         for seen, outcome in self.taken:
             if seen is condition:
+                # A joined branch may have let the other settings back in since.
+                self.mask = self.mask & ((condition.vals != 0) == outcome)
                 return outcome
         at = len(self.taken)
         outcome = self.decisions[at] if at < len(self.decisions) else bool(truth[0])
@@ -169,7 +171,8 @@ class Num:
                 return int(values[0])
 
     def __hash__(self):
-        return hash(("Num", self.e.uid))
+        # A setting that picks an entry of a table is followed value by value.
+        return hash(self.concrete()) if self.is_integer() else hash(("Num", self.e.uid))
 
     def __format__(self, spec):
         raise Unsupported("a setting written into text")

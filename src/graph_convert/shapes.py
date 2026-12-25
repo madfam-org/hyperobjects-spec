@@ -299,7 +299,8 @@ class Wire:
             local = np.array([[v(x), v(y)] for x, y in self.data["points"]])
         else:
             local = np.array([[v(x), v(y)] for segment in self.data["segments"]
-                              for x, y in (segment[k] for k in ("via", "to") if k in segment)])
+                              for x, y in (*segment.get("through", ()), *(
+                                  segment[k] for k in ("via", "to") if k in segment))])
         turn = np.radians(v(self.angle))
         spin = np.array([[np.cos(turn), np.sin(turn)], [-np.sin(turn), np.cos(turn)]])
         return local @ spin + np.array([v(self.x), v(self.y)])
@@ -312,8 +313,11 @@ class Wire:
             points = [[e(c.num(px) + x), e(c.num(py) + y)] for px, py in self.data["points"]]
             return c.node("profile_polyline", {"points": points, "plane": plane}), []
         if self.kind == "path" and not turned:
-            segments = [{k: [e(c.num(px) + x), e(c.num(py) + y)] for k, (px, py) in s.items()}
-                        for s in self.data["segments"]]
+            def put(point):
+                return [e(c.num(point[0]) + x), e(c.num(point[1]) + y)]
+
+            segments = [{k: [put(q) for q in v] if k == "through" else put(v)
+                         for k, v in s.items()} for s in self.data["segments"]]
             return c.node("profile_path", {"segments": segments, "plane": plane}), []
         if self.kind in ("slot", "ellipse"):
             names = {"slot": {"length": "w", "width": "d"}, "ellipse": {"rx": "rx", "ry": "ry"}}

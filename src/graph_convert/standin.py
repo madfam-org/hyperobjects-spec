@@ -614,9 +614,9 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
             start, segments = self.path["start"], list(self.path["segments"])
             last = segments[-1]["to"]
             if len(segments) > 1 and all(a.e is b.e for a, b in zip(start, last, strict=True)):
-                if "via" not in segments[-1]:
+                if set(segments[-1]) == {"to"}:
                     segments.pop()
-            if any("via" in s for s in segments):
+            if any(set(s) != {"to"} for s in segments):
                 last = segments[-1]["to"]
                 if not all(a.e is b.e for a, b in zip(start, last, strict=True)):
                     segments.append({"to": start})

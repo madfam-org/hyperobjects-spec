@@ -9,6 +9,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .library import Typed, extend, outcome, surround
 from .rewrite import rewrite
 from .shapes import Canvas, Shape
 from .standin import make_cadquery
@@ -28,6 +29,33 @@ class Choice:
     def word(self) -> str:
         """The word itself, one run of the script for each it can be."""
         return self.words[Num(self.t, self.e).concrete()]
+
+    def number(self) -> Num:
+        """The number the words spell, as a formula, where every one of them is a number."""
+        try:
+            values = [float(w) for w in self.words]
+        except ValueError:
+            return float(self.word())
+        out = self.t.table.num(values[-1])
+        for at in range(len(values) - 2, -1, -1):
+            out = self.t.table.make("if", self.t.table.make(
+                "==", self.e, self.t.table.num(at)), self.t.table.num(values[at]), out)
+        return Num(self.t, out)
+
+    def __add__(self, other):
+        return self.word() + (other.word() if isinstance(other, Choice) else other)
+
+    def __radd__(self, other):
+        return other + self.word()
+
+    def __contains__(self, piece):
+        return piece in self.word()
+
+    def __getitem__(self, piece):
+        return self.word()[piece]
+
+    def __iter__(self):
+        return iter(self.word())
 
     def __eq__(self, other):
         if other not in self.words:
@@ -106,12 +134,14 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
         real = float
 
         def __new__(cls, value=0.0):
+            value = value.number() if isinstance(value, Choice) else value
             return value if isinstance(value, Num) else float(value)
 
     class Int(metaclass=_Number):
         real = int
 
         def __new__(cls, value=0, *base):
+            value = value.number() if isinstance(value, Choice) else value
             if not isinstance(value, Num):
                 return int(value, *base)
             if value.is_integer():
@@ -154,10 +184,12 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
 
     class _Word(type):
         def __instancecheck__(cls, value):
-            return isinstance(value, (str, Choice))
+            return isinstance(value, (str, Choice, Typed))
 
     class Text(metaclass=_Word):
         def __new__(cls, value=""):
+            if isinstance(value, Typed):
+                return value
             if isinstance(value, Num) and value.e.op == "var" \
                     and value.e.args[0] in settings["__flags__"]:
                 return Flag(t, value.e, ["False", "True"])
@@ -187,7 +219,7 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
             t, "sqrt", total(a * a for a in args))
 
     maths.hypot = hypot
-    cadquery = make_cadquery(canvas)
+    cadquery = extend(make_cadquery(canvas), canvas)
 
     def load(name, *_, **__):
         if name in ("math", "cadquery"):
@@ -220,11 +252,11 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
     safe.update(float=Float, int=Int, min=extreme("min"), max=extreme("max"), sum=total,
                 range=counted, round=rounded, bool=Bool, str=Text, print=lambda *a, **k: None,
                 __import__=load, __build_class__=builtins.__build_class__)
-    return {"__builtins__": safe, "__name__": "__cartridge__", "cq": cadquery, "math": maths,
+    return surround({"__builtins__": safe, "__name__": "__cartridge__", "cq": cadquery, "math": maths,
             "target_part": part, "__named__": named, "__try__": attempt,
             "__fork__": branches.fork, "__pick__": branches.pick, "__in__": branches.among,
             "__both__": branches.both, "__either__": branches.either,
-            "__not__": branches.negate, **settings}
+            "__not__": branches.negate, **settings}, settings, part)
 
 
 # ── Branches inside a run ─────────────────────────────────────────────────────
@@ -237,6 +269,7 @@ class _Branches:
 
     def open(self, site, test):
         """The condition, when both outcomes are possible and this site may be joined."""
+        test = test.truth() if isinstance(test, Typed) else test
         if isinstance(test, Num) and site not in self.t.unjoined:
             truth = test.e.vals[self.t.mask] != 0
             if truth.any() and not truth.all() and \
@@ -270,6 +303,13 @@ class _Branches:
         out = None
         for part in parts:
             value = part()
+            if isinstance(value, Typed):
+                if op == "||" and value.instead is None:
+                    rest = parts[parts.index(part) + 1:]
+                    if len(rest) != 1:
+                        raise Unsupported("a text setting among several choices")
+                    return value.or_else(rest[0]())
+                value = value.truth()
             if isinstance(value, Num):
                 truth = value.e.vals[self.t.mask] != 0
                 if truth.all() or not truth.any():
@@ -283,6 +323,7 @@ class _Branches:
         return out if out is not None else last
 
     def negate(self, value):
+        value = value.truth() if isinstance(value, Typed) else value
         if not isinstance(value, Num):
             return not value
         return _not(self.t, value)
@@ -480,8 +521,14 @@ def settings_of(tracer: Tracer, manifest: dict, samples: list[dict]) -> tuple[di
         if any(isinstance(v, str) for v in values):
             words = [o["value"] if isinstance(o, dict) else o
                      for o in p.get("options") or p.get("enum") or []]
-            if not words or not all(isinstance(w, str) for w in words):
-                raise Unsupported(f"a {p.get('type')} setting with free text")
+            if not words:
+                trim = [float(len(str(v).strip())) for v in values]
+                out[name] = Typed(tracer, name, p["default"], trim)
+                declared[name] = {"default": p["default"], "measure": "length"}
+                continue
+            words += [w for w in dict.fromkeys(values) if w not in words]
+            if not all(isinstance(w, str) for w in words):
+                raise Unsupported(f"a {p.get('type')} setting of words and numbers")
             expr = tracer.table.variable(name, [words.index(v) for v in values])
             out[name] = Choice(tracer, expr, words)
             declared[name] = {"default": p["default"], "map": {w: i for i, w in enumerate(words)}}
@@ -510,10 +557,11 @@ def trace_part(code, tracer: Tracer, canvas: Canvas, settings: dict, part: str) 
         except Exception as exc:  # noqa: BLE001 - the script refusing a setting
             errors.append(f"{type(exc).__name__}: {exc}"[:160])
             return None
-        if environment.get("result") is None:
+        found = outcome(environment)
+        if found is None:
             errors.append("no result")
             return None
-        return environment["cq"].shape_of(environment["result"])
+        return environment["cq"].shape_of(found)
 
     for _ in range(60):
         try:
