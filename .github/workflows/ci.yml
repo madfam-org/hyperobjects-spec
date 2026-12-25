@@ -152,6 +152,11 @@ jobs:
         # src/y4d_spec/graph/VENDORED.md.
         run: .venv/bin/python scripts/qa/check_graph_sync.py
 
+      - name: Soft graph-engine drift guard
+        # BLOCKING. The same for garments: src/fc_spec/graph/ is a byte-identical copy of
+        # Fashion Cabinet's graph engine, pinned in its graph.lock.json. See its VENDORED.md.
+        run: .venv/bin/python scripts/qa/check_soft_graph_sync.py
+
       - name: Graph-core lock guard
         # BLOCKING. src/hyperobject_graph/ is the shared graph core of RFC 0067 and it is
         # CANONICAL here: Yantra4D, Fashion Cabinet and Pliego vendor the directory and pin

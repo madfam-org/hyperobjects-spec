@@ -103,6 +103,11 @@
           "id": { "type": "string" },
           "label": { "$ref": "#/$defs/i18n" },
           "script_file": { "type": "string", "default": "main.py" },
+          "graph_file": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*\\.graph\\.json$",
+            "description": "The same mode drafted as a node graph (graph format 1.2, kernel soft; RFC 0067), beside its script. The script stays what renders. Optional."
+          },
           "pieces": { "type": "array", "minItems": 1, "items": { "type": "string" } },
           "estimate": { "type": "object" }
         }

@@ -23,6 +23,7 @@ How a graph becomes a pattern:
 
 from __future__ import annotations
 
+import builtins
 import json
 
 from hyperobject_graph.errors import GraphCoreError
@@ -709,6 +710,8 @@ def transpile(doc: dict, bindings: dict | None = None, source_name: str = "graph
         raise _fail(source_name, "a soft graph reads its parameters in formulas, not bindings")
     scope, lines = {}, []
     for pid, spec in (doc.get("parameters") or {}).items():
+        if hasattr(builtins, pid):  # the platform sets it as a global: it would hide the real one
+            raise _fail(source_name, f"a setting cannot be called {pid!r}")
         scope[pid] = f"_p_{pid}"
         lines.append(f"_p_{pid} = _setting(_param(lambda: {pid}, {spec['default']!r}), {pid!r}, "
                      f"{spec.get('map')!r})")

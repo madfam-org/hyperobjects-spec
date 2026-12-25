@@ -2,7 +2,8 @@
 
 The soft counterpart of ``sweep.py``, over the same settings: the defaults and every preset,
 each slider at both ends, every option, every checkbox flipped, and a seeded set of random
-mixes. Settings the cartridge's own ``error`` constraints refuse are dropped and counted.
+mixes. As many mixes again put about half of the sliders at an end, where clamps meet.
+Settings the cartridge's own ``error`` constraints refuse are dropped and counted.
 
 A pattern is not a solid, so nothing is rendered: both programs run in the sandbox Fashion
 Cabinet runs a cartridge in, and what they hand the exporters is compared as it is. That is
@@ -22,11 +23,14 @@ of Fashion Cabinet with ``--platform``, and without one the sweep refuses to jud
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
+import random
 import sys
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from multiprocessing import get_context
 from pathlib import Path
 
 from commons_sandbox.core import build_sandbox_builtins
@@ -37,7 +41,7 @@ from y4d_spec.constraint_dialect import (
 )
 
 from . import quick_kernel
-from .sweep import settings
+from .sweep import settings as plain_settings
 
 #: Millimetres. A curve bent to a length stops where two halving searches agree, not at an
 #: exact number; a thousandth of a stitch is far above that and far below anything cut.
@@ -63,6 +67,23 @@ class SoftReport:
     @property
     def ok(self) -> bool:
         return self.accepted > 0 and not self.failures
+
+
+def settings(manifest: dict, mode_id: str, samples: int, seed: str):
+    """(label, parameters): the solid sweep's, then mixes with many sliders at an end."""
+    seen = []
+    for label, values in plain_settings(manifest, mode_id, samples, seed):
+        seen.append(values)
+        yield label, values
+    ends = {p["id"]: (p["min"], p["max"]) for p in manifest.get("parameters") or []
+            if "min" in p and "max" in p}
+    rng = random.Random(f"{seed}/{mode_id}/ends")
+    for n, mix in enumerate(seen[len(seen) - samples:] if samples else (), 1):
+        values = {k: rng.choice(ends[k]) if k in ends and rng.random() < 0.5 else v
+                  for k, v in mix.items()}
+        if values not in seen:
+            seen.append(values)
+            yield f"ends {n}", values
 
 
 # ── The sandbox ───────────────────────────────────────────────────────────────
@@ -321,6 +342,48 @@ def sweep(directory: Path, samples: int = 24, seed: str = "sweep",
     return report
 
 
+def _one(work) -> SoftReport:
+    directory, samples, seed, platform = work
+    sys.setrecursionlimit(20_000)
+    use_platform(platform)
+    return sweep(directory, samples, seed)
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="graph-sweep-soft",
+        description="Compare garments' graphs with their scripts across settings.")
+    parser.add_argument("cartridges", nargs="+", type=Path)
+    parser.add_argument("--platform", type=Path, required=True,
+                        help="a checkout of Fashion Cabinet: its kernel judges both drafts")
+    parser.add_argument("--samples", type=int, default=24,
+                        help="random settings per mode, and as many with sliders at an end")
+    parser.add_argument("--seed", default="sweep", help="another word, other random settings")
+    parser.add_argument("--jobs", type=int, default=1, help="cartridges to sweep at once")
+    parser.add_argument("--log", type=Path, help="add one JSON line per cartridge to this file")
+    args = parser.parse_args(argv)
+    work = [(d, args.samples, args.seed, args.platform) for d in args.cartridges]
+    bad = 0
+    with get_context("spawn").Pool(args.jobs, maxtasksperchild=25) as pool:
+        for r in pool.imap_unordered(_one, work):
+            bad += not r.ok
+            if args.log:
+                with args.log.open("a", encoding="utf-8") as log:
+                    log.write(json.dumps({"slug": r.slug, "ok": r.ok, **asdict(r)}) + "\n")
+            verdict = "SAME" if r.ok else "DIFFERENT" if r.compared else "NOTHING TO COMPARE"
+            print(f"{verdict:<10} {r.slug}: {r.compared} compared in {len(r.modes)} modes, "
+                  f"{r.lines} lines and {r.curves} curves, {r.refused} refused by the "
+                  f"cartridge's own rules, {r.both_fail} where neither drafts; "
+                  f"worst gap {r.worst:.1e} mm", flush=True)
+            for f in r.failures:
+                print(f"    {f['label']}: {f['detail']}", flush=True)
+    print(f"{len(work) - bad} the same, {bad} not, of {len(work)}")
+    return 1 if bad else 0
+
+
 __all__ = ["TOLERANCE", "Comparison", "Different", "SoftReport", "draft", "graph_program",
-           "hard_constraints",
-           "sweep", "use_platform"]
+           "hard_constraints", "main", "settings", "sweep", "use_platform"]
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

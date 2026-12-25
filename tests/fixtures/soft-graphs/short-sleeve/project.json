@@ -1,0 +1,19 @@
+{
+  "project": { "name": "Short Sleeve", "slug": "short-sleeve", "version": "1.0.0", "engine": "fc" },
+  "modes": [
+    { "id": "set", "label": { "en": "Set" }, "script_file": "main.py", "pieces": ["front", "sleeve"] }
+  ],
+  "pieces": [
+    { "id": "front", "label": { "en": "Front", "es": "Delantero" } },
+    { "id": "sleeve", "label": { "en": "Sleeve", "es": "Manga" } }
+  ],
+  "parameters": [
+    { "id": "chest", "type": "slider", "default": 960, "min": 500, "max": 1500, "step": 10, "label": { "en": "Chest", "es": "Pecho" } },
+    { "id": "length", "type": "slider", "default": 620, "min": 450, "max": 900, "step": 10, "label": { "en": "Length", "es": "Largo" } },
+    { "id": "sleeve", "type": "slider", "default": 210, "min": 100, "max": 600, "step": 5, "label": { "en": "Sleeve", "es": "Manga" } },
+    { "id": "buttons", "type": "slider", "default": 5, "min": 0, "max": 9, "step": 1, "label": { "en": "Buttons", "es": "Botones" } },
+    { "id": "pocket", "type": "checkbox", "default": true, "label": { "en": "Pocket", "es": "Bolsillo" } },
+    { "id": "hem", "type": "select", "default": "turned", "options": [{ "value": "turned" }, { "value": "raw" }], "label": { "en": "Hem", "es": "Bajo" } }
+  ],
+  "presets": [{ "id": "long", "values": { "length": 800, "sleeve": 580 } }]
+}

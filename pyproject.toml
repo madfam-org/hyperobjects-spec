@@ -80,13 +80,17 @@ ho-bridge = "bridge_check.cli:main"
 ho-reference = "hyperobjects_reference.cli:main"
 graph-census = "graph_census.cli:main"
 graph-convert = "graph_convert.cli:main"
+graph-convert-soft = "graph_convert.soft.cli:main"
 graph-sweep = "graph_census.sweep:main"
+graph-sweep-soft = "graph_census.soft_sweep:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
 fc_spec = ["schemas/*.json"]
+# The vendored garment graph engine's node catalogue, its lock and VENDORED.md.
+"fc_spec.graph" = ["*.json", "VENDORED.md"]
 # The vendored Pliego sheet-document schema, its sha-256 lock and VENDORED.md.
 pliego_spec = ["schemas/*.json", "schemas/*.md"]
 hyperobjects_schemas = ["schemas/*.json"]
@@ -139,7 +143,14 @@ src = ["src", "tests"]
 # and assemblies A and B, byte-identical to solid-hyperobjects main, because their GOC-1
 # tree digests (and so the assembly digests the golden tests pin) are over those exact
 # bytes. The commons lints its own cartridges; editing the copies would break the pin.
-extend-exclude = ["src/y4d_spec/graph/graph_engine.py", "tests/fixtures/assembly-golden"]
+#
+# src/fc_spec/graph/graph_engine.py is the garment engine, vendored from Fashion Cabinet in
+# the same way (scripts/qa/check_soft_graph_sync.py).
+extend-exclude = [
+  "src/y4d_spec/graph/graph_engine.py",
+  "src/fc_spec/graph/graph_engine.py",
+  "tests/fixtures/assembly-golden",
+]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B"]
