@@ -300,6 +300,15 @@ cross-kernel comparison, and the graph must agree before the script may be retir
 line names the pairing (`parity (block, block, cadquery vs graph)`) whenever it is not
 the cross-kernel one. `(openscad, graph)` is deliberately not compared — it is a
 redundant edge that would report one of the other two failures twice.
+## Native graphs: `graph-census`, `graph-sweep`
+
+- `graph-census <commons>` says which cartridges have a graph that makes their geometry, and why
+  the others do not; `--gate` is the entry gate for a commons' CI. `graph-sweep <cartridge>`
+  compares a graph with its script across settings, not only at the presets. Run both on a graph
+  you wrote before you open its pull request. Contract: `docs/GRAPH_CENSUS.md`.
+- A `script` node, one node standing in for a design, or a slider that drives nothing is not
+  native, by rule and not by review.
+
 ## The graph core (`hyperobject_graph`, RFC 0067) — read before touching `src/hyperobject_graph/`
 
 - **Canonical here, vendored elsewhere.** The opposite direction from `y4d_spec/graph/`:

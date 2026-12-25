@@ -80,7 +80,9 @@ Kernels vendor the directory by `core.lock.json`; re-pin with
 (`y4d_spec.solid_pack`) is the vendored engine behind the interface, byte-identical for
 every commons graph (`scripts/qa/check_graph_core_solid.py`). A wrapper graph (one script
 node) renders its own source and must match it byte for byte under `--parity`.
-Contract: `docs/GRAPH_CORE.md`.
+Contract: `docs/GRAPH_CORE.md`. Which cartridges have a native graph, the entry gate, and the
+proof that a graph makes its script's geometry: `graph-census` and `graph-sweep`,
+`docs/GRAPH_CENSUS.md`.
 
 ## Doctrine
 

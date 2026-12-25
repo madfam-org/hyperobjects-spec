@@ -1,0 +1,71 @@
+# Counting native graphs, and keeping the count honest
+
+> Package `graph_census`: `graph-census` (seconds, no CAD kernel) and `graph-sweep`
+> (renders; needs the `[geometry]` extra).
+
+Every hyperobject in the solid, soft and sheet commons is to have a node graph that **makes**
+its geometry, not one that only describes it. Three questions follow, and each has a command.
+
+| Question | Command |
+| :-- | :-- |
+| Which hyperobjects have one, and why do the others not? | `graph-census <commons>…` |
+| Can a new one get in without it? | `graph-census <commons> --gate <waiting list>` |
+| Does a graph make the same geometry as the script beside it? | `graph-sweep <cartridge>…` |
+
+## 1. The census
+
+The unit is the cartridge: a top-level folder with a `project.json`. A mode is **native** when
+
+1. it names a graph (`graph_file`, or a source that is itself a `.graph.json`);
+2. the graph loads: the shared core finds no problem and the kernel's node pack transpiles it,
+   which is what a platform does before it shows or renders one;
+3. it outputs every part the mode renders;
+4. no `script` node feeds those parts;
+5. at least two nodes build each part, so one box standing in for a design does not count;
+6. every parameter the mode lists drives something, so a frozen picture of the defaults does not
+   count. `fn` (OpenSCAD's segments per circle) is exempt: a graph's circles are exact.
+
+| Status | Meaning |
+| :-- | :-- |
+| `native` | every mode is |
+| `partial` | some modes are, or a graph breaks rule 3, 4, 5 or 6 |
+| `wrapper` | the only graphs are one `script` node each |
+| `none` | no mode names a graph |
+| `broken` | a graph is named and does not load |
+| `unmeasured` | the manifest cannot be read, so nothing can be said |
+
+The total is always the sum of the six. A manifest inside another cartridge (a vendored copy) is
+listed and not counted. `--json FILE` writes every row with its reasons; `--list` prints them all.
+
+The census is static. It never says that a graph makes the right shape: that is the sweep.
+
+## 2. The entry gate
+
+A commons commits a **waiting list**, the cartridges with no native graph on the day the gate goes
+in (`graph-census . --write-waiting graph-waiting.json`). After that, `--gate graph-waiting.json
+--before <the same file on the base branch>` fails when
+
+* a cartridge that is not on the list has no native graph: a new one, or one that lost it;
+* a cartridge on the list has one now, so its entry must go;
+* an entry names a cartridge that is no longer there;
+* the list holds a name the base branch's list does not. It only shrinks.
+
+## 3. The sweep
+
+`y4d-spec check --render --parity` compares a graph with its CadQuery script at the defaults and
+the presets. A graph can pass that and be wrong the first time somebody moves a slider. The sweep
+also takes every slider at each end, every option, every checkbox flipped, and a seeded set of
+random settings. Settings that the cartridge's own `error` constraints refuse are counted and
+skipped. A setting where only one side builds is a failure.
+
+**Against a CadQuery script** it compares exact solids: volume, area, centre of mass, bounding box,
+number of bodies, and the volume that belongs to one side only, to one part in a million.
+
+**Against an OpenSCAD script** nothing can be exact, because OpenSCAD's circles are polygons. The
+script is rendered at 64 and at 128 segments; every gap to the graph must be at most 1 % and must
+fall to a third or less from one to the other. A polygon's error does that. A wrong dimension does
+not. Surface area is left out, because OpenSCAD can keep the wall between two bodies that touch.
+Set `OPENSCADPATH` to the folder with the libraries the script uses.
+
+This is the only comparison an OpenSCAD-only cartridge has: `--parity` does not pair
+(openscad, graph).
