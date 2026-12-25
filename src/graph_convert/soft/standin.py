@@ -353,12 +353,12 @@ class Internal(Recorded):
 
 class Piece(Recorded):
     __slots__ = ("name", "label", "edges", "seam_allowance", "allowances", "notches",
-                 "grainline", "internals", "cut", "sealed")
+                 "grainline", "internals", "cut", "sealed", "extra")
 
     def __init__(self, name, edges, seam_allowance=10.0, allowances=None, notches=None,
                  grainline=None, internals=None, cut=None, label=None):
         super().__init__()
-        self.sealed = False
+        self.sealed, self.extra = False, {}
         self.name, self.edges = name, Shelf(edges)
         self.seam_allowance, self.allowances = seam_allowance, Book(allowances or {})
         self.notches, self.grainline = Shelf(notches or []), grainline
@@ -370,7 +370,14 @@ class Piece(Recorded):
     def __setattr__(self, name, value):
         if name not in ("serial", "names", "sealed") and self.sealed:
             now().changing(self)
+            if name not in Piece.__slots__:  # a script may keep a note of its own on a piece
+                name, value = "extra", {**self.extra, name: value}
         object.__setattr__(self, name, value)
+
+    def __getattr__(self, name):
+        if name != "extra" and name in self.extra:
+            return self.extra[name]
+        return super().__getattr__(name)
 
     def state(self):
         return {n: getattr(self, n) for n in Piece.__slots__}
@@ -397,11 +404,12 @@ class Piece(Recorded):
             area = signed_areas(Values(r), self.segments())[mask]
         if (area < 0).all():
             self.edges = Shelf(e.reversed() for e in reversed(self.edges))
-            self.notches = Shelf(Notch(n.edge, 1.0 - n.t, n.label) for n in self.notches)
+            self.notches = self.notches.each(lambda n: Notch(n.edge, 1.0 - n.t, n.label))
         elif (area < 0).any():
             raise Unsupported("a piece that turns over at some settings")
         known = {e.name for e in self.edges}
-        wanted = [*(n.edge for n in self.notches), *self.allowances]
+        wanted = [*self.allowances.raw]
+        self.notches.each(lambda n: wanted.append(n.edge))
         if self.cut.fold_edge is not None:
             wanted.append(self.cut.fold_edge)
         if not known.issuperset(wanted):

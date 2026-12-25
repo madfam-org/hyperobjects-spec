@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from ..symbolic import Num, Unsupported, call
@@ -358,16 +359,34 @@ def environment(r: Recorder, settings: dict) -> dict:
     def written(*bits):
         return text(t, [b if isinstance(b, str) else _shown(t, *b) for b in bits])
 
+    def percent(pattern, values):
+        """``"%.1f mm" % x``."""
+        values, bits = list(values) if isinstance(values, tuple) else [values], []
+        for plain, spec in re.findall(r"((?:[^%]|%%)*)(?:%([-+0-9.]*[a-z]))?", pattern):
+            bits.append(plain.replace("%%", "%"))
+            if spec:
+                bits.append((values.pop(0), -1, "" if spec == "s" else spec))
+        return written(*bits)
+
+    class Str(metaclass=type(safe["str"])):
+        def __new__(cls, value=""):
+            out = value if isinstance(value, Text) else None
+            if isinstance(value, Num) and not (
+                    value.e.op == "var" and value.e.args[0] in settings["__flags__"]):
+                out = written((value, -1, ""))
+            return safe_str(value) if out is None else out
+
+    safe_str = safe["str"]
     maths.dist = lambda p, q: maths.hypot(*(a - b for a, b in zip(p, q, strict=True)))
     safe.update(
         int=Int, sum=total, min=extreme("min"), max=extreme("max"), len=counted, range=span,
         round=rounded, enumerate=numbered, reversed=backwards, zip=side_by_side, list=listed,
         dict=Book, sorted=ordered, any=whether("any", True), all=whether("all", False),
         next=one_after, set=lambda items=(): set(items), tuple=lambda items=(): tuple(items),
-        iter=iter, __import__=load)
+        iter=iter, str=Str, __import__=load)
     return {**base, "fc": fc, "__named__": named, "__fork__": branches.fork,
             "__pick__": branches.pick, "__in__": branches.among, "__both__": branches.both,
-            "__either__": branches.either, "__not__": branches.negate, "__text__": written,
+            "__either__": branches.either, "__not__": branches.negate, "__text__": written, "__percent__": percent,
             "__shelf__": shelf, "__book__": book, "__pairs__": pairs, "__item__": item_of,
             "__rows__": branches.rows, "__loop__": branches.loop, "__live__": branches.live,
             "__refuse__": branches.refuse, "__seek__": branches.seek, "__found__": branches.found}
@@ -408,14 +427,16 @@ def _joined(r: Recorder, tree):
     return join(a, b), mask
 
 
-def trace(code, r: Recorder, settings: dict, piece: str = "set") -> PatternSet:
+def trace(code, r: Recorder, settings: dict, mode: str | None = None) -> PatternSet:
     """The whole pattern the script drafts, with every number in it a formula."""
     use(r)
 
     def run():
         r.begin()
         space = environment(r, settings)
-        space["target_piece"] = piece
+        space.pop("target_part")
+        if mode is not None:
+            space["target_piece"] = mode
         try:
             exec(code, space)  # noqa: S102 - the commons' own source, with no I/O
         except RecursionError as exc:

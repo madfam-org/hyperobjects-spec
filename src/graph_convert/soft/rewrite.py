@@ -181,6 +181,13 @@ class SoftRewriter(Rewriter):
                                    ast.Constant(spec)], LOAD))
         return _call("__text__", *bits)
 
+    def visit_BinOp(self, node):  # noqa: N802
+        self.generic_visit(node)
+        if isinstance(node.op, ast.Mod) and isinstance(node.left, ast.Constant) \
+                and isinstance(node.left.value, str):
+            return _call("__percent__", node.left, node.right)
+        return node
+
     def visit_List(self, node):  # noqa: N802
         if not isinstance(node.ctx, ast.Load):
             return node

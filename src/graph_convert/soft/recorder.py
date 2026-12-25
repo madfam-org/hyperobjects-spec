@@ -157,7 +157,7 @@ class Recorder:
                 own = {node.args[0]}
             elif node.op == "var" and node.args[0][0] == "@":
                 about = self.measured[node.args[0]]
-                children = list(exprs_in(about))
+                children = list(exprs_in({k: v for k, v in about.items() if k != "of"}))
                 if about["kind"] == "fit":
                     own = {"-" + about["unknown"].args[0]}
             waiting = [c for c in children if c.uid not in self._free]

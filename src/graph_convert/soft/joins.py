@@ -290,8 +290,8 @@ class Join:
                     raise LookupError("two outlines")
             if name == "refusals":
                 out[name] = self.refusals(a[name], b[name])
-            elif name == "names":
-                out[name] = a[name]
+            elif name == "extra":
+                out[name] = self.entries(a[name], b[name])
             else:
                 out[name] = self(a[name], b[name])
         return out

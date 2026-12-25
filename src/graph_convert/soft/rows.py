@@ -107,12 +107,22 @@ class Shelf(Holder):
         super().__init__(raw_items(items))
 
     # ── reading ───────────────────────────────────────────────────────────────
+    def each(self, change) -> Shelf:
+        """A list of the same length with every entry changed."""
+        def one(item):
+            if isinstance(item, Only):
+                return Only(item.when, one(item.value))
+            if isinstance(item, Many):
+                return Many(item.counter, item.count, one(item.value))
+            return change(item)
+        return Shelf([one(i) for i in self.raw])
+
     def __iter__(self):
         for item in list(self.raw):
             if isinstance(item, Many):
                 now().spread_out(item.counter)
             if isinstance(item, Only):
-                if not now().num(item.when):
+                if not Num(now().t, item.when):
                     continue
                 item = item.value
             yield item
@@ -309,7 +319,7 @@ class Book(Holder):
     def _there(self, key):
         item = self.raw[key]
         if isinstance(item, Only):
-            if not now().num(item.when):
+            if not Num(now().t, item.when):
                 raise KeyError(key)
             return item.value
         return item
@@ -342,7 +352,7 @@ class Book(Holder):
         if key not in self.raw:
             return False
         item = self.raw[key]
-        return bool(now().num(item.when)) if isinstance(item, Only) else True
+        return bool(Num(now().t, item.when)) if isinstance(item, Only) else True
 
     def __iter__(self):
         return (k for k in list(self.raw) if k in self)
