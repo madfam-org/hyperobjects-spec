@@ -284,7 +284,8 @@ def graph_program(doc: dict, name: str):
 
 def sweep(directory: Path, samples: int = 24, seed: str = "sweep",
           graphs: dict[str, dict] | None = None) -> SoftReport:
-    """Every mode of one cartridge. ``graphs`` stands in for the files the manifest names."""
+    """Every mode of one cartridge. ``graphs`` stands in for the files the manifest names:
+    the document of each mode."""
     directory, began = Path(directory), time.monotonic()
     manifest = json.loads((directory / "project.json").read_text(encoding="utf-8"))
     report = SoftReport(directory.name)
@@ -294,9 +295,7 @@ def sweep(directory: Path, samples: int = 24, seed: str = "sweep",
     several = len(manifest["modes"]) > 1
     for mode in manifest["modes"]:
         if graphs is not None:
-            from graph_convert.soft.convert import graph_name
-
-            doc = graphs.get(name := graph_name(directory.name, manifest, mode["id"]))
+            name, doc = f"{directory.name}: {mode['id']}", graphs.get(mode["id"])
         else:
             name = mode.get("graph_file")
             doc = json.loads((directory / name).read_text(encoding="utf-8")) if name else None

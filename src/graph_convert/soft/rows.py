@@ -187,20 +187,34 @@ class Shelf(Holder):
             step -= 1
         return list(self)[at]
 
+    def _from_the_start(self) -> bool:
+        """Whether an entry is only ever there when all before it are, so that its place in
+        the list is its number."""
+        there = now().t.mask
+        for item in self.raw:
+            if isinstance(item, Many):
+                return False
+            here = there & (item.when.vals != 0) if isinstance(item, Only) else now().t.mask
+            if (here & ~there).any():
+                return False
+            there = here
+        return True
+
     def _at(self, at: Num):
         r = now()
         if len(self.raw) == 1 and isinstance(self.raw[0], Many):
             return r.swap(self.raw[0].value, {self.raw[0].counter: at.e})
-        if not self.plain() or len(self.raw) > 12:
+        if not self._from_the_start() or len(self.raw) > 12:
             for name in r.free(at.e):
                 r.spread_out(name)
-            return self.raw[at.concrete()]
+            return self[at.concrete()]
         from .joins import choose
 
         wanted = [k for k in range(len(self.raw)) if (at.e.vals[at.t.mask] == k).any()]
         if not wanted:
             raise IndexError("list index out of range")
-        return choose([(at == k, self.raw[k]) for k in wanted])
+        return choose([(at == k, i.value if isinstance(i := self.raw[k], Only) else i)
+                       for k in wanted])
 
     def _part(self, at):
         start, stop, step = (v.concrete() if isinstance(v, Num) else v

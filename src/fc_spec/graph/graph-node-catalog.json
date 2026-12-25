@@ -194,6 +194,12 @@
       },
       "output": "number",
       "params": {
+        "even_undrawn": {
+          "bindable": false,
+          "default": false,
+          "expr": true,
+          "kind": "condition"
+        },
         "tolerance": {
           "bindable": false,
           "default": 0.2,
@@ -814,6 +820,12 @@
           "default": "",
           "expr": false,
           "kind": "name"
+        },
+        "sets": {
+          "bindable": false,
+          "default": [],
+          "expr": false,
+          "kind": "sets"
         }
       }
     },
@@ -2925,6 +2937,11 @@
         "u",
         "w"
       ]
+    },
+    "sets": {
+      "bindable": false,
+      "expr": false,
+      "literal": "a list of [mode, [piece, …]]: the pieces drawn when that mode is asked for"
     },
     "sides": {
       "bindable": false,

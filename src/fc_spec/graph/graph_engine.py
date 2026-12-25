@@ -75,6 +75,8 @@ PARAM_KINDS = {
     "sides": _kind("a list of [piece, edge]", expr=False),
     "materials": _kind("a list of [item, quantity, unit, note, when]"),
     "facts": _kind("a list of [[name, …], value, when]", reads=(*LETTERS, COPY)),
+    "sets": _kind("a list of [mode, [piece, …]]: the pieces drawn when that mode "
+                  "is asked for", expr=False),
     "tried_number": _kind("a number, where v is the value tried and drawn the length it gives",
                           reads=(*LETTERS, TRIED, *DRAWN)),
     "tried_steps": _kind("a line that starts [\"from\", x, y], where v is the value tried",
@@ -128,7 +130,8 @@ NODE_TYPES = {
     "optional_piece": _node("piece", _PIECE, when=_param("condition", True)),
     # Measuring
     "measure": _node("number", {"edge": "edge"}, tolerance=_param("number", 0.2)),
-    "area": _node("number", _PIECE, tolerance=_param("number", 0.2)),
+    "area": _node("number", _PIECE, tolerance=_param("number", 0.2),
+                  even_undrawn=_param("condition", False)),
     "along": _node("number", {"edge": "edge"}, at=_param("number", 0.5),
                    read=_param("word", "x"), tolerance=_param("number", 0.2)),
     "value": _node("number", value=_param("number", 0)),
@@ -143,7 +146,8 @@ NODE_TYPES = {
                   tolerance=_param("number", 1.5), ease=_param("number", 0),
                   when=_param("condition", True)),
     "materials": _node("materials", lines=_param("materials", [])),
-    "facts": _node("facts", pattern=_param("name", ""), entries=_param("facts", [])),
+    "facts": _node("facts", pattern=_param("name", ""), sets=_param("sets", []),
+                   entries=_param("facts", [])),
     "refuse": _node("rule", when=_param("condition", False), say=_param("text", "")),
 }
 #: Nodes whose output nothing takes: the engine collects them.
@@ -440,7 +444,8 @@ def _node_code(node: dict, scope: dict) -> str:
     if kind == "measure":
         return f"{got['edge']}.length({w.number(p['tolerance'])})"
     if kind == "area":
-        return f"_area({got['piece']}, {w.number(p['tolerance'])})"
+        return f"_area({got['piece']}, {w.number(p['tolerance'])}, "\
+               f"{w.condition(p['even_undrawn'])})"
     if kind == "along":
         if p["read"] not in ("x", "y", "dx", "dy"):
             raise _fail(where, f"{p['read']!r} is not one of ['x', 'y', 'dx', 'dy']")
@@ -596,7 +601,15 @@ def _marked(piece, marks):
     return _with(piece, internals=[*((piece or {}).get("internals") or []), *marks])
 
 
-def _area(piece, tolerance):
+def _asked(outputs, sets):
+    """The pieces to draw: all of them, those of a mode, or one asked for by name."""
+    return {**{part: [part] for part in outputs}, **sets}.get(
+        _param(lambda: target_piece, None), outputs)
+
+
+def _area(piece, tolerance, even_undrawn):
+    if piece is None or not even_undrawn and piece["name"] not in _WANTED:
+        return 0.0
     return fc.Piece(piece["name"], piece["edges"]).area(tolerance)
 
 
@@ -643,9 +656,8 @@ def _pattern(name, outputs, refusals, seams, materials, facts):
     for rule in refusals:
         _at(rule)
     pattern = fc.PatternSet(name)
-    asked = _param(lambda: target_piece, None)
     for part, node in outputs:
-        if asked in [p for p, _ in outputs] and part != asked:
+        if part not in _WANTED:
             continue
         piece = _at(node)
         if piece is not None:
@@ -667,6 +679,16 @@ def _pattern(name, outputs, refusals, seams, materials, facts):
 '''
 
 
+def _sets(value, outputs) -> dict[str, list[str]]:
+    """The pieces of each mode, or what is wrong with them."""
+    for row in value:
+        if not (isinstance(row, list) and len(row) == 2 and isinstance(row[0], str)
+                and isinstance(row[1], list) and row[1] and all(p in outputs for p in row[1])):
+            raise _fail("facts", f"a mode is [name, [piece, …]] with pieces the graph draws, "
+                                 f"not {row!r}")
+    return dict(value)
+
+
 def transpile(doc: dict, bindings: dict | None = None, source_name: str = "graph") -> str:
     """The program for a document the shared core has already checked."""
     if bindings:
@@ -680,20 +702,22 @@ def transpile(doc: dict, bindings: dict | None = None, source_name: str = "graph
         writer = _Writer(dict(scope), f"derived '{entry['id']}'")
         lines.append(f"_d_{entry['id']} = {writer.formula({'expr': entry['expr']})}")
         scope[entry["id"]] = f"_d_{entry['id']}"
-    nodes, collected, name = [], {kind: [] for kind in COLLECTED}, None
+    nodes, collected, name, sets = [], {kind: [] for kind in COLLECTED}, None, {}
+    outputs = [(part, node) for part, node in doc["outputs"].items()]
     for node in doc["nodes"]:
         nodes.append(f"    {node['id']!r}: lambda: {_node_code(node, scope)},")
         if node["type"] in COLLECTED:
             collected[node["type"]].append(node["id"])
         if node["type"] == "facts":
             name = (node.get("params") or {}).get("pattern") or name
-    outputs = [(part, node) for part, node in doc["outputs"].items()]
+            sets.update(_sets((node.get("params") or {}).get("sets") or [], doc["outputs"]))
     called = ", ".join(repr(collected[kind]) for kind in COLLECTED)
     return "\n".join([
         f'"""Drafted from {json.dumps(source_name)[1:-1]} by the soft graph engine '
         f'{ENGINE_VERSION}. Edit the graph, not this."""',
         "import math", "", "import fc", "", _HELPERS, "", *lines, "",
-        "_NODES = {", *nodes, "}", "",
+        "_NODES = {", *nodes, "}",
+        f"_WANTED = _asked({[part for part, _ in outputs]!r}, {sets!r})", "",
         f"result = _pattern({name or source_name!r}, {outputs!r}, {called})", ""])
 
 

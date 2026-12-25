@@ -346,7 +346,8 @@ class Drawing:
     def _area(self, about) -> str:
         piece = self.outline(about["of"])
         return self.node("area", f"{piece}_area", {"piece": piece},
-                         lambda w: self._tolerance(about["tol"]))
+                         lambda w: {**self._tolerance(about["tol"]),
+                                    **({"even_undrawn": True} if self.sum_all else {})})
 
     def _fit(self, about) -> str:
         tried, miss = about["unknown"].args[0], about["miss"]
@@ -716,17 +717,30 @@ def _count_all(d: Drawing, pattern):
 
 
 def document(r: Recorder, pattern, declared: dict, flags, title: str, reserved,
-             labels: Labels) -> dict:
+             labels: Labels, sets=(), sum_all=False) -> dict:
+    """``sets``: the pieces of each mode this graph also stands for. ``sum_all``: whether the
+    script counts the cloth of pieces such a mode leaves out."""
     d = Drawing(r, [*reserved, *declared], labels)
+    d.sum_all = sum_all
     d.flags = flags
     _count_all(d, pattern)
     try:
-        return _document(d, pattern, declared, title)
+        return _document(d, pattern, declared, title, sets)
     except Loose as exc:
         r.spread_out(exc.args[0])  # raises Restart
 
 
-def _document(d: Drawing, pattern, declared, title) -> dict:
+def piece_names(pattern) -> list[str]:
+    """The pieces a pattern can have, in order."""
+    out = []
+    for item in pattern.pieces.raw:
+        item = _when(item)[0]
+        name = (item.value if isinstance(item, Many) else item).name
+        out += [name] if name not in out else []
+    return out
+
+
+def _document(d: Drawing, pattern, declared, title, sets) -> dict:
     outputs = {}
     for item in pattern.pieces.raw:
         piece, when = _when(item)
@@ -775,7 +789,7 @@ def _document(d: Drawing, pattern, declared, title) -> dict:
         d.node("materials", "materials", {}, lines)
 
     def facts(w):
-        return {"pattern": pattern.name, "entries": [
+        return {"pattern": pattern.name, **({"sets": list(sets)} if sets else {}), "entries": [
             [list(path), d.value(w, value), *([w.condition(when)] if when is not None else [])]
             for path, value, when in d.facts(w, pattern.metadata)]}
     if not isinstance(pattern.name, str) or pattern.units != "mm":
@@ -796,4 +810,4 @@ def _document(d: Drawing, pattern, declared, title) -> dict:
     }
 
 
-__all__ = ["document"]
+__all__ = ["document", "piece_names"]
