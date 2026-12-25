@@ -362,7 +362,8 @@ class Wire:
             def put(point):
                 return [e(c.num(point[0]) + x), e(c.num(point[1]) + y)]
 
-            segments = [{k: [put(q) for q in v] if k == "through" else put(v)
+            segments = [{k: [put(q) for q in v] if k == "through" else
+                         [e(q) for q in v] if k == "radii" else put(v)
                          for k, v in s.items()} for s in self.data["segments"]]
             return c.node("profile_path", {"segments": segments, "plane": plane}), []
         if self.kind in ("slot", "ellipse"):

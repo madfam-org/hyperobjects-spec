@@ -270,7 +270,8 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
     safe.update(float=Float, int=Int, min=extreme("min"), max=extreme("max"), sum=total,
                 range=counted, round=rounded, bool=Bool, str=Text, print=lambda *a, **k: None,
                 __import__=load, __build_class__=builtins.__build_class__)
-    return surround({"__builtins__": safe, "__name__": "__cartridge__", "cq": cadquery, "math": maths,
+    return surround({
+            "__builtins__": safe, "__name__": "__cartridge__", "cq": cadquery, "math": maths,
             "target_part": part, "__named__": named, "__try__": attempt,
             "__fork__": branches.fork, "__pick__": branches.pick, "__in__": branches.among,
             "__both__": branches.both, "__either__": branches.either,
@@ -591,6 +592,10 @@ def settings_of(tracer: Tracer, manifest: dict, samples: list[dict]) -> tuple[di
                 out[name] = Typed(tracer, name, p["default"], trim)
                 declared[name] = {"default": p["default"], "measure": "length"}
                 continue
+            # An old preset may still give the place of the word in the list; so may a graph.
+            values = [words[int(v)] if isinstance(v, (int, float)) and not isinstance(v, bool)
+                      and 0 <= v < len(words) and v == int(v) and v not in words else v
+                      for v in values]
             words += [w for w in dict.fromkeys(values) if w not in words]
             if not all(isinstance(w, str) for w in words):
                 raise Unsupported(f"a {p.get('type')} setting of words and numbers")

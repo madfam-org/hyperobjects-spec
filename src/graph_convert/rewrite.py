@@ -13,6 +13,7 @@ Four changes, none of which alters what a branch computes:
 from __future__ import annotations
 
 import ast
+import hashlib
 
 _CHANGES = frozenset({"append", "extend", "insert", "pop", "remove", "sort", "reverse", "clear"})
 
@@ -235,6 +236,24 @@ def _tidy(body, loop):
     return out
 
 
+#: Functions of the commons' shared hardware file that a library node stands for, by the hash
+#: of their text without the comment on top. Another function of the same name is left alone.
+KNOWN = {"bar_corners": "c0f2a5e8428a9ee7", "bent_bar": "3504f9b5839fe687"}
+
+
+def _is_known(node) -> bool:
+    if not isinstance(node, ast.FunctionDef) or node.name not in KNOWN:
+        return False
+    plain = [n for n in node.body if not (isinstance(n, ast.Expr)
+                                          and isinstance(n.value, ast.Constant))]
+    text = "\n".join([ast.unparse(node.args), *map(ast.unparse, plain)])
+    return hashlib.sha256(text.encode()).hexdigest()[:16] == KNOWN[node.name]
+
+
 def rewrite(source: str, name: str):
-    tree = Rewriter().visit(ast.parse(source))
+    tree = ast.parse(source)
+    tree.body = [ast.Assign([ast.Name(n.name, ast.Store())],
+                            ast.Name(f"__known_{n.name}__", ast.Load()))
+                 if _is_known(n) else n for n in tree.body]
+    tree = Rewriter().visit(tree)
     return compile(ast.fix_missing_locations(tree), name, "exec")

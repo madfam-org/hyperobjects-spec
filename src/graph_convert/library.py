@@ -12,17 +12,26 @@ from __future__ import annotations
 import json
 import math
 from types import SimpleNamespace
+from typing import NamedTuple
 
 import numpy as np
 
+from .loops import Many, unfolded
 from .shapes import Canvas, Frame, Shape, Wire
-from .symbolic import Num, Unsupported, call, constant_value, expr_of
+from .symbolic import Expr, Num, Unroll, Unsupported, call, constant_value, expr_of
 
 #: Fonts the engine may be asked for, by the family a script names.
 FONTS = {"Liberation Sans", "Arial", "DejaVu Sans"}
 
 
 # ── Lettering a visitor types ─────────────────────────────────────────────────
+
+class Station(NamedTuple):
+    """Where a bent bar passes, and its size there."""
+
+    at: tuple
+    size: tuple
+
 
 class Typed:
     """A free-text setting. What a script reads off it is its length, and the text itself."""
@@ -281,11 +290,31 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
 
     plain_sweep = Workplane.sweep
 
+    def square_to(self, helix):
+        """Round outlines swept along a helix from a plane square to it, or None."""
+        wires, size = self.wires, getattr(helix, "size", None)
+        if not size or not any(op[0] == "r" for op in self.frame.ops) or len(wires) != 1 \
+                or wires[0].kind != "circle" or not c.is_zero(wires[0].x) \
+                or not c.is_zero(wires[0].y):
+            return None
+        for at in np.flatnonzero(t.mask)[:12]:
+            radius, pitch = size["radius"].vals[at], size["pitch"].vals[at]
+            stands, ahead = matrix(self.frame.ops, at), np.array([0, 2 * math.pi * radius, pitch])
+            if not np.allclose(stands[:3, 3], [radius, 0, 0], atol=1e-9) or not np.allclose(
+                    stands[:3, 2], ahead / np.linalg.norm(ahead), atol=1e-9):
+                return None
+        drawn = c.node("profile_circle", {
+            "r": c.e(wires[0].data["r"]), "x": size["radius"], "y": c.e(0), "plane": "XZ"})
+        return c.node("sweep_helix", {**size, "square": True}, {"profile": drawn})
+
     def sweep(self, path, multisection=False, sweepAlongWires=None, makeSolid=True,  # noqa: N803
               isFrenet=False, combine=True, clean=True, transition="right",  # noqa: N803
               normal=None, auxSpine=None, **more):  # noqa: N803
         inner = path.path if isinstance(path, Workplane) else path
         if not isinstance(inner, (Wire3, dict)):
+            square = None if multisection or not isFrenet else square_to(self, inner)
+            if square is not None:
+                return self._combine(square, combine)
             return plain_sweep(self, path, multisection, sweepAlongWires, makeSolid, isFrenet,
                                combine, clean)
         if multisection or normal or auxSpine or more or not makeSolid:
@@ -302,7 +331,13 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
             up = base[:3, 2]
             section = np.c_[np.cross(up, ahead), up]
             begin = (base @ [u, v, 0, 1])[:3]
-            if not np.allclose(stands[:3, 3], begin, atol=1e-7):
+            # The kernel slides a section drawn further along a straight start back to it.
+            gap = stands[:3, 3] - begin
+            along = gap @ ahead
+            straight = 0 if set(after) != {"to"} else math.hypot(
+                value(after["to"][0], at) - u, value(after["to"][1], at) - v)
+            if not np.allclose(gap, along * ahead, atol=1e-7) or not \
+                    -1e-7 <= along <= straight + 1e-7:
                 raise Unsupported("a section that is not drawn about the path's start")
             how = section.T @ stands[:3, :2]
             if not np.allclose(np.abs(stands[:3, 2] @ ahead), 1, atol=1e-7):
@@ -389,8 +424,10 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
 
         @staticmethod
         def makeFromWires(outer, inner=()):  # noqa: N802
+            if isinstance(outer, Wire) and not inner:
+                return outer
             if inner or not isinstance(outer, Wire3):
-                raise Unsupported("a face with a hole or a round edge")
+                raise Unsupported("a face with a hole")
             return Face3(outer.corners())
 
     class Shell3:
@@ -484,7 +521,8 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
         return Wire("path", {"segments": segments}).on(frame)
 
     def extrude_linear(face, *rest, **more):
-        if not isinstance(face, (Wire, Wire3)) or len(rest) < 2 or rest[0] or more:
+        if not isinstance(face, (Wire, Wire3)) or not rest or (len(rest) > 1 and rest[0]) \
+                or more:
             raise Unsupported("Solid.extrudeLinear")
         wire = on_plane(face) if isinstance(face, Wire3) else face
         along = Vector(rest[-1])
@@ -548,6 +586,22 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
         path = self.path or {"start": start, "segments": []}
         step = {"through": points[:-1], "to": points[-1]}
         return self._next(pen=points[-1], stack=[], picked=None, path={
+            "start": path["start"], "segments": [*path["segments"], step]})
+
+    def ellipse_arc(self, x_radius, y_radius, angle1=360, angle2=360, rotation_angle=0, sense=1,
+                    forConstruction=False, startAtCurrent=True, makeWire=False):  # noqa: N803
+        ends = [constant_value(c.e(v)) for v in (angle1, angle2)]
+        if None in ends or rotation_angle or sense != 1 or forConstruction or not startAtCurrent \
+                or makeWire or not 0 < ends[1] - ends[0] <= 360:
+            raise Unsupported("an ellipse's arc that is not a plain one")
+        start = self._at()
+        reach = [(c.num(x_radius) * round(math.cos(math.radians(a)), 15),
+                  c.num(y_radius) * round(math.sin(math.radians(a)), 15)) for a in ends]
+        centre = tuple(c.num(p - q) for p, q in zip(start, reach[0], strict=True))
+        to = tuple(c.num(p + q) for p, q in zip(centre, reach[1], strict=True))
+        path = self.path or {"start": start, "segments": []}
+        step = {"centre": centre, "radii": (c.num(x_radius), c.num(y_radius)), "to": to}
+        return self._next(pen=to, stack=[], picked=None, path={
             "start": path["start"], "segments": [*path["segments"], step]})
 
     def _ahead(self):
@@ -638,6 +692,131 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
             params["if_possible"] = True
         return self._with(c.node(kind, params, {"shape": shape}))
 
+    # ── a list of points as long as a setting says ────────────────────────────
+    def swapped(expr, old, new):
+        """``expr`` with ``new`` wherever it reads ``old``."""
+        if expr is old:
+            return new
+        if not expr.loops & old.loops:
+            return expr
+        return t.table.make(expr.op, *(swapped(a, old, new) if isinstance(a, Expr) else a
+                                       for a in expr.args))
+
+    def as_row(items):
+        """(count, counter, the numbers of one item as formulas in it) for a whole list."""
+        pieces = list(unfolded(items))
+        loops = frozenset().union(*(i.loops for _, turns in pieces for _, i in turns))
+        if any(len(turns) > 1 for _, turns in pieces) or loops & {
+                name for i in t.live for name in i.loops}:
+            raise Unroll(loops)
+        if len(pieces) == 1:
+            (value, ((count, index),)), = pieces
+            return count, index, [expr_of(t, v) for v in value]
+        one = t.table.num(1)
+        ends, total = [], c.num(0)
+        for _, turns in pieces:
+            total = total + Num(t, turns[0][0] if turns else one)
+            ends.append(total)
+        site = "row." + ".".join(sorted(loops))
+        if site in t.unrolled:
+            raise Unroll(loops)
+        index = c.loop.index(site, total.e)
+        out = None
+        for (value, turns), end in reversed(list(zip(pieces, ends, strict=True))):
+            here = [expr_of(t, v) for v in value]
+            if turns:
+                (count, old), = turns
+                own = expr_of(t, Num(t, index) - (end - Num(t, count)))
+                here = [swapped(v, old, own) for v in here]
+            out = here if out is None else [
+                t.table.make("if", t.table.make("<", index, end.e), a, b)
+                for a, b in zip(here, out, strict=True)]
+        return total.e, index, out
+
+    class RowPath(dict):
+        """An outline given by a formula, waiting to be closed."""
+
+        def __init__(self, loops, wire):
+            super().__init__(row=wire)
+            self.loops = loops
+
+        def __missing__(self, _):
+            raise Unroll(self.loops)
+
+    def row_wire(self, items, smooth):
+        count, index, spot = as_row(items)
+        first = [swapped(v, index, t.table.num(0)) for v in spot]
+        last = [swapped(v, index, expr_of(t, Num(t, count) - 1)) for v in spot]
+        gap = max(np.abs(a.vals - b.vals)[t.mask].max() for a, b in zip(first, last, strict=True))
+        if gap < 1e-9:
+            count = expr_of(t, Num(t, count) - 1)
+        wire = Wire("series", {"count": count, "index": index, "spot": spot, "smooth": smooth})
+        return self._next(path=RowPath(index.loops, wire), pen=None, stack=[], picked=None)
+
+    plain_polyline, plain_close = Workplane.polyline, Workplane.close
+
+    def polyline(self, points, forConstruction=False, includeCurrent=False):  # noqa: N803
+        if isinstance(points, Many) and not forConstruction and not includeCurrent:
+            return row_wire(self, points, False)
+        return plain_polyline(self, points, forConstruction, includeCurrent)
+
+    def close(self):
+        if isinstance(self.path, RowPath):
+            return self._next(wires=[*self.wires, self.path["row"]], path=None, pen=None,
+                              stack=[])
+        return plain_close(self)
+
+    plain_profile, plain_points = Wire.profile, Wire.points
+
+    def series_profile(self, canvas, plane):
+        if self.kind != "series":
+            return plain_profile(self, canvas, plane)
+        d, turned = self.data, not c.is_zero(self.angle)
+        x, y = (0, 0) if turned else (self.x, self.y)
+        if turned and plane != "XY":
+            raise Unsupported("a turned outline on an upright plane")
+        drawn = c.node("profile_series", {
+            "count": d["count"], "x": expr_of(t, Num(t, d["spot"][0]) + x),
+            "y": expr_of(t, Num(t, d["spot"][1]) + y), "smooth": d["smooth"], "plane": plane},
+            turns=d["index"].loops)
+        return drawn, [("t", (self.x, self.y, 0)), ("r", "z", self.angle)] if turned else []
+
+    def series_points(self, canvas, at):
+        if self.kind != "series":
+            return plain_points(self, canvas, at)
+        d = self.data
+        many = int(d["count"].vals[at])
+        spots = [[swapped(v, d["index"], t.table.num(k)).vals[at] for v in d["spot"]]
+                 for k in range(0, many, max(1, many // 48))]
+        turn = math.radians(value(self.angle, at))
+        x, y = np.array(spots, dtype=float).T
+        return np.c_[x * math.cos(turn) - y * math.sin(turn) + value(self.x, at),
+                     x * math.sin(turn) + y * math.cos(turn) + value(self.y, at)]
+
+    Wire.profile, Wire.points = series_profile, series_points
+
+    # ── a flat bar bent round Z, as the commons' clock springs are drawn ──────
+    def bar_corners(radius, degrees, z, wide, high):
+        return Station((radius, degrees, z), (wide, high))
+
+    def bent_bar(stations):
+        if not isinstance(stations, Many):
+            raise Unsupported("a bent bar with few stations")
+        pieces = list(unfolded(stations))
+        if len(pieces) != 1 or not isinstance(pieces[0][0], Station):
+            raise Unsupported("a bent bar of several pieces")
+        station, turns = pieces[0]
+        if len(turns) != 1:
+            raise Unroll(i.loops for _, i in turns)
+        (count, index), = turns
+        size = [expr_of(t, v) for v in station.size]
+        if any(v.loops & index.loops for v in size):
+            raise Unsupported("a bent bar that gets thicker")
+        radius, angle, z = (expr_of(t, v) for v in station.at)
+        return Workplane(obj=Solid(c.node("bent_bar", {
+            "count": count, "radius": radius, "angle": angle, "z": z, "wide": size[0],
+            "high": size[1]}, turns=index.loops)))
+
     # ── outlines ──────────────────────────────────────────────────────────────
     class Outlines(list):
         """The outlines waiting on a workplane, which a script also calls as ``wires()``."""
@@ -657,12 +836,39 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
     def keep_outlines(self, wires):
         self.__dict__["drawn"] = wires
 
+    plain_val = Workplane.val
+
+    def val(self):
+        if len(self.wires) == 1 and not self.picked and not any(
+                isinstance(s, Shape) for s in self.stack):
+            wire = self.wires[0]
+            return wire if wire.frame is not None else wire.on(self.frame)
+        return plain_val(self)
+
     plain_add = Workplane.add
 
     def add(self, obj):
         if isinstance(obj, Workplane) and obj.wires and not obj.stack:
             return self._next(wires=[*self.wires, *obj.wires])
         return plain_add(self, obj)
+
+    def mitred(points, d):
+        """The corners of a straight-sided outline, each side moved out by ``d``."""
+        spots = np.array([[expr_of(t, v).vals[t.mask] for v in p] for p in points])
+        x, y = spots[:, 0], spots[:, 1]
+        turn = np.sign((x * np.roll(y, -1, 0) - y * np.roll(x, -1, 0)).sum(0))
+        if len(set(turn)) != 1:
+            raise Unsupported("an offset outline that turns over")
+        out, sides = [], []
+        for a, b in zip(points, [*points[1:], points[0]], strict=True):
+            dx, dy = c.num(b[0]) - a[0], c.num(b[1]) - a[1]
+            long = call(t, "hypot", dx, dy)
+            sides.append((dy / long * float(turn[0]), dx / long * -float(turn[0])))
+        for at, (px, py) in enumerate(points):
+            (ax, ay), (bx, by) = sides[at - 1], sides[at]
+            reach = d / (ax * bx + ay * by + 1)
+            out.append((c.num(px) + (ax + bx) * reach, c.num(py) + (ay + by) * reach))
+        return out
 
     def offset2d(self, d, kind="arc", forConstruction=False):  # noqa: N803
         d, out = c.num(d), []
@@ -676,6 +882,8 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
             elif wire.kind == "polygon" and (inward or kind == "intersection"):
                 data["diameter"] = c.num(data["diameter"]) + d * (
                     2 / math.cos(math.pi / data["sides"]))
+            elif wire.kind == "polyline" and kind == "intersection":
+                data["points"] = mitred(data["points"], d)
             else:
                 raise Unsupported(f"an offset {wire.kind}")
             out.append(Wire(wire.kind, data, wire.x, wire.y, wire.angle).on(wire.frame))
@@ -684,8 +892,8 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
     class Sketch:
         """One plain outline, its corners rounded or not."""
 
-        def __init__(self, kind=None, data=None, rounded=0):
-            self.kind, self.data, self.rounded = kind, data, rounded
+        def __init__(self, kind=None, data=None, rounded=0, at=(0, 0, 0)):
+            self.kind, self.data, self.rounded, self.at = kind, data, rounded, at
 
         def rect(self, w, h, angle=0, mode="a", tag=None):
             if self.kind or angle or mode != "a":
@@ -705,7 +913,14 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
         def fillet(self, d):
             if self.kind != "rect":
                 raise Unsupported("a rounded sketch that is not a rectangle")
-            return Sketch(self.kind, self.data, d)
+            return Sketch(self.kind, self.data, d, self.at)
+
+        def moved(self, *where):
+            return Sketch(self.kind, self.data, self.rounded, placed(self.at, *where))
+
+        @property
+        def _faces(self):
+            return OneFace(self)
 
         def reset(self):
             return self
@@ -720,6 +935,39 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
                 return Wire(self.kind, self.data)
             return rounded_rect(self.data["w"], self.data["d"], self.rounded)
 
+        def outline(self):
+            return self.wire().on(Frame(c).shift(*self.at))
+
+    def placed(at, where, *more):
+        if more or any(op[0] != "t" for op in where.frame.ops):
+            raise Unsupported("a turned sketch")
+        for op in where.frame.ops:
+            at = [c.num(a) + b for a, b in zip(at, op[1], strict=True)]
+        return at
+
+    def shifted(self, vec):
+        """An outline carried along in space, as a script does before a blend."""
+        if self.frame is None or any(op[0] != "t" for op in self.frame.ops):
+            raise Unsupported("moving an outline on a turned plane")
+        return self.on(self.frame.shift(*Vector(vec)))
+
+    Wire.translate = shifted
+
+    class OneFace:
+        """The one face of a sketch, asked for its outline."""
+
+        def __init__(self, sketch):
+            self.sketch = sketch
+
+        def Faces(self):  # noqa: N802
+            return [self]
+
+        def Wires(self):  # noqa: N802
+            return [self.outerWire()]
+
+        def outerWire(self):  # noqa: N802
+            return self.sketch.outline()
+
     def rounded_rect(w, d, r):
         x, y, r = c.num(w) / 2, c.num(d) / 2, c.num(r)
         k = r * (1 - math.sqrt(0.5))
@@ -731,7 +979,10 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
         return Wire("path", {"segments": segments})
 
     def place_sketch(self, *sketches):
-        wires = [s.wire().on(self.frame) for s in sketches]
+        if len(sketches) > 1:
+            return self._next(wires=[s.wire().on(self.frame.shift(*s.at)) for s in sketches],
+                              stack=[], picked=None)
+        wires = [s.wire().on(self.frame.shift(*s.at)) for s in sketches]
         return self._next(wires=[*self.wires, *wires], stack=[], picked=None)
 
     # ── how far a shape reaches, whatever way it leans ────────────────────────
@@ -962,14 +1213,47 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
 
     BasePlane.__init__ = leaning
 
+    def carried(ops, spot, shifts=True):
+        """A point (or, without ``shifts``, a direction) of a frame as it stands in the world."""
+        x, y, z = (c.num(v) for v in spot)
+        for op in reversed(ops):
+            if op[0] == "t":
+                if shifts:
+                    x, y, z = (c.num(a) + b for a, b in zip((x, y, z), op[1], strict=True))
+            elif op[0] == "p":
+                x, y, z = (x, -z, y) if op[1] == "XZ" else (z, x, y)
+            else:
+                turn = "xyz".index(op[1])
+                spun = [x, y, z]
+                one, two = (turn + 1) % 3, (turn + 2) % 3
+                plain = constant_value(c.e(op[2]))
+                if plain is not None and plain % 90 == 0:
+                    cos, sin = ((1, 0), (0, 1), (-1, 0), (0, -1))[int(plain // 90) % 4]
+                else:
+                    around = c.num(op[2]) * (math.pi / 180)
+                    cos, sin = call(t, "cos", around), call(t, "sin", around)
+                p, q = spun[one], spun[two]
+                spun[one], spun[two] = p * cos - q * sin, p * sin + q * cos
+                x, y, z = (c.num(v) for v in spun)
+        return Vector(x, y, z)
+
+    BasePlane.toWorldCoords = lambda self, spot: carried(
+        self.frame.ops, (*tuple(spot), 0)[:3])
+    for _name, _way in (("xDir", (1, 0, 0)), ("yDir", (0, 1, 0)), ("zDir", (0, 0, 1))):
+        setattr(BasePlane, _name, property(
+            lambda self, _way=_way: carried(self.frame.ops, _way, shifts=False)))
+
     # ── putting it together ───────────────────────────────────────────────────
     for name, made in {"text": text, "sweep": sweep, "twistExtrude": twist, "rotate": rotate,
                        "radiusArc": radius_arc, "spline": spline, "_pick": pick,
+                       "ellipseArc": ellipse_arc,
                        "tangentArcPoint": tangent_arc, "_finish": finish}.items():
         setattr(Workplane, name, made)
     Workplane.wires = property(outlines, keep_outlines)
     Workplane.add, Workplane.offset2D, Workplane.placeSketch = add, offset2d, place_sketch
-    Workplane.toPending = lambda self: self
+    Workplane.toPending, Workplane.val = lambda self: self, val
+    Workplane.polyline, Workplane.close = polyline, close
+    cq.known = {"bar_corners": bar_corners, "bent_bar": bent_bar}
     cq.Sketch = Sketch
     Solid.rotate = rotate_solid
     Solid.scale = lambda self, factor: Solid(
@@ -1029,6 +1313,8 @@ def surround(environment: dict, settings: dict, part: str) -> dict:
 
     built["__import__"], built["len"] = imported, length
     environment["__name__"] = "__main__"
+    for name, stand_in in environment["cq"].known.items():
+        environment[f"__known_{name}__"] = stand_in
     return environment
 
 

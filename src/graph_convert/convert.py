@@ -81,7 +81,8 @@ def _lost(manifest: dict, doc: dict) -> set[str]:
     for mode in manifest["modes"]:
         for p in manifest.get("parameters") or []:
             scope = p.get("modes") or p.get("visible_in_modes")
-            if p["id"] not in ("target_part", "fn") and (not scope or mode["id"] in scope):
+            if p["id"] not in ("target_part", "fn") and not p.get("intentionally_unused") \
+                    and (not scope or mode["id"] in scope):
                 out.add(p["id"])
     return out - set(doc["parameters"])
 
