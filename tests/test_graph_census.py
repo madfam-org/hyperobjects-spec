@@ -17,7 +17,7 @@ import pytest
 from graph_census.census import STATUSES, census, summarise
 from graph_census.cli import main
 from graph_census.gate import gate_problems, waiting_list
-from graph_census.sweep import settings, sweep
+from graph_census.sweep import _exported, mesh_problem, settings, sweep
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -280,6 +280,26 @@ def test_settings_the_cartridge_refuses_are_counted_and_not_compared(tmp_path):
         {"rule": "bore < 20", "severity": "error", "message": {"en": "Too wide"}}])), samples=0)
     assert report.ok, report.failures
     assert (report.compared, report.refused) == (4, 1)
+
+
+def test_two_bodies_that_touch_along_a_line_are_not_printable(tmp_path):
+    cq = pytest.importorskip("cadquery")
+    box = cq.Workplane().box(10, 10, 10)
+    corner = box.union(box.translate((10, 10, 0)))
+    assert "non-manifold" in mesh_problem(_exported(corner, tmp_path / "corner.stl"))
+    assert mesh_problem(_exported(box, tmp_path / "box.stl")) is None
+
+
+@pytest.mark.parametrize("script_too", [False, True])
+def test_a_mesh_only_the_graph_breaks_fails_the_sweep(tmp_path, monkeypatch, script_too):
+    """Equal solids with an open mesh: the graph's fault, unless the script's is open as well."""
+    pytest.importorskip("cadquery")
+    broken = {"graph.stl", "script.stl"} if script_too else {"graph.stl"}
+    monkeypatch.setattr("graph_census.sweep.mesh_problem",
+                        lambda stl: "not watertight" if stl.name in broken else None)
+    report = sweep(commons(tmp_path), samples=0)
+    assert report.ok is script_too
+    assert all("only the graph's mesh is unprintable" in f.detail for f in report.failures)
 
 
 def test_no_graph_beside_a_script_is_not_a_pass(tmp_path):

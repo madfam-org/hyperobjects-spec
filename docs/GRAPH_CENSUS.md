@@ -67,5 +67,11 @@ fall to a third or less from one to the other. A polygon's error does that. A wr
 not. Surface area is left out, because OpenSCAD can keep the wall between two bodies that touch.
 Set `OPENSCADPATH` to the folder with the libraries the script uses.
 
+**The mesh.** Equal solids are not enough. Where two bodies only touch along a line, OpenSCAD
+writes two closed meshes, and the exact solid writes one that is not closed and cannot be printed.
+So a graph's STL must also pass the mesh bar of `y4d-spec check --render` wherever its script's
+does. When it fails for that reason, look at the script first: a contact with no thickness is
+usually a fault in the design.
+
 This is the only comparison an OpenSCAD-only cartridge has: `--parity` does not pair
 (openscad, graph).

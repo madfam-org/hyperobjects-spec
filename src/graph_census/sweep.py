@@ -19,6 +19,10 @@ equality is out of reach by construction. There the sweep builds the facets twic
 ``COARSE`` and ``FINE`` segments, and asks that the gap to the graph be small and shrink
 as the square of the facet count, which is what a circle's polygon error does and what a
 wrong dimension does not.
+
+The same solid can still be unprintable. Where two bodies only touch along a line, OpenSCAD
+writes two closed meshes and the exact solid writes one that is not closed. So each graph's
+STL also has to pass the keystone's mesh bar wherever its script's STL does.
 """
 
 from __future__ import annotations
@@ -247,6 +251,20 @@ def compare_facets(script: Path, values: dict, render_mode: int, shape, scratch:
     return max(close for _, close in gaps.values()), problems
 
 
+# ── The mesh somebody prints ──────────────────────────────────────────────────
+
+def mesh_problem(stl: Path) -> str | None:
+    """What the keystone's mesh bar says against an STL, or None when it passes."""
+    check = geometry._judge_stl(str(stl), mode="", part="", preset=None, printability=False)
+    return None if check.ok else check.problems[0]
+
+
+def _exported(shape, stl: Path) -> Path:
+    stl.unlink(missing_ok=True)
+    geometry._export_stl(shape, str(stl))
+    return stl
+
+
 # ── One cartridge ─────────────────────────────────────────────────────────────
 
 def _sources(directory: Path, mode: dict) -> tuple[Path | None, Path | None]:
@@ -313,6 +331,11 @@ def _one(report, mode, part, label, values, script, compiled, render_mode, scrat
     else:
         worst, problems = verdict
         report.worst = max(report.worst, worst)
+        said = mesh_problem(_exported(graph, scratch / "graph.stl"))
+        # A CadQuery script's solid is exported the same way; OpenSCAD's STL is already there.
+        if said and not mesh_problem(scratch / "script.stl" if script.suffix == ".scad"
+                                     else _exported(solid, scratch / "script.stl")):
+            problems = [*problems, f"only the graph's mesh is unprintable: {said}"]
     if problems:
         report.failures.append(Outcome(mode, part, label, False, "; ".join(problems), values))
 
