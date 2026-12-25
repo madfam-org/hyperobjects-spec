@@ -32,7 +32,8 @@ import os
 import random
 import subprocess
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from multiprocessing import get_context
 from pathlib import Path
 
 from y4d_spec import geometry
@@ -340,6 +341,26 @@ def _one(report, mode, part, label, values, script, compiled, render_mode, scrat
         report.failures.append(Outcome(mode, part, label, False, "; ".join(problems), values))
 
 
+def _guarded(work) -> SweepReport:
+    """A graph that cannot even be read is one more difference, not the end of the run."""
+    try:
+        return sweep(*work)
+    except Exception as exc:  # noqa: BLE001 - reported, and it fails the sweep
+        report = SweepReport(Path(work[0]).name)
+        report.failures.append(Outcome("", "", "reading", False,
+                                       f"{type(exc).__name__}: {exc}"[:300], {}))
+        return report
+
+
+def _reports(work, jobs: int):
+    if jobs < 2 or len(work) < 2:
+        yield from map(_guarded, work)
+        return
+    # A fresh process for each: the CAD kernel does not give its memory back.
+    with get_context("spawn").Pool(jobs, maxtasksperchild=1) as pool:
+        yield from pool.imap_unordered(_guarded, work)
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
@@ -348,10 +369,15 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("cartridges", nargs="+", type=Path)
     parser.add_argument("--samples", type=int, default=12, help="random settings per mode")
     parser.add_argument("--mode", action="append", help="only this mode (repeatable)")
+    parser.add_argument("--jobs", type=int, default=1, help="cartridges to sweep at once")
+    parser.add_argument("--log", type=Path, help="add one JSON line per cartridge to this file")
     args = parser.parse_args(argv)
     bad = 0
-    for directory in args.cartridges:
-        r = sweep(directory, args.samples, set(args.mode or ()) or None)
+    work = [(d, args.samples, set(args.mode or ()) or None) for d in args.cartridges]
+    for r in _reports(work, args.jobs):
+        if args.log:
+            with args.log.open("a", encoding="utf-8") as log:
+                log.write(json.dumps({"slug": r.slug, "ok": r.ok, **asdict(r)}) + "\n")
         verdict = "SAME" if r.ok else ("NOTHING TO COMPARE" if not r.compared else "DIFFERENT")
         print(f"{verdict:<10} {r.slug}: {r.compared} compared in {len(r.modes)} modes, "
               f"{len(r.failures)} differ, {r.refused} refused by the cartridge's own rules, "
