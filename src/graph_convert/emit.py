@@ -67,7 +67,8 @@ class Formulas:
             self.parameters.add(expr.args[0])
             return expr.args[0]
         # `min` and `max` write each side twice, so a side worth a name gets one here.
-        named = expr.hint is not None or expr.uid in self.doubled or (self.used[expr.uid] > 2 and expr.size > 5)
+        named = expr.hint is not None or expr.uid in self.doubled \
+            or (self.used[expr.uid] > 2 and expr.size > 5)
         level, body = self._body(expr)
         if named or len(body) > MAX_TEXT or expr.size > MAX_SIZE:
             if not (len(body) > MAX_TEXT and op in COMPARISONS and not named):

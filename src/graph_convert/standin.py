@@ -702,7 +702,8 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
             # The engine turns about the world axis itself, and always the positive way.
             offset = start[0] if axis == "y" else start[1]
             shift = (offset, 0, 0) if axis == "y" else (0, offset, 0)
-            back = {"XY": shift, "XZ": (shift[0], 0, shift[1]), "YZ": (0, shift[0], shift[1])}[plane]
+            back = {"XY": shift, "XZ": (shift[0], 0, shift[1]),
+                    "YZ": (0, shift[0], shift[1])}[plane]
             for outer, holes in self._wires():
                 parts = []
                 for wire in (outer, *holes):

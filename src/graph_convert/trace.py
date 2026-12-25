@@ -20,25 +20,76 @@ class Restart(BaseException):
 
 
 class Choice:
-    """A setting picked from a list of words: one branch for each word it can be."""
+    """A setting picked from a list of words. Asking which word it is makes a formula."""
 
     def __init__(self, tracer, expr, words):
         self.t, self.e, self.words = tracer, expr, words
 
     def word(self) -> str:
+        """The word itself, one run of the script for each it can be."""
         return self.words[Num(self.t, self.e).concrete()]
+
+    def __eq__(self, other):
+        if other not in self.words:
+            return False
+        at = self.t.table.num(self.words.index(other))
+        return Num(self.t, self.t.table.make("==", self.e, at))
+
+    def __ne__(self, other):
+        if other not in self.words:
+            return True
+        at = self.t.table.num(self.words.index(other))
+        return Num(self.t, self.t.table.make("!=", self.e, at))
+
+    def _respelled(self, how):
+        words = [getattr(w, how)() for w in self.words]
+        return self if words == self.words else type(self)(self.t, self.e, words)
+
+    def lower(self):
+        return self._respelled("lower")
+
+    def upper(self):
+        return self._respelled("upper")
+
+    def strip(self):
+        return self._respelled("strip")
 
     def __str__(self):
         return self.word()
 
-    def __eq__(self, other):
-        return self.word() == other
+    def __format__(self, spec):
+        return format(self.word(), spec)
 
     def __hash__(self):
         return hash(self.word())
 
     def __getattr__(self, name):
         return getattr(self.word(), name)
+
+
+class Flag(Choice):
+    """What ``str()`` makes of a checkbox: the word False or the word True."""
+
+    def __eq__(self, other):
+        if other not in self.words:
+            return False
+        flag = Num(self.t, self.e)
+        return flag if self.words.index(other) else _not(self.t, flag)
+
+    def __ne__(self, other):
+        same = self == other
+        return _not(self.t, same) if isinstance(same, Num) else not same
+
+    __hash__ = Choice.__hash__
+
+
+def _not(tracer, value: Num) -> Num:
+    flip = {"<": ">=", ">=": "<", ">": "<=", "<=": ">", "==": "!=", "!=": "=="}
+    if value.e.op in flip:
+        return Num(tracer, tracer.table.make(flip[value.e.op], *value.e.args))
+    if value.e.op == "!":
+        return Num(tracer, value.e.args[0])
+    return Num(tracer, tracer.table.make("!", value.e))
 
 
 def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> dict:
@@ -95,11 +146,22 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
         return round(value, digits) if digits is not None else (
             call(t, "round", value) if isinstance(value, Num) else round(value))
 
-    def truth(value=False):
-        return value if isinstance(value, Num) else bool(value)
+    class Bool(metaclass=_Number):
+        real = bool
 
-    def text(value=""):
-        return value.word() if isinstance(value, Choice) else str(value)
+        def __new__(cls, value=False):
+            return value if isinstance(value, Num) else bool(value)
+
+    class _Word(type):
+        def __instancecheck__(cls, value):
+            return isinstance(value, (str, Choice))
+
+    class Text(metaclass=_Word):
+        def __new__(cls, value=""):
+            if isinstance(value, Num) and value.e.op == "var" \
+                    and value.e.args[0] in settings["__flags__"]:
+                return Flag(t, value.e, ["False", "True"])
+            return value if isinstance(value, Choice) else str(value)
 
     def wrap(name, spelled=None):
         real = getattr(math, name)
@@ -156,12 +218,13 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
     for name in ("open", "eval", "exec", "compile", "input", "breakpoint"):
         safe.pop(name, None)
     safe.update(float=Float, int=Int, min=extreme("min"), max=extreme("max"), sum=total,
-                range=counted, round=rounded, bool=truth, str=text, print=lambda *a, **k: None,
+                range=counted, round=rounded, bool=Bool, str=Text, print=lambda *a, **k: None,
                 __import__=load, __build_class__=builtins.__build_class__)
     return {"__builtins__": safe, "__name__": "__cartridge__", "cq": cadquery, "math": maths,
-            "target_part": part, "__named__": named, "__try__": attempt, "__fork__": branches.fork, "__pick__": branches.pick,
-            "__both__": branches.both, "__either__": branches.either, "__not__": branches.negate,
-            **settings}
+            "target_part": part, "__named__": named, "__try__": attempt,
+            "__fork__": branches.fork, "__pick__": branches.pick, "__in__": branches.among,
+            "__both__": branches.both, "__either__": branches.either,
+            "__not__": branches.negate, **settings}
 
 
 # ── Branches inside a run ─────────────────────────────────────────────────────
@@ -222,10 +285,12 @@ class _Branches:
     def negate(self, value):
         if not isinstance(value, Num):
             return not value
-        flip = {"<": ">=", ">=": "<", ">": "<=", "<=": ">", "==": "!=", "!=": "=="}
-        if value.e.op in flip:
-            return Num(self.t, self.t.table.make(flip[value.e.op], *value.e.args))
-        return Num(self.t, self.t.table.make("!", value.e))
+        return _not(self.t, value)
+
+    def among(self, value, options):
+        if not isinstance(value, Choice):
+            return value in options
+        return self.either(*((lambda o=o: value == o) for o in options))
 
 
 class _Fork:
@@ -394,7 +459,7 @@ def _under(root: Shape, wanted: Shape) -> bool:
 
 def settings_of(tracer: Tracer, manifest: dict, samples: list[dict]) -> tuple[dict, dict]:
     """The script's globals as symbols, and what the graph must declare for each."""
-    out, declared = {}, {}
+    out, declared = {"__flags__": set()}, {}
     for p in manifest.get("parameters") or []:
         name = p["id"]
         if name == "target_part" or "default" not in p:
@@ -409,6 +474,8 @@ def settings_of(tracer: Tracer, manifest: dict, samples: list[dict]) -> tuple[di
             out[name] = Choice(tracer, expr, words)
             declared[name] = {"default": p["default"], "map": {w: i for i, w in enumerate(words)}}
         else:
+            if p.get("type") == "checkbox" or all(isinstance(v, bool) for v in values):
+                out["__flags__"].add(name)
             out[name] = Num(tracer, tracer.table.variable(name, values))
             declared[name] = {"default": p["default"]}
     return out, declared

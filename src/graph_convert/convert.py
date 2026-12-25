@@ -49,7 +49,21 @@ def convert(directory: Path) -> tuple[dict, set[str]]:
                 outputs[part] = trace_part(code[source], tracer, canvas, values, part)
     title = f"{(manifest.get('project') or {}).get('name') or directory.name}"
     doc, functions = document(outputs, declared, title, RESERVED, label)
+    lost = _lost(manifest, doc)
+    if lost:
+        raise Unsupported(f"a setting the graph lost: {', '.join(sorted(lost))}")
     return doc, {f"function {f}" for f in functions} | _missing(doc)
+
+
+def _lost(manifest: dict, doc: dict) -> set[str]:
+    """Settings a mode offers that no formula reads: a dead control, or a branch missed."""
+    out = set()
+    for mode in manifest["modes"]:
+        for p in manifest.get("parameters") or []:
+            scope = p.get("modes") or p.get("visible_in_modes")
+            if p["id"] not in ("target_part", "fn") and (not scope or mode["id"] in scope):
+                out.add(p["id"])
+    return out - set(doc["parameters"])
 
 
 def _missing(doc: dict) -> set[str]:

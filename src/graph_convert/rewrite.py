@@ -99,6 +99,9 @@ class Rewriter(ast.NodeTransformer):
     def visit_Compare(self, node):  # noqa: N802
         self.generic_visit(node)
         if len(node.ops) == 1:
+            if isinstance(node.ops[0], (ast.In, ast.NotIn)):
+                found = _call("__in__", node.left, node.comparators[0])
+                return _call("__not__", found) if isinstance(node.ops[0], ast.NotIn) else found
             return node
         sides = [node.left, *node.comparators]
         return _call("__both__", *(_lambda(ast.Compare(a, [op], [b])) for a, op, b in

@@ -174,7 +174,11 @@ class Num:
     def __format__(self, spec):
         raise Unsupported("a setting written into text")
 
-    __str__ = __repr__ = lambda self: f"<Num {self.e.op}#{self.e.uid}>"
+    def __str__(self):
+        raise Unsupported("a setting written into text")
+
+    def __repr__(self):
+        return f"<Num {self.e.op}#{self.e.uid}>"
 
     def is_integer(self):
         return bool(np.all(self.e.vals[self.t.mask] == np.round(self.e.vals[self.t.mask])))
