@@ -58,6 +58,15 @@ class Emit:
         self.taken.add(known)
         return known
 
+    def mark(self) -> tuple:
+        """Where the graph stands, to come back to with :meth:`back`."""
+        return len(self.nodes), set(self.taken), dict(self.used), dict(self.parts), \
+            list(self.extra)
+
+    def back(self, mark: tuple) -> None:
+        many, self.taken, self.used, self.parts, self.extra = mark
+        del self.nodes[many:]
+
     # ── nodes ─────────────────────────────────────────────────────────────────
 
     def node(self, kind: str, params: dict, inputs: dict, label=None) -> str:

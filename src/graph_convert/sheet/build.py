@@ -9,7 +9,7 @@ import pliego
 from . import fit, tagged, terms, tracing
 from .emit import Emit
 from .fit import Gap, Sample
-from .lay import Item, Seen
+from .lay import Item, Seen, _shape
 from .record import Between, plain
 from .terms import num, var
 
@@ -38,6 +38,8 @@ class Plan:
                 self.options[spec["id"]] = 2
         self.envs: dict = {}
         self.gaps: list[str] = []
+        #: Loops walked turn by turn, so that every turn is a thing of its own in the graph.
+        self.apart: set[str] = set()
         widths = Counter()
         for trace in traces[:12]:
             for (site, _), (_, count) in trace.run.loops.items():
@@ -88,17 +90,63 @@ class Plan:
         self.finish()
         return self.graph.document()
 
+    # ── one by one ────────────────────────────────────────────────────────────
+
+    def key(self, made) -> tuple:
+        """What makes two things of two runs the same thing: the place, and the turn of every
+        loop that is walked one by one."""
+        kind, path, sites, which = made.key
+        turns = dict(made.turns)
+        return kind, path, tuple((site, turns[site]) if site in self.apart else site
+                                 for site in sites), which
+
+    def split(self, mades, say) -> None:
+        """Walk a loop one by one where it always turns as often and says other words each time.
+
+        ``mades`` are (trace, made) of one kind. A script that lists its folds in a table and
+        draws them in a loop means that many different folds, not one fold many times."""
+        by: dict = {}
+        for trace, made in mades:
+            by.setdefault(self.key(made), []).append((trace, made))
+        for some in by.values():
+            for site, _ in some[0][1].turns:
+                if site in self.apart or not self._steady(site):
+                    continue
+                said: dict = {}
+                for _, made in some:
+                    said.setdefault(dict(made.turns)[site], set()).add(_shape(say(made.thing)))
+                if len(said) > 1 and len({frozenset(words) for words in said.values()}) > 1:
+                    self.apart.add(site)
+
+    def _steady(self, site: str, most: int = 40) -> bool:
+        """Whether a loop turns as often in every run, and not very often."""
+        counts = {entry[0] for trace in self.traces
+                  for (where, _), entry in trace.run.loops.items() if where == site}
+        return len(counts) == 1 and 1 < max(counts) <= most
+
+    def loose(self, items) -> bool:
+        """Walk every steady loop of these items one by one; False where there is none left."""
+        sites = {site for item in items for one in item.seen if one.made
+                 for site, _ in one.made.turns
+                 if site not in self.apart and self._steady(site)}
+        self.apart |= sites
+        return bool(sites)
+
     # ── sheets ────────────────────────────────────────────────────────────────
 
     def grouped(self, things, kind: str) -> list[Item]:
         """Items for the things of a list, one for each place of the script that made them."""
+        if kind in ("sheet", "step"):
+            self.split([(trace, trace.made[id(thing)]) for trace in self.traces
+                        for thing in things(trace) if id(thing) in trace.made],
+                       lambda thing: thing.label)
         groups: OrderedDict = OrderedDict()
         order, single = {}, True
         for trace in self.traces:
             at: Counter = Counter()
             for place, thing in enumerate(things(trace)):
                 made = trace.made.get(id(thing))
-                key = made.key if made else (kind, "by hand", place)
+                key = self.key(made) if made else (kind, "by hand", place)
                 if key not in groups:
                     groups[key] = Item(self, f"{kind} {len(groups) + 1}")
                     groups[key].key = key
@@ -167,12 +215,22 @@ class Plan:
                 return None, None
         return self.number(samples, hints, f"{item.name}: count"), None
 
+    def only(self, item, what: str = "when"):
+        """The test for where an item is there; noted as a gap where none is found."""
+        try:
+            return item.when(what)
+        except Gap as gap:
+            self.gap(item.name, gap)
+            return None
+
     def _loop_count(self, item, trace):
         made = next((one.made for one in item.seen if one.trace is trace), None)
         if made is None or not made.turns:
             return None
         total = terms.ONE
         for at, (site, _) in enumerate(made.turns):
+            if site in self.apart:
+                continue
             entry = trace.run.loops.get((site, made.turns[:at]))
             if entry is None:
                 return None
@@ -244,7 +302,13 @@ class Plan:
             fine = terms.negate(test)
             if only is not None:
                 fine = terms.Term("or", (terms.negate(only), fine))
+            before = len(self.gaps)
             message = item.text(lambda one: one.guard[4] or "not possible", "message")
+            if len(self.gaps) > before and not refused:
+                # the script checks its own arithmetic here, and says how far off it was: a
+                # check that never fails, of numbers the graph does not work out that way
+                del self.gaps[before:]
+                continue
             first = self.panels[0]
             first.last = self.graph.node("require", {"when": fine, "message": message},
                                          {"sheet": first.last})
@@ -329,11 +393,14 @@ class Plan:
     # ── what is drawn on a sheet ──────────────────────────────────────────────
 
     def lines(self, sheet) -> None:
+        self.split([(one.trace, made) for one in sheet.seen
+                    for made in one.trace.drawn.get(id(one.thing), ()) if made.kind in _LINES],
+                   lambda mark: mark.label if mark.label is not None else mark.name)
         groups: OrderedDict = OrderedDict()
         for one in sheet.seen:
             for made in one.trace.drawn.get(id(one.thing), ()):
                 mark = made.thing if made.kind in _LINES else None
-                key = (*made.key, mark.assignment if mark else None,
+                key = (*self.key(made), mark.assignment if mark else None,
                        "halfcut" if mark and mark.treatment == "halfcut" else None)
                 groups.setdefault(key, {}).setdefault(id(one), []).append(made)
         waiting: list = []
@@ -392,7 +459,7 @@ class Plan:
             samples = [Sample({**self.env(one.trace), **one.counters}, float(many),
                               item.local(term, one)) for one, many, term in some]
             item.loops.append(self.number(samples, item.hints(), f"{item.name}: count"))
-        item.only = item.when()
+        item.only = self.only(item)
 
     def _wide(self, samples) -> bool:
         return any(fit.holds(guess, samples) for wide in self.widths for guess in
@@ -727,7 +794,7 @@ class Plan:
         entry = {"line": line.node}
         if line.at is not None:
             entry["which"] = [num(line.at)]
-        entry["when"] = sub.when(what)
+        entry["when"] = self.only(sub, what)
         entry["angle"] = sub.value(lambda one: one.angle, "angle")
         if self.many:
             entry["sheet"] = sheet.title
@@ -742,7 +809,7 @@ class Plan:
             sub.seen.append(Seen(one.trace, one.counters, one.turns, one.made, id(one) in there))
             sub.seen[-1].found = there.get(id(one))
         entry = {"at": self._point(sub, [(one, one.found[1]) for one in sub.there()], "place"),
-                 "when": sub.when(what), "angle": sub.value(lambda one: one.found[2], "angle")}
+                 "when": self.only(sub, what), "angle": sub.value(lambda one: one.found[2], "angle")}
         if self.many:
             entry["sheet"] = sub.text(lambda one: one.found[0].id, "sheet")
         return entry
@@ -753,7 +820,17 @@ class Plan:
             if sequence is None or sequence.auto:
                 return []
             return sequence.asked["steps"] if isinstance(sequence, Between) else sequence.steps
-        for item in self.grouped(keys, "step"):
+        items = self.grouped(keys, "step")
+        before = len(self.gaps), self.graph.mark(), self.last
+        self._steps(items)
+        if len(self.gaps) > before[0] and self.loose(items):
+            del self.gaps[before[0]:]
+            self.graph.back(before[1])
+            self.last = before[2]
+            self._steps(self.grouped(keys, "step"))
+
+    def _steps(self, items) -> None:
+        for item in items:
             count, only = self.copies(item)
             label = item.text(lambda one: one.thing.label, "label")
             params = {"name": item.text(lambda one: one.thing.id, "name"), "label": label,
@@ -822,7 +899,7 @@ class Plan:
                 entry["sheet"] = sheet.title
                 if _present(sheet) is not None:
                     entry["count"], entry["per_sheet"] = [_present(sheet)], True
-            entry["when"] = sub.when()
+            entry["when"] = self.only(sub)
             entry["folds"] = self._pose_folds(sub, sheet)
             if any("root" in one.thing for one in sub.there()):
                 entry["root"] = self._point(sub, [(one, pliego.geometry.as_vec(one.thing["root"]))

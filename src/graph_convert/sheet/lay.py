@@ -190,6 +190,9 @@ class Item:
                 continue
             some = [(one, tagged.pieces_of(value)[at]) for one, value in found]
             filled, spec = self._filling(some, piece[1], what)
+            if isinstance(filled, str):
+                words += filled.replace("{", "{{").replace("}", "}}")
+                continue
             if filled not in values:
                 values.append(filled)
             words += "{" + str(values.index(filled) + 1) + (f":{spec}" if spec else "") + "}"
@@ -212,6 +215,8 @@ class Item:
 
 def _shape(value):
     """What two texts must share to be one text with places in it."""
+    if value is None:
+        return None
     if isinstance(value, dict):
         return tuple((lang, _shape(value[lang])) for lang in value)
     return tuple(piece if isinstance(piece, str) else ("#", piece[1], isinstance(piece[0], str))
