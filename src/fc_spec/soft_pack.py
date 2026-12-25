@@ -101,7 +101,7 @@ NODES: dict[str, NodeSpec] = {
     ),
     # The whole
     "seam": _node("seam", side_a=("edges", []), side_b=("edges", []),
-                  tolerance=("number", 1.5), ease=("number", 0)),
+                  tolerance=("number", 1.5), ease=("number", 0.0)),
     "material": _node("material", line=("data", ["object"])),
     "notes": _node("notes", entries=("data", ["object"])),
     "pattern": _node(

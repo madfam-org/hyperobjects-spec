@@ -52,8 +52,9 @@ The converter is not the judge. `soft_convert.prove` renders script and graph wi
 kernel at the defaults, with nothing set, at every preset, at both ends of every slider, at
 every choice, and at 24 seeded random settings. It compares pieces, edges, every defining
 point of every curve, notches, internals, grainline, cut, allowances, seams, materials and
-notes. Coordinates may differ by 1e-9 mm; words, whole numbers and names must be the same.
-Where the script refuses a setting the graph must refuse it. Every setting must change
+notes. Coordinates may differ by 1e-9 mm
+(by 1e-12 of itself for a number above 1,000, such as an area); words, whole numbers and
+names must be the same. Where the script refuses a setting the graph must refuse it. Every setting must change
 something, or be declared `intentionally_unused`.
 
 The `fc` kernel is private to the Fashion Cabinet platform. Without it `--no-proof` still
