@@ -154,6 +154,11 @@ class Segment(Recorded):
 class Line(Segment):
     __slots__ = ()
 
+    def __new__(cls, p0, p1):
+        if isinstance(p0, OnWalk) and isinstance(p1, OnWalk):
+            return Straightened(p0.walk)
+        return object.__new__(cls)
+
     def __init__(self, p0, p1):
         super().__init__()
         self.p0, self.p1 = p0, p1
@@ -217,13 +222,14 @@ def curve_through(p0, p1, bulge=0.25, side=1.0):
 
 
 class Walk(Recorded):
-    """A curve flattened to points: a script may measure it, not look at its points."""
+    """A curve flattened to points. How many there are depends on the curve, so a script may
+    measure them, draw all of them or ask for the first and the last, and nothing else."""
 
-    __slots__ = ("segments", "tol")
+    __slots__ = ("segments", "tol", "tail")
 
-    def __init__(self, segments, tol):
+    def __init__(self, segments, tol, tail=False):
         super().__init__()
-        self.segments, self.tol = list(segments), tol
+        self.segments, self.tol, self.tail = list(segments), tol, tail
 
     def parts(self):
         return (*self.segments, self.tol)
@@ -231,12 +237,50 @@ class Walk(Recorded):
     def __iter__(self, *_):
         raise Unsupported("the points of a flattened curve")
 
-    __len__ = __getitem__ = __iter__
+    __len__ = __iter__
+
+    def __getitem__(self, at):
+        if at == slice(1, None) and not self.tail:
+            return Walk(self.segments, self.tol, tail=True)
+        if at in (0, -1) and not self.tail:
+            return self.segments[at].p1 if at else self.segments[0].p0
+        raise Unsupported("the points of a flattened curve")
 
     def __add__(self, other):
-        if isinstance(other, Walk) and other.tol == self.tol:
+        if isinstance(other, Walk) and other.tol == self.tol and other.tail and not self.tail:
             return Walk([*self.segments, *other.segments], self.tol)
         raise Unsupported("the points of a flattened curve")
+
+
+class OnWalk(Recorded):
+    """Any point of a flattened curve, or the one after it, for a loop over all of them."""
+
+    __slots__ = ("walk",)
+
+    def __init__(self, walk):
+        super().__init__()
+        self.walk = walk
+
+    def parts(self):
+        return (self.walk,)
+
+    def distance(self, other):
+        if not isinstance(other, OnWalk):
+            raise Unsupported("the points of a flattened curve")
+        return length_of(self.walk.segments, self.walk.tol)
+
+
+class Straightened(Recorded):
+    """The short straight lines between the points of a flattened curve, all of them."""
+
+    __slots__ = ("walk",)
+
+    def __init__(self, walk):
+        super().__init__()
+        self.walk = walk
+
+    def parts(self):
+        return (self.walk,)
 
 
 def _settled(items) -> list:
@@ -288,11 +332,15 @@ def polygon_area(points):
 
 
 class Edge(Recorded):
-    __slots__ = ("name", "segments")
+    #: ``flat``: how close to its curves it stays, when it is drawn as short straight lines.
+    __slots__ = ("name", "segments", "flat")
 
-    def __init__(self, name, segments):
+    def __init__(self, name, segments, flat=None):
         super().__init__()
-        self.name, self.segments = name, Shelf(segments)
+        drawn = raw_items(segments)
+        if len(drawn) == 1 and isinstance(drawn[0], Straightened):
+            segments, flat = drawn[0].walk.segments, drawn[0].walk.tol
+        self.name, self.segments, self.flat = name, Shelf(segments), flat
         if not self.segments.raw:
             raise ValueError("an edge has no segments")
 
@@ -308,13 +356,13 @@ class Edge(Recorded):
         return self.segments[-1].p1
 
     def flatten(self, tol=0.2):
-        segments = Shelf(_settled(self.segments))
+        segments, tol = Shelf(_settled(self.segments)), self.flat or tol
         if all(_straight(s) for s in segments.raw):
             return Shelf([segments[0].p0]) + segments.each(lambda s: s.p1)
         return Walk(segments.raw, tol)
 
     def length(self, tol=0.2):
-        return length_of(self.segments, tol)
+        return length_of(self.segments, self.flat or tol)
 
     def point_at_fraction(self, t, tol=0.2):
         if len(self.segments.raw) == 1 and isinstance(self.segments.raw[0], Line):
@@ -325,12 +373,13 @@ class Edge(Recorded):
         found = {}
         for what in ("x", "y", "dx", "dy"):
             found[what] = r.measure("along", {
-                "segments": shapes, "tol": tol, "t": r.e(t), "what": what,
+                "segments": shapes, "tol": self.flat or tol, "t": r.e(t), "what": what,
                 "of": _settled(self.segments)})
         return Vec2(found["x"], found["y"]), Vec2(found["dx"], found["dy"])
 
     def reversed(self):
-        return Edge(self.name, backwards(self.segments).each(lambda s: s.reversed()))
+        return Edge(self.name, backwards(self.segments).each(lambda s: s.reversed()),
+                    self.flat)
 
 
 class Notch(Recorded):
@@ -466,6 +515,8 @@ class Piece(Recorded):
 
     def area(self, tol=0.2):
         shapes = self.segments()
+        if any(e.flat not in (None, tol) for e in self.edges):
+            raise Unsupported("the area of a piece with an edge straightened another way")
         return now().measure("area", {"segments": shapes, "tol": tol, "of": self})
 
     def edge_lengths(self, tol=0.2):

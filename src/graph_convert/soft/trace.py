@@ -197,8 +197,8 @@ class Branches(_Branches):
     def seek(self, low, high):
         return self.r.unknown(low, high)
 
-    def found(self, unknown, low, high, miss, within):
-        return self.r.fitted(unknown, low, high, miss, within)
+    def found(self, unknown, low, high, miss, within, narrowed):
+        return self.r.fitted(unknown, low, high, miss, within, narrowed)
 
 
 def _shown(t, value, conversion, spec, flags=()):

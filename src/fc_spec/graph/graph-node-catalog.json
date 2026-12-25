@@ -952,6 +952,12 @@
           "expr": true,
           "kind": "tried_number"
         },
+        "narrowed_to": {
+          "bindable": false,
+          "default": 0,
+          "expr": true,
+          "kind": "number"
+        },
         "target": {
           "bindable": false,
           "default": 0,
@@ -1792,6 +1798,12 @@
           "default": [],
           "expr": true,
           "kind": "steps"
+        },
+        "straight_within": {
+          "bindable": false,
+          "default": 0,
+          "expr": true,
+          "kind": "number"
         }
       }
     },
@@ -1862,7 +1874,7 @@
           "type": "edge"
         },
         "edge_2": {
-          "required": true,
+          "required": false,
           "type": "edge"
         },
         "edge_20": {

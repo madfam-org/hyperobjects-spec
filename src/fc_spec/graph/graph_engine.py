@@ -108,11 +108,12 @@ NODE_TYPES = {
     "curve": _node("edge", _ENDS, name=_param("name", ""), handle_1=_param("position", [0, 0]),
                    handle_2=_param("position", [0, 0])),
     "bow": _node("edge", _ENDS, name=_param("name", ""), bulge=_param("number", 0.25)),
-    "path": _node("edge", _ENDS, name=_param("name", ""), steps=_param("steps", [])),
+    "path": _node("edge", _ENDS, name=_param("name", ""), steps=_param("steps", []),
+                  straight_within=_param("number", 0)),
     "either_edge": _node("edge", {"if_true": "edge", "if_false": "edge"},
                          when=_param("condition", True)),
     # The piece and what is marked on it
-    "piece": _node("piece", {**_optional("edge", "edge", MOST_EDGES, first=3)},
+    "piece": _node("piece", {**_optional("edge", "edge", MOST_EDGES, first=2)},
                    name=_param("name", ""), label=_param("text", "")),
     "seam_allowance": _node("piece", _PIECE, width=_param("number", 10),
                             edges=_param("widths", [])),
@@ -139,7 +140,8 @@ NODE_TYPES = {
                  line=_param("tried_steps", []), line_2=_param("tried_steps", []),
                  line_3=_param("tried_steps", []), tolerance=_param("number", 0.2),
                  makes=_param("tried_number", {"expr": "drawn"}),
-                 target=_param("tried_number", 0), within=_param("number", 0)),
+                 target=_param("tried_number", 0), within=_param("number", 0),
+                 narrowed_to=_param("number", 0)),
     # The whole set
     "seam": _node("seam", {**_optional("edge", "this", MOST_IN_A_SEAM, first=2),
                            **_optional("edge", "that", MOST_IN_A_SEAM, first=2)},
@@ -412,7 +414,10 @@ def _node_code(node: dict, scope: dict) -> str:
         steps = p["steps"] if kind == "path" else [
             ["line"] if kind == "line" else ["bow", p["bulge"]] if kind == "bow"
             else ["curve", *p["handle_1"], *p["handle_2"]]]
-        return f"fc.Edge({name}, {w.steps(steps, got['from'], got['to'])})"
+        drawn = w.steps(steps, got["from"], got["to"])
+        if p.get("straight_within", 0) != 0:
+            drawn = f"_straightened({drawn}, {w.number(p['straight_within'])})"
+        return f"fc.Edge({name}, {drawn})"
     if kind in ("either_edge", "either_piece"):
         return f"({got['if_true']} if {w.condition(p['when'])} else {got['if_false']})"
     if kind == "piece":
@@ -476,7 +481,8 @@ def _fit_code(p: dict, w: _Writer) -> str:
     miss = f"{reads.number(p['makes'])} - {reads.number(p['target'])}"
     taken = ", ".join(DRAWN[:len(lines)])
     return f"_fit({w.number(p['low'])}, {w.number(p['high'])}, " \
-           f"lambda v: (lambda {taken}: {miss})({', '.join(lengths)}), {w.number(p['within'])})"
+           f"lambda v: (lambda {taken}: {miss})({', '.join(lengths)}), {w.number(p['within'])}, " \
+           f"{w.number(p['narrowed_to'])})"
 
 
 _HELPERS = '''
@@ -587,6 +593,15 @@ def _draw(at, steps, end):
     return out
 
 
+def _straightened(segments, tolerance):
+    if tolerance <= 0:
+        return segments
+    points = [segments[0].p0]
+    for segment in segments:
+        points += segment.flatten(tolerance)[1:]
+    return [fc.Line(a, b) for a, b in zip(points, points[1:])]
+
+
 def _piece(name, label, edges):
     for edge in edges:
         _owner[id(edge)] = (name, edge.name)
@@ -625,14 +640,14 @@ def _along(edge, at, tolerance, read):
     return _place(edge, at, tolerance)[("x", "y", "dx", "dy").index(read)]
 
 
-def _fit(low, high, miss, within):
+def _fit(low, high, miss, within, narrowed_to):
     at_low, at_high = miss(low), miss(high)
     if at_low * at_high > 0:
         return low if abs(at_low) < abs(at_high) else high
     for _ in range(80):
         middle = (low + high) / 2.0
         if middle in (low, high):
-            break
+            return low
         here = miss(middle)
         if abs(here) < within:
             return middle
@@ -640,6 +655,8 @@ def _fit(low, high, miss, within):
             high = middle
         else:
             low, at_low = middle, here
+        if high - low < narrowed_to:
+            break
     return (low + high) / 2.0
 
 

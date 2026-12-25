@@ -18,7 +18,7 @@ from ..emit import MAX_SIZE, MAX_TEXT, Formulas, literal
 from ..symbolic import Expr, Num, Unsupported
 from ..trace import Choice
 from .joins import EitherEdge, EitherPiece, OneOf
-from .recorder import Recorder, Restart, Values, exprs_in, use, walk
+from .recorder import Recorder, Restart, Values, exprs_in, measured_in, use, walk
 from .rows import Book, Many, Only, Rounded, Shelf, Whole
 from .standin import Bow, Edge, Line, Piece, Segment, Walk, _settled, _shapes
 from .text import Shown, Text, Which, is_condition, spelled
@@ -260,20 +260,27 @@ class Drawing:
         stem = f"{self.piece}_{edge.name}" if self.piece else edge.name
         if isinstance(edge, EitherEdge):
             yes, no = self.edge(edge.yes), self.edge(edge.no)
-            node = self.node("either_edge", stem, {"if_true": yes, "if_false": no},
-                             lambda w: {"when": w.condition(edge.when)}, label=edge.name)
+            look = (stem, yes, no, edge.when.uid)
+            node = self.edges.get(look) or self.node(
+                "either_edge", stem, {"if_true": yes, "if_false": no},
+                lambda w: {"when": w.condition(edge.when)}, label=edge.name)
         else:
-            node = self.line(edge.name, _settled(edge.segments), stem, edge.name)
-        self.edges[key] = node
+            segments = _settled(edge.segments)
+            look = (stem, edge.flat, self._look(segments))
+            node = self.edges.get(look) or self.line(edge.name, segments, stem, edge.name,
+                                                     edge.flat)
+        self.edges[key] = self.edges[look] = node
         return node
 
-    def line(self, name, segments, stem, label=None) -> str:
+    def line(self, name, segments, stem, label=None, flat=None) -> str:
         first, last = segments[0], segments[-1]
         start = self._end(first, 0, "p0")
         ends = {"from": self.point(start, "corner"),
                 "to": self.point(self._end(last, None, "p1"), "corner")}
         named = {"name": name} if name else {}
-        if len(segments) == 1 and not isinstance(first, Many):
+        if flat is not None:
+            named["straight_within"] = literal(flat)
+        if len(segments) == 1 and not isinstance(first, Many) and flat is None:
             kind = "line" if isinstance(first, Line) else \
                 "bow" if isinstance(first, Bow) else "curve"
 
@@ -318,12 +325,12 @@ class Drawing:
             self.piece = piece
         return self.measures[name]
 
-    def _measured_line(self, segments) -> str:
+    def _measured_line(self, segments, either_way=False) -> str:
         segments = _settled(segments)
         look = self._look(segments)
         if look not in self.drawn:
             back = [s.reversed() for s in reversed(segments) if not isinstance(s, Many)]
-            behind = self._look(back) if len(back) == len(segments) else None
+            behind = self._look(back) if either_way and len(back) == len(segments) else None
             if behind in self.drawn:
                 return self.drawn[behind]
             self.line("", segments, "drawn_line")
@@ -333,7 +340,7 @@ class Drawing:
         return {} if value == assumed else {"tolerance": literal(value)}
 
     def _length(self, about) -> str:
-        edge = self._measured_line(about["of"])
+        edge = self._measured_line(about["of"], either_way=True)
         return self.node("measure", f"{edge}_length", {"edge": edge},
                          lambda w: self._tolerance(about["tol"]))
 
@@ -351,7 +358,7 @@ class Drawing:
 
     def _fit(self, about) -> str:
         tried, miss = about["unknown"].args[0], about["miss"]
-        lines = [n for n in _measured_in(miss) if tried in self.r.free(self.r.variable_named(n).e)]
+        lines = [n for n in measured_in(miss) if tried in self.r.free(self.r.variable_named(n).e)]
         if any(self.r.measured[n]["kind"] != "length" for n in lines):
             raise Unsupported("fitting by something other than a length")
         if len(lines) > 3:
@@ -381,6 +388,8 @@ class Drawing:
                 out["target"] = w(target)
             if about["within"]:
                 out["within"] = about["within"]
+            if about["narrowed"] > 1e-7:
+                out["narrowed_to"] = about["narrowed"]
             return out
         return self.node("fit", "fitted", {}, params, scope=Scope({tried: "v"}, drawn))
 
@@ -388,13 +397,13 @@ class Drawing:
     def outline(self, piece: Piece) -> str:
         """The node that joins a piece's edges up, before anything is marked on it."""
         before, self.piece = self.piece, piece.name.replace("-", "_")
-        edges = list(piece.edges)
-        key = (piece.name, tuple(id(e) for e in edges))
+        edges = [self.edge(e) for e in piece.edges]
+        key = (piece.name, *edges)
         node = self.outlines.get(key)
         if node is None:
             if len(edges) > MOST_EDGES:
                 raise Unsupported(f"a piece with more than {MOST_EDGES} edges")
-            sockets = {f"edge_{n}": self.edge(e) for n, e in enumerate(edges, 1)}
+            sockets = {f"edge_{n}": e for n, e in enumerate(edges, 1)}
             node = self.outlines[key] = self.node("piece", self.piece, sockets, lambda w: {
                 "name": piece.name, "label": self.text(w, piece.label)}, label=piece.name)
         self.piece = before
@@ -686,19 +695,6 @@ def _stem(mark) -> str:
     return "_".join(words[:4]).lower() or _bare(mark).kind
 
 
-def _measured_in(expr: Expr) -> list[str]:
-    out, seen, todo = [], set(), [expr]
-    while todo:
-        node = todo.pop()
-        if node.uid in seen:
-            continue
-        seen.add(node.uid)
-        if node.op == "var" and node.args[0][0] == "@":
-            out.append(node.args[0])
-        todo += [a for a in node.args if isinstance(a, Expr)]
-    return sorted(out, key=lambda n: int(n[1:]))
-
-
 def _count_all(d: Drawing, pattern):
     """How often each formula is used, counting those behind what is measured."""
     def everything(thing):
@@ -708,7 +704,7 @@ def _count_all(d: Drawing, pattern):
     while todo:
         expr = todo.pop()
         d.w.count(expr)
-        for name in _measured_in(expr):
+        for name in measured_in(expr):
             if name not in seen:
                 seen.add(name)
                 about = d.r.measured[name]

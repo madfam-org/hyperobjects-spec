@@ -141,7 +141,8 @@ def _search(node: ast.For, serial: int):
     ends = _halves(body[0].value)
     if ends is None:
         return None
-    middle, within, work, miss = body[0].targets[0].id, ast.Constant(0.0), [], None
+    middle, work, miss = body[0].targets[0].id, [], None
+    within = narrowed = ast.Constant(0.0)
     for statement in body[1:]:
         if isinstance(statement, ast.If) and miss is None:
             stops = isinstance(statement.body[-1], (ast.Return, ast.Break))
@@ -158,7 +159,12 @@ def _search(node: ast.For, serial: int):
             else:
                 return None
         elif isinstance(statement, ast.If) and isinstance(statement.body[-1], ast.Break):
-            continue  # it stops once the interval is small enough
+            test = statement.test  # it stops once what is left to search is small enough
+            if not (isinstance(test, ast.Compare) and isinstance(test.ops[0], ast.Lt)
+                    and ast.unparse(test.left) in (f"{ends[1]} - {ends[0]}",
+                                                   f"abs({ends[1]} - {ends[0]})")):
+                return None
+            narrowed = test.comparators[0]
         elif isinstance(statement, ast.Assign) and miss is None:
             work.append(statement)
         else:
@@ -174,7 +180,8 @@ def _search(node: ast.For, serial: int):
         ast.Assign([_name(seek, STORE)], _call("__seek__", _name(low), _name(high))),
         ast.Assign([_name(middle, STORE)], _name(seek)),
         *copy.deepcopy(work),
-        ast.Assign(set_all, _call("__found__", _name(seek), _name(low), _name(high), miss, within)),
+        ast.Assign(set_all, _call("__found__", _name(seek), _name(low), _name(high), miss, within,
+                                  narrowed)),
         *copy.deepcopy(work)]
 
 
