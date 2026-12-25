@@ -138,8 +138,8 @@ TAKEN = ("low", "high", "middle", "last")
 #: The names the written program defines or calls. A setting may not take one.
 RESERVED = frozenset({
     "fc", "math", "result", "pattern", "pattern_set", "PARAM", "NODES", "MADE", "ALONG",
-    "abs", "all", "any", "bool", "dict", "float", "format", "int", "len", "max", "min", "pow", "range",
-    "round", "str", "zip", "NameError", "ValueError",
+    "abs", "all", "any", "bool", "dict", "float", "format", "int", "len", "max", "min",
+    "pow", "range", "round", "str", "zip", "NameError", "ValueError",
 })
 SCRIPT_CONTRACT = ScriptContract(
     languages={"fc": (".py",)}, outputs=("pattern",), part_parameter="target_piece",
