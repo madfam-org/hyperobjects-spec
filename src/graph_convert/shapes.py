@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import numpy as np
 
-from .symbolic import Num, Tracer, Unsupported, arithmetic, call, constant_value, expr_of
+from .symbolic import Num, Tracer, Unroll, Unsupported, arithmetic, call, constant_value, expr_of
 
 
 class Shape:
     """One node of the graph under construction. Equal nodes are the same object."""
 
-    __slots__ = ("type", "params", "inputs", "uid", "hints", "copies")
+    __slots__ = ("type", "params", "inputs", "uid", "hints", "loops", "turns")
 
     def __repr__(self):
         return f"<{self.type}#{self.uid}>"
@@ -31,20 +31,26 @@ class Canvas:
         return constant_value(expr_of(self.t, value)) == 0
 
     def plain(self, value, what) -> float:
-        found = constant_value(expr_of(self.t, value))
+        value = expr_of(self.t, value)
+        found = constant_value(value)
         if found is None:
+            if value.loops:
+                raise Unroll(value.loops)
             raise Unsupported(f"{what} that depends on a setting")
         return found
 
     # ── nodes ─────────────────────────────────────────────────────────────────
-    def node(self, kind: str, params: dict | None = None, inputs: dict | None = None) -> Shape:
+    def node(self, kind: str, params: dict | None = None, inputs: dict | None = None,
+             turns=frozenset()) -> Shape:
+        """``turns``: the counters this node itself runs through, so nothing outside does."""
         params, inputs = params or {}, inputs or {}
         key = (kind, _key(params), tuple((k, v.uid) for k, v in sorted(inputs.items())))
         found = self.known.get(key)
         if found is None:
             found = Shape()
             found.type, found.params, found.inputs = kind, params, inputs
-            found.uid, found.hints, found.copies = len(self.known), [], 0
+            found.uid, found.hints, found.turns = len(self.known), [], turns
+            found.loops = _loops(params).union(*(v.loops for v in inputs.values())) - turns
             self.known[key] = found
         return found
 
@@ -155,7 +161,30 @@ class Canvas:
         if kind == "union":
             a, b = (self.reach(shape.inputs[k], axis) for k in "ab")
             return call(self.t, "min", a[0], b[0]), call(self.t, "max", a[1], b[1])
+        if kind == "pattern_linear":
+            low, high = self.reach(shape.inputs["shape"], axis)
+            far = p["d" + "xyz"[axis]] * (p["count"] - 1)
+            return low + call(self.t, "min", far, 0), high + call(self.t, "max", far, 0)
+        if kind == "pattern_polar" and axis == 2:
+            return self.reach(shape.inputs["shape"], axis)
+        if shape.turns:
+            raise Unroll(shape.turns)
         raise Unsupported(f"the extent of a {kind}")
+
+    def is_round(self, shape: Shape) -> bool:
+        """Whether turning the shape about its own Z axis leaves it as it is."""
+        if shape.type in ("cylinder", "sphere", "cone", "torus"):
+            return True
+        if shape.type == "translate":
+            return self.is_zero(Num(self.t, shape.params["x"])) and self.is_zero(
+                Num(self.t, shape.params["y"])) and self.is_round(shape.inputs["shape"])
+        if shape.type in ("extrude", "extrude_taper"):
+            drawn = shape.inputs["profile"]
+            return drawn.type == "profile_circle" and drawn.params["plane"] == "XY" and all(
+                self.is_zero(Num(self.t, drawn.params[k])) for k in "xy")
+        if shape.type in ("fillet", "chamfer", "union", "cut", "intersect"):
+            return all(self.is_round(v) for v in shape.inputs.values())
+        return False
 
     def _outline(self, profile: Shape, side: str):
         p = profile.params
@@ -172,6 +201,14 @@ class Canvas:
                 low, high = call(self.t, "min", low, value), call(self.t, "max", high, value)
             return low, high
         raise Unsupported(f"the extent of a {profile.type}")
+
+
+def _loops(value) -> frozenset:
+    if isinstance(value, dict):
+        value = value.values()
+    elif not isinstance(value, (list, tuple)):
+        return getattr(value, "loops", frozenset())
+    return frozenset().union(*map(_loops, value))
 
 
 def _key(value):
@@ -263,22 +300,26 @@ def named_frame(canvas: Canvas, name: str, origin=(0, 0, 0)) -> Frame:
 class Wire:
     """A closed outline in a workplane's own coordinates."""
 
-    def __init__(self, kind, data, x=0, y=0, angle=0):
+    def __init__(self, kind, data, x=0, y=0, angle=0, frame=None, turns=()):
         self.kind, self.data, self.x, self.y, self.angle = kind, data, x, y, angle
-        self.frame = None
+        #: The workplane it was drawn on, and the loops it stands in, outermost first.
+        self.frame, self.turns = frame, tuple(turns)
 
     def on(self, frame) -> Wire:
         """The same outline, remembering the workplane it was drawn on."""
-        out = Wire(self.kind, self.data, self.x, self.y, self.angle)
-        out.frame = frame
-        return out
+        return Wire(self.kind, self.data, self.x, self.y, self.angle, frame, self.turns)
+
+    def looped(self, turns) -> Wire:
+        return Wire(self.kind, self.data, self.x, self.y, self.angle, self.frame,
+                    (*turns, *self.turns))
 
     def at(self, canvas, x, y, angle=0) -> Wire:
         if canvas.is_zero(angle):
             return Wire(self.kind, self.data, canvas.num(self.x) + x, canvas.num(self.y) + y,
-                        self.angle)
+                        self.angle, self.frame, self.turns)
         if canvas.is_zero(self.x) and canvas.is_zero(self.y):
-            return Wire(self.kind, self.data, x, y, canvas.num(self.angle) + angle)
+            return Wire(self.kind, self.data, x, y, canvas.num(self.angle) + angle,
+                        self.frame, self.turns)
         raise Unsupported("an offset outline in a turned array")
 
     def points(self, canvas, at: int) -> np.ndarray:
@@ -307,6 +348,11 @@ class Wire:
     def profile(self, c: Canvas, plane: str) -> tuple[Shape, list]:
         """The profile node, and the moves still owed when the node cannot hold them."""
         x, y, e = self.x, self.y, c.e
+        if e(self.angle).loops:
+            axis, sign = {"XY": ("z", 1), "XZ": ("y", -1), "YZ": ("x", 1)}[plane]
+            at = {"XY": (x, y, 0), "XZ": (x, 0, y), "YZ": (0, x, y)}[plane]
+            return Wire(self.kind, self.data).profile(c, plane)[0], [
+                ("t", at), ("r", axis, c.num(self.angle) * sign)]
         turned = not c.is_zero(self.angle)
         if self.kind == "polyline" and not turned:
             points = [[e(c.num(px) + x), e(c.num(py) + y)] for px, py in self.data["points"]]
