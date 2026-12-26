@@ -67,8 +67,17 @@ For an independent second run, use `graph-sweep --seed second <cartridge>`.
 Keep that seed, the directory name and the sample count to reproduce a discrepancy.
 Defaults, presets, slider ends and choices stay the same across seeds.
 
+For a batch, use `graph-sweep --jobs 2 --samples 200 --seed second --log checks.jsonl a b`.
+Each parallel worker checks one cartridge before exiting. The log appends one JSON
+record per completed cartridge, including the seed and requested sample count. Match
+records by slug because workers can finish in either order. An unreadable cartridge
+fails the command and the other workers continue.
+
 **Against a CadQuery script** it compares exact solids: volume, area, centre of mass, bounding box,
 number of bodies, and the volume that belongs to one side only, to one part in a million.
+When subtraction returns a spurious volume for coincident solids, the fallback checks
+one-to-one matches of face, edge and vertex measurements within one trillionth of the
+bounding-box diagonal. A non-finite volume fails the comparison.
 
 **Against an OpenSCAD script** nothing can be exact, because OpenSCAD's circles are polygons. The
 script is rendered at 64 and at 128 segments; every gap to the graph must be at most 1 % and must
@@ -84,3 +93,15 @@ usually a fault in the design.
 
 This is the only comparison an OpenSCAD-only cartridge has: `--parity` does not pair
 (openscad, graph).
+
+## 4. Drafting a solid graph
+
+Install the `geometry` extra for NumPy and CadQuery. Run `graph-convert <cartridge>`
+to trace a CadQuery script and report the proposed node count without changing files.
+For a batch, add `--waiting reasons.json` to record which scripts could not be converted
+and why. Check the waiting list even if the process exited successfully.
+
+Run `graph-convert --write <cartridge>` in a working copy to write the draft to
+`<slug>.graph.json` and point the manifest at it. This can replace an existing graph.
+The script remains the reference. Inspect the diff, check the census, and sweep the
+saved graph against the script with independent seeds before publishing it.
