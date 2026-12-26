@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Counting native graphs: `graph-census` and `graph-sweep`
+
+- **`graph-census <commons>…`** gives every hyperobject one status: `native`, `partial`,
+  `wrapper`, `none`, `broken` or `unmeasured`, by commons and by engine, with the reason for each
+  that is not native. Static: all three commons take a few seconds. Contract:
+  `docs/GRAPH_CENSUS.md`.
+- **`graph-census <commons> --gate FILE`** is an entry gate for a commons' CI: a cartridge that is
+  not on the committed waiting list needs a native graph, and the list only shrinks. No commons
+  runs it yet.
+- **`graph-sweep <cartridge>…`** compares a graph with the script beside it at the defaults, the
+  presets, both ends of every slider, every option and a seeded set of random settings: exact
+  solids against CadQuery, two facet counts against OpenSCAD. `--parity` looks only at the defaults
+  and presets, and does not pair (openscad, graph).
+
 ### What a part is drawn as: `parts[].look`
 
 - A part in a project manifest can say what the real object is made of, for viewers: `look` is

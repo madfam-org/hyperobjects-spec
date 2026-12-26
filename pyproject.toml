@@ -78,6 +78,8 @@ y4d-spec = "y4d_spec.cli:main"
 pliego-spec = "pliego_spec.cli:main"
 ho-bridge = "bridge_check.cli:main"
 ho-reference = "hyperobjects_reference.cli:main"
+graph-census = "graph_census.cli:main"
+graph-sweep = "graph_census.sweep:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
