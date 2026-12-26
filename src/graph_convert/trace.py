@@ -25,7 +25,7 @@ from .loops import (
 from .rewrite import rewrite
 from .shapes import Canvas, Shape
 from .standin import make_cadquery
-from .symbolic import Num, Tracer, Unroll, Unsupported, call, constant_value, expr_of
+from .symbolic import Num, Tracer, Unroll, Unsupported, call, constant_value, expr_of, select_limit
 
 
 class Restart(BaseException):
@@ -81,10 +81,7 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
             if key is not None or not symbolic(items):
                 extra = {} if default is None else {"default": default}
                 return real(items, key=key, **extra)
-            out = items[0]
-            for item in items[1:]:
-                out = call(t, name, out, item)
-            return out
+            return select_limit(t, name, items)
         return pick
 
     def length(items):

@@ -16,9 +16,11 @@ from y4d_spec.graph.graph_engine import transpile
 from y4d_spec.solid_pack import SOLID_PACK
 
 
-def _draft(folder, script, parameters=()):
+def _draft(folder, script, parameters=(), constraints=()):
     manifest = {"modes": [{"id": "row", "parts": ["body"], "cq_file": "main.py"}],
                 "parameters": parameters}
+    if constraints:
+        manifest["constraints"] = constraints
     (folder / "project.json").write_text(json.dumps(manifest), encoding="utf-8")
     (folder / "main.py").write_text(script, encoding="utf-8")
     doc, missing = convert(folder)
@@ -81,6 +83,235 @@ def test_vertical_repeat_keeps_the_zero_horizontal_step(tmp_path):
                   if node["type"] == "repeat")
     # Omitting x would ask the engine to move every copy by another 20 mm.
     assert repeat["params"]["x"] == 0
+
+
+_RIM = [
+    {"id": "end", "type": "slider", "default": 40, "min": 15, "max": 120, "step": 1},
+    {"id": "rim", "type": "slider", "default": 3.0, "min": 1.5, "max": 8.0, "step": 0.5},
+]
+
+
+@pytest.mark.parametrize("limit", [
+    "min(rim, end / 2 - 1)", "min(end / 2 - 1, rim)",
+    "-max(-rim, 1 - end / 2)", "-max(1 - end / 2, -rim)",
+])
+def test_clamp_keeps_limits_between_samples(tmp_path, monkeypatch, limit):
+    # Each endpoint on its own leaves the rim unchanged. Only a wide rim at
+    # a narrow end needs the second limit.
+    monkeypatch.setattr("graph_convert.convert.SAMPLES", 0)
+    script = ("import cadquery as cq\n"
+              f"lip = {limit}\n"
+              'result = cq.Workplane("XY").box(end - 2 * lip, 2, 3)')
+    doc = _draft(tmp_path, script, _RIM)
+    width = next(n["params"]["w"] for n in doc["nodes"] if n["type"] == "box")
+    for end in (15, 17, 40, 120):
+        for rim in (1.5, 3, 6.5, 7.5, 8):
+            env = {"end": end, "rim": rim}
+            for item in doc.get("derived", []):
+                env[item["id"]] = evaluate(parse_expression(item["expr"]), env)
+            assert evaluate(parse_expression(width), env) == max(2, end - 2 * rim)
+
+
+def _lip_width(folder, constraint, parameters=_RIM, depth="2"):
+    script = f"""import cadquery as cq
+result = cq.Workplane("XY").box(min(rim, end / 2 - 1), end, {depth})
+"""
+    doc = _draft(folder, script, parameters, [constraint])
+    return next(n["params"]["w"] for n in doc["nodes"] if n["type"] == "box")
+
+
+@pytest.mark.parametrize("severity", ["error", "warning"])
+def test_only_hard_constraints_exclude_a_pair_of_limits(tmp_path, monkeypatch, severity):
+    monkeypatch.setattr("graph_convert.convert.SAMPLES", 0)
+    width = _lip_width(tmp_path, {"expression": "rim <= end / 2 - 1", "severity": severity})
+    if severity == "error":
+        # The manifest already enforces the same limit in this case.
+        assert width == {"expr": "rim"}
+    else:
+        assert evaluate(parse_expression(width), {"end": 15, "rim": 8}) == 6.5
+
+
+def test_clamp_checks_smaller_crossings_when_the_extreme_is_forbidden(tmp_path, monkeypatch):
+    samples = [{"end": 15, "rim": 3}, {"end": 17, "rim": 3}, {"end": 40, "rim": 8}]
+    monkeypatch.setattr("graph_convert.convert.samples_of", lambda _manifest: samples)
+    width = _lip_width(tmp_path, {"expression": "2 * rim < end"})
+    assert evaluate(parse_expression(width), {"end": 17, "rim": 8}) == 7.5
+
+
+def test_clamp_keeps_the_limit_if_pair_budget_runs_out(tmp_path, monkeypatch):
+    monkeypatch.setattr("graph_convert.convert.SAMPLES", 0)
+    monkeypatch.setattr("graph_convert.convert._PAIR_BUDGET", 0, raising=False)
+    width = _lip_width(tmp_path, {"expression": "end > 0"})
+    assert evaluate(parse_expression(width), {"end": 15, "rim": 8}) == 6.5
+
+
+def test_clamp_deduplicates_controls_before_charging_the_budget(tmp_path, monkeypatch):
+    rows = [{"end": 15, "rim": 3, "depth": d} for d in range(1, 4)]
+    rows += [{"end": 40, "rim": 8, "depth": d} for d in range(1, 4)]
+    monkeypatch.setattr("graph_convert.convert.samples_of", lambda _manifest: rows)
+    monkeypatch.setattr("graph_convert.convert._PAIR_BUDGET", 1, raising=False)
+    params = [*_RIM, {"id": "depth", "type": "slider", "default": 2, "min": 1, "max": 3}]
+    # Nine pairs of rows describe a single, forbidden combination.
+    width = _lip_width(tmp_path, {"expression": "rim <= end / 2 - 1"}, params, "depth")
+    assert width == {"expr": "rim"}
+
+
+def test_clamp_tries_a_sample_when_defaults_conflict(tmp_path, monkeypatch):
+    rows = [{"end": 15, "rim": 3, "base": 10}, {"end": 40, "rim": 8, "base": 30}]
+    monkeypatch.setattr("graph_convert.convert.samples_of", lambda _manifest: rows)
+    params = [*_RIM, {"id": "base", "type": "slider", "default": 30, "min": 10, "max": 30}]
+    width = _lip_width(tmp_path, {"expression": "end >= base"}, params, "base")
+    assert evaluate(parse_expression(width), {"end": 15, "rim": 8, "base": 10}) == 6.5
+
+
+_WALL = {"id": "wall", "type": "slider", "default": 1, "min": 0.5, "max": 1.5, "step": 0.5}
+
+
+@pytest.mark.parametrize("inner", [
+    "min(rim - wall, (end - 2 * wall) / 2 - 1)",
+    "-max(wall - rim, 1 - (end - 2 * wall) / 2)",
+])
+def test_clamp_replays_shared_wall_for_both_radii(tmp_path, monkeypatch, inner):
+    monkeypatch.setattr("graph_convert.convert.SAMPLES", 0)
+    script = f"""import cadquery as cq
+inside = {inner}
+outside = min(rim, end / 2 - 1)
+result = cq.Workplane("XY").box(outside, inside, wall)
+"""
+    doc = _draft(tmp_path, script, [*_RIM, _WALL])
+    box = next(n["params"] for n in doc["nodes"] if n["type"] == "box")
+    for end, rim in ((40, 3), (15, 7.5), (15, 8), (17, 8)):
+        for wall in (0.5, 1, 1.5):
+            env = {"end": end, "rim": rim, "wall": wall}
+            for item in doc.get("derived", []):
+                env[item["id"]] = evaluate(parse_expression(item["expr"]), env)
+            width = evaluate(parse_expression(box["w"]), env)
+            depth = evaluate(parse_expression(box["d"]), env)
+            assert width == min(rim, end / 2 - 1)
+            assert width - depth == wall
+
+
+@pytest.mark.parametrize("limit", [
+    "min(rim, width / 2 - 1, height / 2 - 1)",
+    "-max(-rim, 1 - width / 2, 1 - height / 2)",
+])
+def test_clamp_replays_both_dimensions_when_the_part_turns(tmp_path, monkeypatch, limit):
+    # The flipped checkbox at the default end must describe a rectangle.
+    monkeypatch.setattr("graph_convert.convert.SAMPLES", 0)
+    params = [*_RIM, {"id": "turned", "type": "checkbox", "default": False}]
+    script = f"""import cadquery as cq
+width = 45 if turned else end
+height = end if turned else 45
+inside = {limit}
+result = cq.Workplane("XY").box(inside, width, height)
+"""
+    doc = _draft(tmp_path, script, params)
+    box = next(n["params"] for n in doc["nodes"] if n["type"] == "box")
+    for turned in (False, True):
+        env = {"end": 15, "rim": 8, "turned": turned}
+        for item in doc.get("derived", []):
+            env[item["id"]] = evaluate(parse_expression(item["expr"]), env)
+        assert evaluate(parse_expression(box["w"]), env) == 6.5
+        assert evaluate(parse_expression(box["d"]), env) == (45 if turned else 15)
+        assert evaluate(parse_expression(box["h"]), env) == (15 if turned else 45)
+
+
+def test_clamp_replays_only_an_allowed_crossing_once(tmp_path, monkeypatch):
+    from graph_convert import convert as converter
+
+    rows = [{"end": end, "rim": rim, "wall": 1} for end, rim in ((15, 3), (17, 3), (40, 8))]
+    monkeypatch.setattr(converter, "samples_of", lambda _manifest: rows)
+    calls = []
+    trace = converter._trace
+
+    def observe(folder, manifest, settings, tracer, code):
+        calls.append(settings)
+        return trace(folder, manifest, settings, tracer, code)
+
+    monkeypatch.setattr(converter, "_trace", observe)
+    script = """import cadquery as cq
+outside = min(rim, end / 2 - 1)
+bis = min(end / 2 - 1, rim)
+inside = min(rim - wall, (end - 2 * wall) / 2 - 1)
+result = cq.Workplane("XY").box(outside + bis, inside, wall)
+"""
+    _draft(tmp_path, script, [*_RIM, _WALL], [{"expression": "2 * rim < end"}])
+    assert len(rows) == 3
+    assert calls == [rows, [*rows, {"end": 17, "rim": 8, "wall": 1}]]
+
+
+def test_clamp_does_not_replay_inputs_outside_the_common_mode(tmp_path, monkeypatch):
+    # The narrow sample comes from a mode where base is adjustable. In the
+    # only mode offering both inputs the default base rules out the crossing.
+    rows = [{"end": 15, "rim": 3, "base": 10}, {"end": 40, "rim": 8, "base": 30}]
+    monkeypatch.setattr("graph_convert.convert.samples_of", lambda _manifest: rows)
+    params = [_RIM[0], {**_RIM[1], "modes": ["row"]},
+              {"id": "base", "type": "slider", "default": 30, "min": 10, "max": 30,
+               "modes": ["other"]}]
+    manifest = {
+        "modes": [{"id": name, "parts": [name], "cq_file": "main.py"}
+                  for name in ("row", "other")],
+        "parameters": params,
+        "constraints": [{"expression": "end >= base"}],
+    }
+    script = """import cadquery as cq
+result = cq.Workplane("XY").box(min(rim, end / 2 - 1), end, base)
+"""
+    (tmp_path / "project.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (tmp_path / "main.py").write_text(script, encoding="utf-8")
+    doc, missing = convert(tmp_path)
+    assert not missing and not validate(doc, SOLID_PACK)
+    width = next(n["params"]["w"] for n in doc["nodes"] if n["type"] == "box")
+    assert width == {"expr": "rim"}
+
+
+def test_clamp_does_not_combine_sliders_from_unrelated_modes(tmp_path, monkeypatch):
+    monkeypatch.setattr("graph_convert.convert.SAMPLES", 0)
+    manifest = {
+        "modes": [{"id": name, "parts": [name], "cq_file": "main.py"}
+                  for name in ("first", "second")],
+        "parameters": [{**_RIM[0], "modes": ["first"]},
+                       {**_RIM[1], "visible_in_modes": ["second"]}],
+    }
+    script = """import cadquery as cq
+result = cq.Workplane("XY").box(min(rim, end / 2 - 1), end, 2)
+"""
+    (tmp_path / "project.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (tmp_path / "main.py").write_text(script, encoding="utf-8")
+    doc, missing = convert(tmp_path)
+    assert not missing and not validate(doc, SOLID_PACK)
+    width = next(n["params"]["w"] for n in doc["nodes"] if n["type"] == "box")
+    assert width == {"expr": "rim"}
+
+
+def test_disjoint_ranges_and_shared_inputs_stay_compact(tmp_path):
+    # The rim alone can never exceed the entire end. Each use of end in the
+    # final dimension must refer to the same value.
+    script = """import cadquery as cq
+result = cq.Workplane("XY").box(min(rim, end), max(rim, end), min(end, end + 4))
+"""
+    doc = _draft(tmp_path, script, _RIM)
+    box = next(n["params"] for n in doc["nodes"] if n["type"] == "box")
+    assert [box[key] for key in ("w", "d", "h")] == [
+        {"expr": "rim"}, {"expr": "end"}, {"expr": "end"}]
+
+
+@pytest.mark.geometry
+def test_clamp_keeps_the_inner_edge_at_the_combined_limits(tmp_path, monkeypatch):
+    monkeypatch.setattr("graph_convert.convert.SAMPLES", 0)
+    script = """import cadquery as cq
+lip = max(1.5, min(rim, end / 2 - 1))
+gap = end - 2 * lip
+result = (cq.Workplane("XY").polyline([(-10, 0), (10, 0), (gap / 2, 8), (-gap / 2, 8)])
+          .close().extrude(3))
+"""
+    graph = transpile(_draft(tmp_path, script, _RIM))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    for values in ({"end": 40, "rim": 3}, {"end": 15, "rim": 7.5}, {"end": 15, "rim": 8}):
+        source, converted = (_shape(str(tmp_path / name), values, "body")
+                             for name in ("main.py", "graph.py"))
+        assert source.isValid() and converted.isValid()
+        assert compare_solids(source, converted)[1] == []
 
 
 def test_checkbox_text_length_keeps_the_input_boolean(tmp_path):
