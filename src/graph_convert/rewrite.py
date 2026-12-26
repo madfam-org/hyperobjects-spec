@@ -127,6 +127,11 @@ def _exposed(statements, bound: frozenset) -> tuple[set[str], frozenset | None]:
         elif isinstance(node, (ast.Return, ast.Raise, ast.Break, ast.Continue)):
             read(*ast.iter_child_nodes(node))
             return seen, None
+        elif isinstance(node, ast.AugAssign) and isinstance(node.op, ast.Add) \
+                and isinstance(node.target, ast.Name) and isinstance(node.value, ast.List):
+            # Extending with a literal list is like .extend(...). A later
+            # read of the list still sees values from earlier iterations.
+            read(node.value)
         elif isinstance(node, ast.FunctionDef):
             own = {a.arg for a in ast.walk(node) if isinstance(a, ast.arg)}
             inside(node.body, bound | own)

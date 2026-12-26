@@ -156,3 +156,15 @@ def test_saved_graph_fits_the_encoded_file_limit_or_stays_waiting(tmp_path, monk
     _, why, small, manifest = _prepared(tmp_path)
     assert "bytes" in why
     assert small is manifest is None
+
+
+def test_drafting_does_not_patch_the_next_tracers_wires(tmp_path):
+    from graph_convert.shapes import Wire
+
+    before = Wire.profile, Wire.points, getattr(Wire, "translate", None)
+    _script(tmp_path, 'result = cq.Workplane("XY").circle(size).extrude(2)', [_SIZE])
+    for _ in range(3):
+        _, why, doc = draft(tmp_path)
+        assert why == ""
+        assert doc is not None
+        assert (Wire.profile, Wire.points, getattr(Wire, "translate", None)) == before

@@ -130,3 +130,138 @@ for x in (-290.615, 290.615):
     assert source.isValid() and converted.isValid()
     assert len(source.Solids()) == len(converted.Solids()) == 1
     assert compare_solids(source, converted)[1] == []
+
+
+_BRANCH = """import cadquery as cq
+pts = [(0, 0), (3, 0), (3, 2)]
+if n > 3:
+    pts += [(2, 2), (2, n), (0, n)]
+else:
+    pts.append((0, 2))
+result = cq.Workplane("XY").polyline(pts).close().extrude(1)
+"""
+
+
+def test_conditional_corners_use_both_shapes(tmp_path):
+    doc = _draft(tmp_path, _BRANCH, _COUNT)
+    outlines = [node for node in doc["nodes"] if node["type"] == "profile_polyline"]
+    assert sorted(len(node["params"]["points"]) for node in outlines) == [4, 6]
+    assert doc["nodes"][-1]["type"] == "select"
+
+
+@pytest.mark.geometry
+def test_conditional_outline_matches_each_branch(tmp_path):
+    graph = transpile(_draft(tmp_path, _BRANCH, _COUNT))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    for count in (2, 3, 4, 5):
+        source, converted = (_shape(str(tmp_path / name), {"n": count}, "body")
+                             for name in ("main.py", "graph.py"))
+        assert source.isValid() and converted.isValid()
+        assert compare_solids(source, converted)[1] == []
+
+
+@pytest.mark.geometry
+def test_generated_outline_keeps_its_hole_between_drafts(tmp_path):
+    script = """import math
+import cadquery as cq
+pts = [(10 * math.cos(2 * math.pi * i / n), 10 * math.sin(2 * math.pi * i / n))
+       for i in range(n)]
+result = cq.Workplane("XY").polyline(pts).close().circle(2).extrude(1)
+"""
+    sizes = [{**_COUNT[0], "min": 5, "default": 8, "max": 11}]
+    doc = _draft(tmp_path, script, sizes)
+    assert any(node["type"] == "profile_series" for node in doc["nodes"])
+    assert _draft(tmp_path, script, sizes) == doc
+    (tmp_path / "graph.py").write_text(transpile(doc), encoding="utf-8")
+    for count in (5, 8, 11):
+        source, converted = (_shape(str(tmp_path / name), {"n": count}, "body")
+                             for name in ("main.py", "graph.py"))
+        assert source.isValid() and converted.isValid()
+        assert compare_solids(source, converted)[1] == []
+
+
+_TEETH = """import cadquery as cq
+pts = [(0, 0), (2, 0)]
+for k in range(n):
+    pts.append((3, k + 0.5))
+    pts.append((2, k + 1))
+pts.append((0, n))
+result = cq.Workplane("XZ").polyline(pts).close().revolve(360, (0, 0, 0), (0, 1, 0))
+"""
+
+
+def _vertices(doc, n):
+    from hyperobject_graph.expression import evaluate, parse_expression
+
+    env = {"n": n}
+
+    def read(value):
+        return evaluate(parse_expression(value), env) if isinstance(value, dict) else value
+
+    for entry in doc["derived"]:
+        env[entry["id"]] = evaluate(parse_expression(entry["expr"]), env)
+    profile = next(node["params"] for node in doc["nodes"] if node["type"] == "profile_series")
+    points = []
+    for index in range(int(read(profile["count"]))):
+        env["i"] = index
+        points.append((read(profile["x"]), read(profile["y"])))
+    return points
+
+
+def test_loop_keeps_the_points_of_each_tooth_together(tmp_path):
+    doc = _draft(tmp_path, _TEETH, _COUNT)
+    for n in (2, 3, 5):
+        expected = [(0, 0), (2, 0)]
+        for k in range(n):
+            expected.extend([(3, k + 0.5), (2, k + 1)])
+        assert _vertices(doc, n) == [*expected, (0, n)]
+
+
+def test_loop_keeps_groups_of_three_points_together(tmp_path):
+    script = """import cadquery as cq
+pts = []
+for k in range(n):
+    pts += [(3*k, 1), (3*k + 1, 2), (3*k + 2, 1)]
+pts += [(3*n, 0), (0, 0)]
+result = cq.Workplane("XY").polyline(pts).close().extrude(1)
+"""
+    doc = _draft(tmp_path, script, _COUNT)
+    for n in (2, 3, 5):
+        expected = [(i, 2 if i % 3 == 1 else 1) for i in range(3 * n)]
+        assert _vertices(doc, n) == [*expected, (3 * n, 0), (0, 0)]
+
+
+def test_two_calls_to_the_same_loop_stay_in_sequence(tmp_path):
+    script = """import cadquery as cq
+def run(y):
+    return [(i if y == 0 else n - 1 - i, y) for i in range(n)]
+pts = run(0) + run(1)
+result = cq.Workplane("XY").polyline(pts).close().extrude(1)
+"""
+    doc = _draft(tmp_path, script, _COUNT)
+    assert _vertices(doc, 4) == [(i, 0) for i in range(4)] + [(3 - i, 1) for i in range(4)]
+
+
+@pytest.mark.geometry
+def test_tooth_profile_matches_the_revolved_source(tmp_path):
+    graph = transpile(_draft(tmp_path, _TEETH, _COUNT))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    for n in (2, 3, 5):
+        source, converted = (_shape(str(tmp_path / name), {"n": n}, "body")
+                             for name in ("main.py", "graph.py"))
+        assert source.isValid() and converted.isValid()
+        assert compare_solids(source, converted)[1] == []
+
+
+def test_extending_a_list_still_tracks_reads_of_the_previous_pass():
+    import ast
+
+    from graph_convert.rewrite import _running
+
+    def carried(script):
+        return _running(ast.Name("k", ast.Store()), ast.parse(script).body)
+
+    assert carried("pts += [(k, 1), (k, 2)]") == []
+    assert carried("pts += [(k, 1)]\nx = len(pts)") == ["pts"]
+    assert carried("pts += [(len(pts), 1)]") == ["pts"]
+    assert carried("x += k") == ["x"]
