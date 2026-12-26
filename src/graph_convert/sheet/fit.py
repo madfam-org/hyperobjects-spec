@@ -260,8 +260,9 @@ def _numbers(values, envs, hints):
 # ── plain numbers ────────────────────────────────────────────────────────────
 
 
-def law(samples: list[Sample], hints: Hints):
-    """A constant, a straight line in one or two things, or a table by a counter."""
+def law(samples: list[Sample], hints: Hints, deep: bool = True):
+    """A constant, a straight line in one or two things, or a table by a counter; and, where a
+    longer look is worth it, a sum of products."""
     first = samples[0].value
     if all(_same(one.value, first) for one in samples):
         return num(first)
@@ -285,8 +286,8 @@ def law(samples: list[Sample], hints: Hints):
               and all(name in one.env for one in samples)
               and len({one.env[name] for one in samples}) > 1 and name not in hints.options]
     if len({one.value for one in samples}) >= 4 or len(names) == 0:
-        return _line(samples, others) or _line(samples, [*names, *others], most=3) or \
-            _products_of(samples, others) or _products_of(samples, [*names, *others])
+        return _line(samples, others) or _line(samples, [*names, *others], most=3) or deep and (
+            _products_of(samples, others) or _products_of(samples, [*names, *others])) or None
     return None
 
 
@@ -315,21 +316,28 @@ def _line(samples, names, most: int = 2):
 
 def _greedy(samples, parts, most: int):
     chosen: list = []
+    few = _few(samples)
     for _ in range(min(most, len(parts))):
         best = None
         for part in parts:
             if part in chosen:
                 continue
-            found = _solved(samples, [*chosen, part])
+            found = _solved(few, [*chosen, part])
             if found is not None and (best is None or found[0] < best[0]):
                 best = (*found, part)
         if best is None:
             return None
         chosen.append(best[2])
-        out = _written(samples, chosen, best[0], best[1])
+        out = _written(samples, chosen, best[0])
         if out is not None:
             return out
     return None
+
+
+def _few(samples, most: int = 24):
+    """Some of the samples, from all over, to try a formula on before all of them."""
+    return samples if len(samples) <= most else \
+        [samples[int(at * len(samples) / most)] for at in range(most)]
 
 
 def _solved(samples, parts):
@@ -343,9 +351,15 @@ def _solved(samples, parts):
                for row, value in zip(rows, values, strict=True)), found
 
 
-def _written(samples, parts, off: float, found):
+def _written(samples, parts, off: float):
     """The sum as a formula, where it gives every sample back and there are samples to spare."""
+    if off > 1e-6:
+        return None
     rough = any(_on_grid(one.value) for one in samples)
+    solved = _solved(samples, parts)
+    if solved is None:
+        return None
+    off, found = solved
     if not (off < 1e-9 and len(samples) > len(parts) or len(samples) >= len(parts) + 2
             and off < (_GRID if rough else 1e-7)):
         return None
@@ -373,11 +387,12 @@ def _products_of(samples, names):
     found = _greedy(samples, parts, 3)
     if found is not None or len(parts) > 21:
         return found
+    few = _few(samples)
     for at, one in enumerate(parts):
         for other in parts[at + 1:]:
-            solved = _solved(samples, [one, other])
+            solved = _solved(few, [one, other])
             if solved is not None:
-                out = _written(samples, [one, other], *solved)
+                out = _written(samples, [one, other], solved[0])
                 if out is not None:
                     return out
     return None
@@ -552,6 +567,8 @@ def _tree(samples, hints, depth):
         seen = sorted({one.env[name] for one in samples})
         tests += [Term("cmp", ("==", var(name), num(at))) for at in seen[:12]]
         tests += [Term("cmp", ("<", var(name), num(at))) for at in seen[1:12]]
+    for by in (*map(var, names), *(terms.add(var(a), var(b)) for a, b in _between(names))):
+        tests += [Term("cmp", ("==", terms.fn("mod", by, num(2)), num(at))) for at in (0, 1)]
     for a, b in _between(names):
         apart = {one.env[b] - one.env[a] for one in samples if one.value}
         tests += [Term("cmp", ("==", var(b), terms.add(var(a), num(gap))))

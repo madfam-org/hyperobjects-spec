@@ -53,7 +53,7 @@ class Item:
                                           terms.fn("mod", var(name), wide)):
                                 if found is None and fit.holds(guess, samples):
                                     found = guess
-                found = fit.law(samples, fit.Hints()) or found
+                found = fit.law(samples, fit.Hints(), False) or found
             self._sites[site] = found
         return self._sites[site]
 
@@ -83,12 +83,13 @@ class Item:
         return terms.replace(term, swap)
 
     def hints(self) -> fit.Hints:
+        """The tests of the script that can be told here: those outside every loop, and those of
+        the loops around this item, in its counters."""
         if self._hints is None:
-            tests, some = {}, self.there()[:: max(1, len(self.there()) // 60)] or self.seen[:1]
-            for one in some:
-                for test in one.trace.run.tests:
-                    loops = terms.leaves(test, "loop")
-                    if any(leaf.args[0] not in one.turns for leaf in loops):
+            tests = dict(self.plan.tests)
+            for one in self.there()[:: max(1, len(self.there()) // 60)] or self.seen[:1]:
+                for test, sites in self.plan.looped(one.trace):
+                    if not sites <= one.turns.keys():
                         continue
                     test = self.local(terms.replace(test, lambda t, o=one: terms.loop(
                         t.args[0], o.turns[t.args[0]]) if t.op == "loop" else None), one)

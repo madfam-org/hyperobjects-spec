@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import re
+from collections import Counter
 
 from . import fit, terms
 from .fit import Gap, Sample
 from .terms import Term, num, var
 
+MOST_WORKINGS = 32     # Pliego allows w1 through w32 in one item
 LONGEST = 240          # characters of a formula (the core allows 256)
 MOST_PARTS = 110       # tokens of a formula (the core allows 128)
 
@@ -27,7 +29,8 @@ LABELS = {
     "require": ("Only if", "Solo si"),
     "assemble": ("Put together", "Reunir"), "glue": ("Glue", "Pegado"),
     "brad": ("Brad", "Broche"), "string": ("String", "Hilo"), "pin": ("Pin", "Alfiler"),
-    "slider": ("Slider", "Corredera"), "hinge": ("Hinge", "Bisagra"), "slide": ("Slide", "Deslizar"),
+    "slider": ("Slider", "Corredera"), "hinge": ("Hinge", "Bisagra"),
+    "slide": ("Slide", "Deslizar"),
     "wheel": ("Wheel", "Rueda"), "page": ("Page", "Página"), "lift": ("Lift", "Elevar"),
     "control": ("Control", "Control"), "fold_step": ("Fold step", "Paso de plegado"),
     "starting_pose": ("Starting pose", "Postura inicial"),
@@ -109,6 +112,7 @@ class Emit:
     def tabled(self, entry: dict, apart: tuple) -> dict:
         """The entry with every table a formula reads worked out first, as ``w1``, ``w2`` …"""
         work: list[Term] = []
+        saved: dict[Term, Term] = {}
 
         def lifted(value, top: bool):
             if isinstance(value, Term):
@@ -132,22 +136,29 @@ class Emit:
             if whole not in work:
                 work.append(whole)
             return var(f"w{work.index(whole) + 1}")
+
         def shorter(value):
-            """Long formulas that read counters, their largest parts worked out first."""
+            """Split long formulas, favouring repeated calculations."""
             if isinstance(value, Term):
                 if value.op == "pick":
                     return Term("pick", tuple(shorter(one) for one in value.args))
-                for _ in range(12):
+                for _ in range(40):
+                    if saved:
+                        value = terms.replace(value, saved.get)
                     if not _too_long(value):
                         return value
+                    part = _largest(value)
+                    if part is not None:  # what reads no counter is a value of the graph
+                        named = var(self._part(part))
+                        value = terms.replace(value, lambda one, p=part, n=named: n if one == p
+                                              else None)
+                        continue
                     part = _largest(value, counted=True)
                     if part is None:
                         return value
                     if part not in work:
                         work.append(part)
-                    name = var(f"w{work.index(part) + 1}")
-                    value = terms.replace(value, lambda one, p=part, n=name: n if one == p
-                                          else None)
+                    saved[part] = var(f"w{work.index(part) + 1}")
                 return value
             if isinstance(value, dict):
                 return value if "repeat" in value else {k: shorter(v) for k, v in value.items()}
@@ -157,7 +168,10 @@ class Emit:
         out = {key: value if key in apart else shorter(lifted(value, True))
                for key, value in entry.items()}
         if work:
-            out["bend" if "shape" in entry else "work"] = [*entry.get("work", []), *work]
+            values = [*entry.get("work", []), *work]
+            if len(values) > MOST_WORKINGS:
+                raise Gap(f"one item needs {len(values)} workings, the limit is {MOST_WORKINGS}")
+            out["bend" if "shape" in entry else "work"] = values
         return out
 
     def item(self, entry: dict) -> dict:
@@ -204,10 +218,15 @@ class Emit:
             if not _long(text):
                 break
             part = _largest(term)
+            whole = part
+            if part is None:  # a test made of many tests: one of them as 1 or 0
+                part = _largest(term, tests=True)
+                whole = part and Term("if", (part, terms.ONE, terms.ZERO))
             if part is None:
-                raise Gap(f"a formula of {len(text)} characters reads counters throughout: {text[:500]}")
-            term = terms.replace(term, lambda one, p=part: var(self._part(p)) if one == p
-                                 else None)
+                raise Gap(f"a formula of {len(text)} characters reads counters throughout: "
+                          f"{text[:200]}")
+            name = var(self._part(whole))
+            term = terms.replace(term, lambda one, p=part, n=name: n if one == p else None)
         for leaf in terms.leaves(term, "var"):
             self.need(leaf.args[0])
         return terms.text(term, _named)
@@ -278,15 +297,12 @@ class Emit:
                     break
                 env[other] = value
             value, term = trace.run.named[name]
+            # one turn of a loop that is over: its number is all that is left of it
+            term = terms.replace(term, lambda one: num(one.args[1]) if one.op == "loop" else None)
             samples.append(Sample(env, value, term))
-        tests = {}
-        for trace in self.plan.traces:
-            for test in trace.run.tests:
-                if not terms.leaves(test, "loop") and test.size < 60:
-                    tests.setdefault(test, None)
         if not samples:
             raise Gap(f"no run named {name}")
-        return self.plan.number(samples, fit.Hints(list(tests), self.plan.options),
+        return self.plan.number(samples, fit.Hints(list(self.plan.tests), self.plan.options),
                                 f"the value {name}")
 
 
@@ -335,10 +351,19 @@ def _too_long(term: Term) -> bool:
     return term.size > 12 and _long(terms.text(terms.replace(term, _unpicked), _named))
 
 
-def _largest(term: Term, counted: bool = False) -> Term | None:
+def _parts(term: Term):
+    """Each occurrence counts, even when several terms share the same subexpression."""
+    if term.size >= 3:
+        yield term
+        for child in terms.children(term):
+            yield from _parts(child)
+
+
+def _largest(term: Term, counted: bool = False, tests: bool = False) -> Term | None:
     """The largest part of a formula that is short enough and not all of it; one that reads
-    no counter unless ``counted``."""
-    best = None
+    no counter unless ``counted``, and a number unless a test is looked for."""
+    counts = Counter(_parts(term)) if counted else None
+    best, score = None, 0
     todo, seen = list(terms.children(term)), set()
     while todo:
         one = todo.pop()
@@ -348,10 +373,16 @@ def _largest(term: Term, counted: bool = False) -> Term | None:
         todo.extend(terms.children(one))
         names = {leaf.args[0] for leaf in terms.leaves(one, "var")}
         reads = names & set(fit.COUNTERS) or any(map(_WORKING.match, names))
-        if one.size < 4 or bool(reads) != counted or one.op in ("cmp", "and", "or", "not"):
+        if one.size < (3 if counted else 4) or bool(reads) != counted or tests != (
+                one.op in ("cmp", "and", "or", "not")):
             continue
-        if not _too_long(one) and (best is None or one.size > best.size):
-            best = one
+        if _too_long(one):
+            continue
+        # Constants such as angles can cost many characters but occupy only one leaf.
+        saving = ((len(terms.text(terms.replace(one, _unpicked), _named)) - 3) * counts[one]
+                  if counts else one.size)
+        if saving > score:
+            best, score = one, saving
     return best
 
 

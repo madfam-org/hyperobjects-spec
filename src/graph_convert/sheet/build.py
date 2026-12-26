@@ -42,12 +42,29 @@ class Plan:
         self.apart: set[str] = set()
         widths = Counter()
         for trace in traces[:12]:
-            for (site, _), (_, count) in trace.run.loops.items():
+            for _, count in trace.run.loops.values():
                 if count is not None and not terms.leaves(count, "loop") and count.size < 12:
                     widths[count] += 1
         self.widths = [term for term, _ in widths.most_common(12)
                        if terms.known(term) not in (0.0, 1.0)]
         self.graph = Emit(self)
+        self._looped: dict = {}
+        #: The tests outside every loop, which are the same for everything in the graph.
+        self.tests = {test: None for trace in traces for test in trace.run.tests
+                      if not terms.leaves(test, "loop") and test.op != "num" and test.size < 60}
+
+    def looped(self, trace) -> list:
+        """The tests a run made inside loops, one for each kind, and which loops they read."""
+        if id(trace) not in self._looped:
+            found: dict = {}
+            for test in trace.run.tests:
+                leaves = terms.leaves(test, "loop")
+                if leaves and test.size < 60:
+                    turnless = terms.replace(test, lambda t: terms.loop(t.args[0], 0)
+                                             if t.op == "loop" else None)
+                    found.setdefault(turnless, frozenset(leaf.args[0] for leaf in leaves))
+            self._looped[id(trace)] = list(found.items())
+        return self._looped[id(trace)]
 
     def env(self, trace) -> dict:
         if id(trace) not in self.envs:
@@ -276,11 +293,33 @@ class Plan:
             params.update({"width": box[0], "height": box[1]} if box else {"outline": outline})
             item.last = self.graph.node(kind, params, {}, item.text(
                 lambda one: one.thing.label, "label"))
+            self.initial_art(item)
             if any(not one.thing.placement.is_identity for one in item.seen
                    if not callable(one.thing.placement.is_identity)) or any(
                        callable(one.thing.placement.is_identity)
                        and not one.thing.placement.is_identity() for one in item.seen):
                 self.placed(item)
+
+    def initial_art(self, item) -> None:
+        """Preserve art passed to the sheet constructor, ahead of later calls to art()."""
+        params = {}
+        for side in ("front", "back"):
+            def artwork(one, key=side):
+                face = one.made.args.get(key) if one.made else getattr(one.thing, key)
+                return getattr(face, "art", None)
+
+            seen = [artwork(one) for one in item.there()]
+            if all(value is None for value in seen):
+                continue
+            if None in seen:
+                self.gap(item.name, f"{side} art is present at only some settings")
+            elif len({_shape(value) for value in seen}) > 1 and any(
+                    value.startswith("data:") for value in seen):
+                self.gap(item.name, f"{side} art varies between embedded images")
+            else:
+                params[side] = item.text(artwork, f"{side} art")
+        if params:
+            item.last = self.graph.node("print_art", params, {"sheet": item.last})
 
     def refusals(self) -> None:
         """What the script will not make: the test before each refusal, as a requirement."""
@@ -324,9 +363,14 @@ class Plan:
                 # check that never fails, of numbers the graph does not work out that way
                 del self.gaps[before:]
                 continue
-            first = self.panels[0]
-            first.last = self.graph.node("require", {"when": fine, "message": message},
-                                         {"sheet": first.last})
+            first, stood = self.panels[0], self.graph.mark()
+            try:
+                first.last = self.graph.node("require", {"when": fine, "message": message},
+                                             {"sheet": first.last})
+            except Gap as gap:
+                self.graph.back(stood)
+                if refused:
+                    self.gap(item.name, gap)
         heard = {one.error for one in self.refused if one.own_refusal
                  and not any(guard[3] for guard in one.run.guards)}
         for error in sorted(heard)[:4]:
@@ -436,7 +480,7 @@ class Plan:
             samples = [Sample({**self.env(one.trace), "n": one.counters["n"]},
                               float(dict(made.turns)[site]))
                        for one in sheet.seen for made in by.get(id(one), ())]
-            if fit.law(samples, fit.Hints()) is None and not self._wide(samples):
+            if fit.law(samples, fit.Hints(), False) is None and not self._wide(samples):
                 own.append(site)
         if len(own) > 3:
             raise Gap(f"{item.name}: {len(own)} loops one inside the other")
@@ -635,87 +679,91 @@ class Plan:
     def parts(self, kind: str) -> None:
         """Joins, motions and controls."""
         for item in self.grouped(lambda trace: getattr(trace.model, kind), kind[:-1]):
-            count, only = self.copies(item)
-            first = item.seen[0].thing
+            self._part(item)
 
-            def of(*path):
-                def get(one):
-                    out = one.thing
-                    for key in path:
-                        out = out.get(key) if isinstance(out, dict) else out[key]
-                        if out is None:
-                            return None
-                    return out
-                return get
+    def _part(self, item) -> None:
+        """Bind this item to its value readers, including those used later in the graph."""
+        count, only = self.copies(item)
+        first = item.seen[0].thing
 
-            def three(*path):
-                return [item.value(of(*path, at), f"{path[-1]} {at}") for at in range(3)]
+        def of(*path):
+            def get(one):
+                out = one.thing
+                for key in path:
+                    out = out.get(key) if isinstance(out, dict) else out[key]
+                    if out is None:
+                        return None
+                return out
+            return get
 
-            def pair(*path):
-                return self.points(item, lambda one: [pliego.geometry.as_vec(p)
-                                                      for p in of(*path)(one)], path[-1])
+        def three(*path):
+            return [item.value(of(*path, at), f"{path[-1]} {at}") for at in range(3)]
 
-            def moving():
-                return self.moving(item)
-            params = {"name": item.text(of("id"), "name"), "count": count, "when": only}
-            sort = first.get("type") or "control"
-            if item.order is not None:
-                self.gap(item.name, "is made in turns with others")
-            if sort == "glue":
-                params.update(sheet=item.text(of("a", "sheet"), "sheet"),
-                              area=pair("a", "region"), onto=item.text(of("b", "sheet"), "onto"),
-                              map=[item.value(of("map", at), f"map {at}") for at in range(6)],
-                              side=item.word(of("side"), "side"))
-            elif sort in ("pivot", "string", "slider"):
-                params["a"] = self.spot(item, of("a"), "a")
-                if sort == "slider":
-                    params.update(track=item.text(of("track", "sheet"), "track"),
-                                  motion=item.text(of("mechanism"), "motion"),
-                                  along=self.points(item, lambda one: [
-                                      pliego.geometry.as_vec(one.thing["track"][end])
-                                      for end in ("from", "to")], "track"))
-                elif "world" in first["b"]:
-                    params["world"] = three("b", "world")
-                else:
-                    params["b"] = self.spot(item, of("b"), "b")
-                if sort == "string":
-                    params["length"] = item.value(of("length"), "length")
-            elif sort == "pin":
-                params.update(sheet=item.text(of("a", "sheet"), "sheet") if self.many else None,
+        def pair(*path):
+            return self.points(item, lambda one: [pliego.geometry.as_vec(p)
+                                                  for p in of(*path)(one)], path[-1])
+
+        def moving():
+            return self.moving(item)
+        params = {"name": item.text(of("id"), "name"), "count": count, "when": only}
+        sort = first.get("type") or "control"
+        if item.order is not None:
+            self.gap(item.name, "is made in turns with others")
+        if sort == "glue":
+            params.update(sheet=item.text(of("a", "sheet"), "sheet"),
+                          area=pair("a", "region"), onto=item.text(of("b", "sheet"), "onto"),
+                          map=[item.value(of("map", at), f"map {at}") for at in range(6)],
+                          side=item.word(of("side"), "side"))
+        elif sort in ("pivot", "string", "slider"):
+            params["a"] = self.spot(item, of("a"), "a")
+            if sort == "slider":
+                params.update(track=item.text(of("track", "sheet"), "track"),
                               motion=item.text(of("mechanism"), "motion"),
-                              at=pair("a", "along") if "along" in first["a"] else [self._point(
-                                  item, [(one, pliego.geometry.as_vec(one.thing["a"]["at"]))
-                                         for one in item.there()], "at")])
-                if first.get("world") is not None:
-                    params["world"] = three("world")
-            elif sort == "hinge":
-                params.update(control=item.text(of("angle_control"), "control"),
-                              origin=three("axis", "origin"), axis=three("axis", "direction"),
-                              rest=item.value(of("rest"), "rest"), moving=moving())
-            elif sort == "slide":
-                params.update(control=item.text(of("control"), "control"),
-                              travel=item.value(of("travel"), "travel"))
-            elif sort == "rotate":
-                params.update(control=item.text(of("control"), "control"), moving=moving(),
-                              centre=self.spot(item, of("center"), "centre"))
-            elif sort == "leaf":
-                params.update(control=item.text(of("control"), "control"),
-                              sheet=item.text(of("sheet"), "sheet") if self.many else None,
-                              spine=pair("spine"))
-            elif sort == "translate":
-                params.update(control=item.text(of("control"), "control"),
-                              axis=three("direction"), moving=moving(),
-                              travel=item.value(of("travel"), "travel"))
+                              along=self.points(item, lambda one: [
+                                  pliego.geometry.as_vec(one.thing["track"][end])
+                                  for end in ("from", "to")], "track"))
+            elif "world" in first["b"]:
+                params["world"] = three("b", "world")
             else:
-                params.update(kind=item.word(of("kind"), "kind"),
-                              label=item.text(of("label"), "label"),
-                              start=item.value(of("default"), "start"))
-                if plain(first["kind"]) != "sequence":
-                    params.update(low=item.value(of("min"), "low"),
-                                  high=item.value(of("max"), "high"),
-                                  unit=item.text(of("unit"), "unit"))
-            self.model({**_JOINS, **_MOTIONS}.get(sort, "control"), params,
-                       params.get("label"))
+                params["b"] = self.spot(item, of("b"), "b")
+            if sort == "string":
+                params["length"] = item.value(of("length"), "length")
+        elif sort == "pin":
+            params.update(sheet=item.text(of("a", "sheet"), "sheet") if self.many else None,
+                          motion=item.text(of("mechanism"), "motion"),
+                          at=pair("a", "along") if "along" in first["a"] else [self._point(
+                              item, [(one, pliego.geometry.as_vec(one.thing["a"]["at"]))
+                                     for one in item.there()], "at")])
+            if first.get("world") is not None:
+                params["world"] = three("world")
+        elif sort == "hinge":
+            params.update(control=item.text(of("angle_control"), "control"),
+                          origin=three("axis", "origin"), axis=three("axis", "direction"),
+                          rest=item.value(of("rest"), "rest"), moving=moving())
+        elif sort == "slide":
+            params.update(control=item.text(of("control"), "control"),
+                          travel=item.value(of("travel"), "travel"))
+        elif sort == "rotate":
+            params.update(control=item.text(of("control"), "control"), moving=moving(),
+                          centre=self.spot(item, of("center"), "centre"))
+        elif sort == "leaf":
+            params.update(control=item.text(of("control"), "control"),
+                          sheet=item.text(of("sheet"), "sheet") if self.many else None,
+                          spine=pair("spine"))
+        elif sort == "translate":
+            params.update(control=item.text(of("control"), "control"),
+                          axis=three("direction"), moving=moving(),
+                          travel=item.value(of("travel"), "travel"))
+        else:
+            params.update(kind=item.word(of("kind"), "kind"),
+                          label=item.text(of("label"), "label"),
+                          start=item.value(of("default"), "start"))
+            if plain(first["kind"]) != "sequence":
+                params.update(low=item.value(of("min"), "low"),
+                              high=item.value(of("max"), "high"),
+                              unit=item.text(of("unit"), "unit"))
+        self.model({**_JOINS, **_MOTIONS}.get(sort, "control"), params,
+                   params.get("label"))
 
     def moving(self, item) -> list:
         """The sheets a motion carries: one entry, counted, or one for each."""
@@ -824,7 +872,8 @@ class Plan:
             sub.seen.append(Seen(one.trace, one.counters, one.turns, one.made, id(one) in there))
             sub.seen[-1].found = there.get(id(one))
         entry = {"at": self._point(sub, [(one, one.found[1]) for one in sub.there()], "place"),
-                 "when": self.only(sub, what), "angle": sub.value(lambda one: one.found[2], "angle")}
+                 "when": self.only(sub, what),
+                 "angle": sub.value(lambda one: one.found[2], "angle")}
         if self.many:
             entry["sheet"] = sub.text(lambda one: one.found[0].id, "sheet")
         return entry

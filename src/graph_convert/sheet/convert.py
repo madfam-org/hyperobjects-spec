@@ -66,7 +66,8 @@ def draft(folder: Path, mode_id: str, samples: int = 24, seconds: float = 60.0) 
     """(graph, gaps) for one mode."""
     manifest = json.loads((folder / "project.json").read_text(encoding="utf-8"))
     mode = next(one for one in manifest["modes"] if one["id"] == mode_id)
-    for kept in (tracing.BOOLEANS, tracing._WORKED, terms.MADE, tagged.OPTIONS, tagged.BOUNDS.of, tagged.BOUNDS.whole):
+    for kept in (tracing.BOOLEANS, tracing._WORKED, terms.MADE, tagged.OPTIONS,
+                 tagged.BOUNDS.of, tagged.BOUNDS.whole):
         kept.clear()
     with record.recording() as recorder:
         traces, refused = traces_of(recorder, folder, manifest, mode, samples, seconds)
@@ -80,10 +81,16 @@ def main(argv=None) -> int:
     parser.add_argument("cartridges", nargs="+", type=Path)
     parser.add_argument("--pliego", type=Path, required=True, help="a checkout of the platform")
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--check", type=int, default=4, help="random settings to compare at; -1 only drafts")
+    parser.add_argument("--check", type=int, default=4,
+                        help="random settings to compare at; -1 only drafts")
     parser.add_argument("--samples", type=int, default=24)
     parser.add_argument("--seconds", type=float, default=40.0)
+    parser.add_argument("--strict", action="store_true",
+                        help="fail if any mode is incomplete, unverified or differs")
     args = parser.parse_args(argv)
+    if args.strict and args.check < 0:
+        parser.error("--strict requires a comparison (--check >= 0)")
+    failed = False
     sys.setrecursionlimit(20000)
     run = sheet_sweep.runner(args.pliego)
     import graph_engine
@@ -112,14 +119,17 @@ def main(argv=None) -> int:
                         settings(manifest, mode["id"], args.check, "draft check"),
                         str(args.pliego / "materials"), folder.name)
                 line.update(same=verdict.same, settings=verdict.settings, differ=verdict.differ)
+                if gaps or not verdict.same:
+                    failed = True
             except Exception as exc:  # noqa: BLE001 - one cartridge must not stop the others
+                failed = True
                 import traceback
                 line["error"] = f"{type(exc).__name__}: {exc}"[:300]
                 line["at"] = [f"{Path(f.filename).name}:{f.lineno}" for f in
                               traceback.extract_tb(exc.__traceback__)[-4:]]
             line["seconds"] = round(time.monotonic() - started, 1)
             print(json.dumps(line, ensure_ascii=False), flush=True)
-    return 0
+    return int(args.strict and failed)
 
 
 if __name__ == "__main__":
