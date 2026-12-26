@@ -7,9 +7,8 @@ has is kept with the condition under which it is there.
 
 from __future__ import annotations
 
+import math
 from difflib import SequenceMatcher
-
-import numpy as np
 
 from . import standin
 from . import symbols as sym
@@ -132,14 +131,22 @@ def _trace(points) -> Part | None:
     if None in spots or len({(s[0], s[2], s[3]) for s in spots}) != 1:
         return None
     edge, start, flat, offset = spots[0]
-    at = [sym.TRACER.vals(s[1]) for s in spots]
-    last = len(at) - 1
-    if not all(np.allclose(v, at[0] + (at[-1] - at[0]) * i / last, rtol=0, atol=1e-13)
-               for i, v in enumerate(at)):
+    # An ulp can put a sample on the next segment and change the tangent at a
+    # corner. Keep explicit points for varying fractions: matching a sample of
+    # settings cannot prove that interpolation is exact at every setting.
+    if any(s[1].op != "num" for s in spots):
         return None
-    return Part("trace", {"start": start, "end": spots[-1][1], "count": expr_of(len(at)),
-                          "offset": offset, "flatness": flat},
-                {"edge": _always([edge_part(edge)])})
+    at = [s[1].args[0] for s in spots]
+    last = len(at) - 1
+    # Computing the last sample can round away from the original endpoint.
+    # Try its neighbours too, but only use a trace that replays every fraction
+    # in the order of operations used by the soft pack's _trace.
+    for end in (at[-1], math.nextafter(at[-1], -math.inf), math.nextafter(at[-1], math.inf)):
+        if all(v == at[0] + (end - at[0]) * i / last for i, v in enumerate(at)):
+            return Part("trace", {"start": start, "end": expr_of(end), "count": expr_of(len(at)),
+                                  "offset": offset, "flatness": flat},
+                        {"edge": _always([edge_part(edge)])})
+    return None
 
 
 def _internal(i) -> Part:
