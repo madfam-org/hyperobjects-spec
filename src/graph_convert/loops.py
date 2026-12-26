@@ -460,6 +460,21 @@ class WholeStep(Step):
     def _sometimes(self, shape):
         return self.l.c.maybe(shape, self._some()) if self.may_be_empty() else shape
 
+    def _tilted_row(self, row: Shape) -> bool:
+        """Join inclined spokes to their hub in order when the row is short.
+
+        Fusing the spokes together first intersects their overlapping roots
+        without the hub. Those intermediate cuts can change the hub's boundary
+        when the kernel cleans up the final join.
+        """
+        if row.type != "pattern_polar" or len(self.turns) != 1:
+            return False
+        first = row.inputs["shape"]
+        while first.type == "rotate" and first.params["axis"] == "z":
+            first = first.inputs["shape"]
+        return first.type == "rotate" and (
+            row.params["count"].vals[self.outer] <= _MAX_SEPARATE_TURNS).all()
+
     def _peel(self, a, b, outer_op=None):
         own = self.l
         if b is a:
@@ -479,8 +494,11 @@ class WholeStep(Step):
                     if b.type == "cut" and base == "b":
                         break
                     kept = self._peel(a, b.inputs[base], b.type)
-                    added = b.inputs[tool]
-                    return own.c.node(b.type, {}, {"a": kept, "b": self.repeated(added)})
+                    member = b.inputs[tool]
+                    added = self.repeated(member)
+                    if b.type == "union" and added is not member and self._tilted_row(added):
+                        self.fail()
+                    return own.c.node(b.type, {}, {"a": kept, "b": added})
         if b.type == "select" and not b.params["when"].loops:
             return own.c.node("select", b.params, {
                 k: self._peel(a, v, outer_op) for k, v in b.inputs.items()})

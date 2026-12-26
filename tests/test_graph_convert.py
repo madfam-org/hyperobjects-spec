@@ -201,6 +201,87 @@ result = cq.Workplane(plane).box(2, 4, 6, centered=False)
         assert compare_solids(source, converted)[1] == []
 
 
+def _spokes(axis):
+    return f"""import cadquery as cq
+hub = cq.Workplane("XY").cylinder(8, 10)
+rod = (cq.Workplane("XY").circle(1.8).extrude(24).translate((0, 0, -6))
+       .rotate((0, 0, 0), {axis}, 70))
+for i in range(n):
+    spoke = rod.rotate((0, 0, 0), (0, 0, 1), 360 / n * i)
+    hub = hub.union(spoke)
+result = hub
+"""
+
+
+@pytest.mark.parametrize(("axis", "maximum", "compact"), [
+    ((1, 0, 0), 5, False), ((0, 1, 0), 5, False),
+    ((0, 0, 1), 5, True), ((0, 1, 0), 40, False), ((0, 1, 0), 41, True),
+])
+def test_only_short_tilted_spokes_are_joined_one_at_a_time(tmp_path, axis, maximum, compact):
+    doc = _draft(tmp_path, _spokes(axis), [{**_COUNT[0], "max": maximum}])
+    types = [node["type"] for node in doc["nodes"]]
+    assert ("pattern_polar" in types) is compact
+    if not compact:
+        assert types.count("union") == maximum
+
+
+@pytest.mark.geometry
+def test_each_tilted_spoke_joins_the_hub_in_source_order(tmp_path):
+    graph = transpile(_draft(tmp_path, _spokes((0, 1, 0)), _COUNT))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    for count in (2, 3, 5):
+        source, converted = (_shape(str(tmp_path / name), {"n": count}, "body")
+                             for name in ("main.py", "graph.py"))
+        assert source.isValid() and converted.isValid()
+        assert len(source.Solids()) == len(converted.Solids()) == 1
+        assert compare_solids(source, converted)[1] == []
+
+
+_GROUPED_SPOKES = """import cadquery as cq
+hub = cq.Workplane("XY").cylinder(8, 10)
+rod = cq.Workplane("XY").circle(2).extrude(24).rotate((0, 0, 0), (0, 1, 0), 70)
+row = None
+for i in range(n):
+    spoke = rod.rotate((0, 0, 0), (0, 0, 1), 360 / n * i)
+    row = spoke if row is None else row.union(spoke)
+"""
+
+
+@pytest.mark.parametrize("finish", [
+    "result = hub.union(row)",
+    "for j in range(n + 40):\n    hub = hub.union(row)\nresult = hub",
+])
+def test_tilted_spokes_grouped_before_the_hub_keep_the_group(tmp_path, finish):
+    # An existing row can be reused by another loop. Its spoke count
+    # must not force that unrelated loop to expand.
+    doc = _draft(tmp_path, _GROUPED_SPOKES + finish, _COUNT)
+    nodes = {node["id"]: node for node in doc["nodes"]}
+    join = doc["nodes"][-1]
+    assert join["type"] == "union"
+    assert nodes[join["inputs"]["b"]]["type"] == "pattern_polar"
+
+
+def test_reusing_tilted_spokes_does_not_group_separate_joins(tmp_path):
+    # The two loops can produce an identical, shared pattern node.
+    # Only the first loop groups the spokes before joining the hub.
+    script = _GROUPED_SPOKES + """
+for j in range(n):
+    spoke = rod.rotate((0, 0, 0), (0, 0, 1), 360 / n * j)
+    hub = hub.union(spoke)
+result = hub.union(row.translate((0, 0, 3)))
+"""
+    doc = _draft(tmp_path, script, _COUNT)
+    types = [node["type"] for node in doc["nodes"]]
+    assert types.count("pattern_polar") == 1
+    assert types.count("union") == _COUNT[0]["max"] + 1
+
+
+def test_tilted_spokes_used_as_cutters_keep_their_pattern(tmp_path):
+    script = _spokes((1, 0, 0)).replace("hub.union(spoke)", "hub.cut(spoke)")
+    doc = _draft(tmp_path, script, _COUNT)
+    assert any(n["type"] == "pattern_polar" for n in doc["nodes"])
+
+
 def _alternating(first, second):
     return f"""import cadquery as cq
 body = cq.Workplane("XY").box(40, 6, 2)
