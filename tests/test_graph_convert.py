@@ -11,7 +11,7 @@ pytest.importorskip("numpy")
 from graph_census.sweep import _shape, compare_solids
 from graph_convert.convert import convert
 from graph_convert.symbolic import Unsupported
-from hyperobject_graph import validate
+from hyperobject_graph import evaluate, parse_expression, validate
 from y4d_spec.graph.graph_engine import transpile
 from y4d_spec.solid_pack import SOLID_PACK
 
@@ -81,6 +81,45 @@ def test_vertical_repeat_keeps_the_zero_horizontal_step(tmp_path):
                   if node["type"] == "repeat")
     # Omitting x would ask the engine to move every copy by another 20 mm.
     assert repeat["params"]["x"] == 0
+
+
+def test_checkbox_text_length_keeps_the_input_boolean(tmp_path):
+    script = ('import cadquery as cq\n'
+              'result = cq.Workplane("XY").box(len(str(checked)), 2, 3)')
+    parameters = [{"id": "checked", "type": "checkbox", "default": True}]
+    doc = _draft(tmp_path, script, parameters)
+    assert doc["parameters"]["checked"]["default"] is True
+    width = next(n["params"]["w"] for n in doc["nodes"] if n["type"] == "box")
+    for value in (False, True):
+        env = {"checked": value}
+        for item in doc.get("derived", []):
+            env[item["id"]] = evaluate(parse_expression(item["expr"]), env)
+        assert evaluate(parse_expression(width), env) == len(str(value))
+
+
+@pytest.mark.geometry
+@pytest.mark.parametrize("width", [
+    '5 if str(checked) == "True" else 2',
+    '5 if str(checked).strip().lower() in ("1", "true", "yes", "on") else 2',
+    '5 if str(checked).upper() != "FALSE" else 2',
+    '5 if str(checked)[0] == "T" else 2',
+    '5 if str(checked).casefold().startswith("t") else 2',
+    '{"False": 2, "True": 5}[str(checked)]',
+    '{"false": 2, "true": 5}[str(checked).lower()]',
+])
+def test_checkbox_text_keeps_both_branches(tmp_path, width):
+    script = ('import cadquery as cq\n'
+              f'width = {width}\n'
+              'result = cq.Workplane("XY").box(width, 2, 3)\n')
+    parameters = [{"id": "checked", "type": "checkbox", "default": False}]
+    doc = _draft(tmp_path, script, parameters)
+    (tmp_path / "graph.py").write_text(transpile(doc), encoding="utf-8")
+    for value, volume in ((False, 12), (True, 30)):
+        source, converted = (_shape(str(tmp_path / name), {"checked": value}, "body")
+                             for name in ("main.py", "graph.py"))
+        assert source.isValid() and converted.isValid()
+        assert source.Volume() == pytest.approx(volume)
+        assert compare_solids(source, converted)[1] == []
 
 
 def _alternating(first, second):
