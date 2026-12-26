@@ -294,3 +294,65 @@ def test_a_loop_carried_stack_reaches_the_last_position(tmp_path):
                              for name in ("main.py", "graph.py"))
         assert converted.Center().x == pytest.approx(n * (n + 1) / 2)
         assert compare_solids(source, converted)[1] == []
+
+
+def _fluted(count):
+    return f"""import cadquery as cq
+import math
+pts = []
+for k in range({count}):
+    for j in (0, 1, 2, 3, 4):
+        a = 2 * math.pi * (5*k + j) / {5 * count}
+        radius = n + 0.1 * j
+        pts.append((radius * math.cos(a), radius * math.sin(a)))
+result = cq.Workplane("XY").polyline(pts).close().extrude(1)
+"""
+
+
+def test_a_long_row_can_be_drawn_at_its_original_point_count(tmp_path):
+    doc = _draft(tmp_path, _fluted(6), _COUNT)
+    outline = next(node for node in doc["nodes"] if node["type"] == "profile_polyline")
+    assert len(outline["params"]["points"]) == 30
+
+
+@pytest.mark.geometry
+def test_expanding_a_long_row_preserves_the_closed_outline(tmp_path):
+    graph = transpile(_draft(tmp_path, _fluted(6), _COUNT))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    for n in (2, 3, 5):
+        source, converted = (_shape(str(tmp_path / name), {"n": n}, "body")
+                             for name in ("main.py", "graph.py"))
+        assert source.isValid() and converted.isValid()
+        assert compare_solids(source, converted)[1] == []
+
+
+def test_expanding_a_long_row_respects_the_polyline_limit(tmp_path):
+    from graph_convert.cli import _prepared
+
+    manifest = {"modes": [{"id": "row", "parts": ["body"], "cq_file": "main.py"}],
+                "parameters": _COUNT}
+    (tmp_path / "project.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (tmp_path / "main.py").write_text(_fluted(60), encoding="utf-8")
+    _, why, doc, text = _prepared(tmp_path)
+    assert doc is text is None
+    assert "256" in why
+
+
+def test_a_long_row_can_be_absent_on_another_branch(tmp_path):
+    script = """import cadquery as cq
+import math
+if n <= 2:
+    pts = [(0, 0), (2, 0), (2, 2), (0, 2)]
+else:
+    pts = []
+    for k in range(n - 2):
+        for j in (0, 1, 2, 3, 4):
+            a = 2 * math.pi * (5*k + j) / (5 * (n - 2))
+            radius = n + 0.1 * j
+            pts.append((radius * math.cos(a), radius * math.sin(a)))
+result = cq.Workplane("XY").polyline(pts).close().extrude(1)
+"""
+    doc = _draft(tmp_path, script, _COUNT)
+    lengths = [len(node["params"]["points"]) for node in doc["nodes"]
+               if node["type"] == "profile_polyline"]
+    assert sorted(lengths) == [4, 5, 10, 15]

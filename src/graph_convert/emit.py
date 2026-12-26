@@ -6,10 +6,11 @@ import re
 from collections import Counter
 
 from hyperobject_graph.expression import FUNCTIONS
+from y4d_spec.graph.graph_engine import MAX_POLYLINE_POINTS
 
 from .library import Words
 from .shapes import Shape
-from .symbolic import COMPARISONS, Expr, Unsupported
+from .symbolic import COMPARISONS, Expr, Unroll, Unsupported
 
 _BINDING = {"?": 0, "||": 1, "&&": 2, "==": 3, "!=": 3, "<": 4, "<=": 4, ">": 4, ">=": 4,
             "+": 5, "-": 5, "*": 6, "/": 6, "%": 6, "neg": 7, "!": 7, "leaf": 9}
@@ -31,6 +32,10 @@ def literal(value: float):
 
 class Crowded(Exception):
     """More named values than a graph may declare."""
+
+
+class LongFormula(Unsupported):
+    """A counter-dependent formula that cannot be written as a named value."""
 
 
 class Formulas:
@@ -83,7 +88,7 @@ class Formulas:
             # Only the node that counts knows its `i`, so no part of this gets a name.
             level, body = self._body(expr)
             if len(body) > 250:
-                raise Unsupported("a formula in a loop that is too long")
+                raise LongFormula("a formula in a loop that is too long")
             return f"({body})" if level < at else body
         used = self.used[expr.uid]
         if self.thrift:
@@ -264,7 +269,19 @@ def _document(nodes, outputs, declared, title, formulas: Formulas, labels) -> tu
             return value.default
         return value
 
-    params = [written(node.params) for node in nodes]
+    params = []
+    for node in nodes:
+        try:
+            params.append(written(node.params))
+        except LongFormula:
+            if node.type != "profile_series" or len(node.turns) != 1:
+                raise
+            count = node.params["count"]
+            # Bound the work before expanding. Samples on another branch may
+            # have no row at all. The engine checks every resulting polygon.
+            if count.loops or not ((count.vals >= 0) & (count.vals <= MAX_POLYLINE_POINTS)).all():
+                raise Unsupported(f"cannot expand within {MAX_POLYLINE_POINTS} points") from None
+            raise Unroll(node.turns) from None
     names, wanted = _name_nodes(nodes, outputs, formulas)
     ends = {shape.uid for shape in outputs.values()}
     bound = {}

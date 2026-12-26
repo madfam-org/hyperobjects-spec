@@ -12,7 +12,7 @@ from y4d_spec.solid_pack import RESERVED, SOLID_PACK
 
 from .emit import document
 from .shapes import Canvas
-from .symbolic import Tracer, Unsupported
+from .symbolic import Tracer, Unroll, Unsupported
 from .trace import compile_script, settings_of, trace_part
 from .words import Labels, part_names
 
@@ -40,10 +40,34 @@ def convert(directory: Path, bound: dict | None = None) -> tuple[dict, set[str]]
     samples = samples_of(manifest)
     if not samples:
         raise Unsupported("no setting the cartridge accepts")
-    tracer = Tracer(len(samples))
+    title = f"{(manifest.get('project') or {}).get('name') or directory.name}"
+    code, expand = {}, set()
+    for attempt in range(2):
+        tracer = Tracer(len(samples))
+        tracer.unrolled.update(expand)
+        outputs, declared = _trace(directory, manifest, samples, tracer, code)
+        try:
+            labels = Labels(part_names(manifest))
+            doc, functions, words = document(outputs, declared, title, RESERVED, labels)
+            break
+        except Unroll as exc:
+            # A short outline with a long formula can use explicit vertices.
+            # Try once from a fresh canvas with all the original limits.
+            if attempt:
+                raise Unsupported("a formula in a loop that is too long") from None
+            expand = {tracer.sites[name] for name in exc.loops}
+    if bound is not None:
+        bound.update(words)
+    lost = _lost(manifest, doc) - set(words)
+    if lost:
+        raise Unsupported(f"a setting the graph lost: {', '.join(sorted(lost))}")
+    return doc, {f"function {f}" for f in functions - set(FUNCTIONS)} | _missing(doc)
+
+
+def _trace(directory, manifest, samples, tracer, code):
     canvas = Canvas(tracer)
     values, declared = settings_of(tracer, manifest, samples)
-    outputs, code = {}, {}
+    outputs = {}
     for mode in manifest["modes"]:
         source = mode.get("cq_file") or ""
         if not source.endswith((".py", ".cq")):
@@ -53,15 +77,7 @@ def convert(directory: Path, bound: dict | None = None) -> tuple[dict, set[str]]
         for part in mode["parts"]:
             if part not in outputs:
                 outputs[part] = trace_part(code[source], tracer, canvas, values, part)
-    title = f"{(manifest.get('project') or {}).get('name') or directory.name}"
-    labels = Labels(part_names(manifest))
-    doc, functions, words = document(outputs, declared, title, RESERVED, labels)
-    if bound is not None:
-        bound.update(words)
-    lost = _lost(manifest, doc) - set(words)
-    if lost:
-        raise Unsupported(f"a setting the graph lost: {', '.join(sorted(lost))}")
-    return doc, {f"function {f}" for f in functions - set(FUNCTIONS)} | _missing(doc)
+    return outputs, declared
 
 
 def _lost(manifest: dict, doc: dict) -> set[str]:

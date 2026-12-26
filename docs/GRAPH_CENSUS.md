@@ -113,6 +113,12 @@ and why. Check the waiting list even if the process exited successfully.
 The converter tries compact JSON if indentation alone would put a graph over the
 renderer's file limit. If the compact form is too large, the cartridge stays on the list.
 
+For repeated vertices, a pass that adds multiple points preserves their order within
+each pass. If a row formula is too long and the outline fits the polyline limit, the
+converter tries one fresh trace with those vertices listed individually. The same
+point, expression, node and file limits apply. A loop that leaves the final shape
+unresolved must be followed through before an earlier body can be used.
+
 Run `graph-convert --write <cartridge>` in a working copy to write the draft to
 `<slug>.graph.json` and point the manifest at it. This can replace an existing graph.
 The script remains the reference. Inspect the diff, check the census, and sweep the
