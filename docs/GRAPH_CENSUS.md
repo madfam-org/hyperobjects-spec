@@ -162,10 +162,11 @@ error, or mismatch in script, manifest, defaults or declared sheet IDs fails the
 It transpiles each graph once through Pliego's catalogue and compares both snapshots in
 the platform sandbox. The runner stamps the original cartridge slug, mode and active
 parameters on both documents, as it does for a platform render. Comparison covers cuts,
-folds, joins, sequence, controls, artwork and metadata except the digest. Simultaneous items compare independently of
-ordering. Numeric comparisons use the sheet sweep's existing rounding allowance.
-Kernel errors, differing warnings and one-sided refusals fail. Paired model
-`ValueError` refusals are counted separately. A sweep needs a rendered pair.
+folds, joins, sequence, controls, artwork and metadata except the digest. Simultaneous
+items compare independently of ordering. Numeric comparisons use the sheet sweep's
+existing rounding allowance. Kernel errors, differing warnings and one-sided
+refusals fail. For a pair of model `ValueError` refusals, the runner's reasons must
+match exactly. Each sweep counts those pairs separately and needs a rendered pair.
 
 Supply two different integer seeds. Each sweep uses defaults, presets, control endpoints
 and choices, plus seeded draws. The shared sampler removes duplicate settings. The JSON

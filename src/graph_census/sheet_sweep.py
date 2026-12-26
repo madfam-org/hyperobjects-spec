@@ -84,7 +84,7 @@ def document(run, script: Path, values: dict, mode: str, materials: str,
         if sheets is not None and (
                 exc.kind != "cartridge" or not exc.detail.startswith("ValueError:")):
             raise ValueError(f"runner error ({exc.kind})") from exc
-        return None, f"{exc}"
+        return None, exc.detail if sheets is not None else str(exc)
     if sheets is not None:
         issues = doc.verify()
         if any(one.get("level") != "warning" for one in issues):
@@ -176,10 +176,13 @@ def sweep(run, script: Path, program: Path, mode: str, settings, materials: str,
                                      sheets=sheets, slug=cartridge)
         got, got_faults = document(run, program, values, mode, materials,
                                    sheets=sheets, slug=cartridge)
-        if want is None or got is None:
-            if want is None and got is None:
+        if want is None and got is None:
+            # A generated formula error is not evidence for the source's range check.
+            if sheets is not None and want_faults != got_faults:
+                verdict.differ.append((label, "refusal reasons differ"))
+            else:
                 verdict.refused += 1
-                continue
+        elif want is None or got is None:
             which = "graph" if got is None else "script"
             why = got_faults if got is None else want_faults
             verdict.differ.append((label, f"only the {which} refuses: {why}"[:400]))

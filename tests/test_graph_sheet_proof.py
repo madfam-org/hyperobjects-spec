@@ -311,3 +311,25 @@ def test_both_programs_receive_the_platforms_cartridge_mode_and_params(
     assert len(stamps) == 2 * sum(s["settings"] for s in row["sweeps"])
     for stamp, (_, mode, values) in zip(stamps, runtime.runner.calls, strict=True):
         assert stamp == {"cartridge": cartridge.name, "mode": mode, "params": values}
+
+
+def test_an_unrelated_graph_value_error_cannot_match_a_script_refusal(
+    proof, runtime, cartridge, saved,
+):
+    def reject_default(generated, n, _doc, _faults):
+        if n == 0:
+            reason = "the formula is not a finite number" if generated else "outside fold range"
+            raise Refusal("cartridge", f"ValueError: {reason}")
+
+    runtime.runner.mutate = reject_default
+    with pytest.raises(ValueError, match="seed 11: defaults"):
+        proof.check(runtime, cartridge, saved.parent, (11, 12), 3)
+    assert len(runtime.runner.calls) == 2
+
+    # The exploratory judge retains its historical paired-refusal count.
+    runtime.runner.calls.clear()
+    program = saved.parent / "program.py"
+    program.write_bytes(b"generated")
+    result = sweep.sweep(runtime.runner, cartridge / "main.py", program, "default",
+                         [("refusal", {}), ("success", {})], "")
+    assert result.same and result.refused == 1 and result.settings == 2
