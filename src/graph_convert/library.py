@@ -16,7 +16,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .loops import Leftover, Many, is_loop, unfolded, unrolled
+from .loops import Leftover, Many, SpacedSolids, is_loop, unfolded, unrolled
 from .shapes import Canvas, Frame, Shape, Wire
 from .symbolic import UNWRITTEN, Num, Unroll, Unsupported, call, constant_value, expr_of
 
@@ -177,6 +177,10 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
             return Solid(self.shape)
 
     def make_compound(shapes):
+        if (isinstance(shapes, Many) and len(shapes.items) == 1
+                and isinstance(shapes.items[0], SpacedSolids)):
+            row, = shapes.items
+            return Solid(c.loop.apart(shape_of(row.value), row.count, row.index))
         return Solid(group([shape_of(s) for s in shapes]))
 
     # ── lettering ─────────────────────────────────────────────────────────────
