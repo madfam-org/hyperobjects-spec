@@ -11,6 +11,8 @@ from __future__ import annotations
 
 import ast
 
+from .bounded import lower
+
 #: Methods that change what they are called on. An assignment that uses one is no choice.
 _CHANGES = frozenset({"append", "add", "extend", "insert", "pop", "update", "declare_seam",
                       "remove", "clear", "setdefault", "sort", "reverse"})
@@ -488,7 +490,7 @@ def _mark_rows(statements, sinks, tail=(), prefix=()):
     return body
 
 
-def rewrite(source: str, name: str):
+def rewrite(source: str, name: str, parameters=()):
     """The compiled script, ready for the stand-in's names."""
     tree = ast.parse(source)
     _notch_loops(tree)
@@ -496,6 +498,7 @@ def rewrite(source: str, name: str):
     for owner in ast.walk(tree):
         if isinstance(owner, (ast.FunctionDef, ast.Module)):
             owner.body = _mark_rows(owner.body, sinks)
+    lower(tree, source, name, parameters)
     tree = _Rewrite().visit(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef) and not hasattr(node, "type_params"):

@@ -13,6 +13,7 @@ import numpy as np
 
 from . import standin
 from . import symbols as sym
+from .bounded import Table
 from .symbols import Expr, Num, Unsupported, expr_of
 
 
@@ -62,6 +63,8 @@ def _always(items):
 
 
 def data(value):
+    if isinstance(value, Table):
+        return ("list", *((when, data(cell)) for when, cell in value.cells))
     if value is None or isinstance(value, (bool, int, float, str)):
         return value
     if isinstance(value, Num):

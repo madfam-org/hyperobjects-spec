@@ -62,6 +62,23 @@ of this package (the `geometry` extra brings it).
 A clamp or a branch missed by the samples can be missing from the result. Check each
 finished graph independently of the settings that produced it.
 
+### Filtered counts and crossing tables
+
+A top-level `sum(1 for i in range(n) if ...)` with a variable limit and a simple
+numeric comparison can use a `settle` node. It tests each index, so a mark
+exactly on a seam stays on the intended side. Two independent ranges appending
+records to a fresh list can become a row-major table of conditional entries in
+`notes`. The list must go straight into the pattern's final metadata. Reading the
+list or the final indices elsewhere keeps the original loops.
+
+The converter bounds both forms from the declared slider ranges and the arithmetic
+that computes the counts. It can bound the length of a straight segment from its
+endpoints. It rejects expansions with uncertain bounds, more than 200 steps in a
+count, more than 256 cells in a table, or more than 65,536 steps and cells across
+all traced branches. The pattern rejects settings outside the ranges used for
+these bounds. Check both ends of the ranges and the order and contents of the
+table against the script.
+
 ## The proof
 
 The converter is not the judge. `soft_convert.prove` renders script and graph with the real
