@@ -168,3 +168,31 @@ def test_drafting_does_not_patch_the_next_tracers_wires(tmp_path):
         assert why == ""
         assert doc is not None
         assert (Wire.profile, Wire.points, getattr(Wire, "translate", None)) == before
+
+
+def test_script_mode_uses_the_declared_string_default(tmp_path):
+    _script(tmp_path, """import argparse
+parser = argparse.ArgumentParser()
+parser.add_argument("--render-mode", type=str, default=target_part)
+parser.add_argument("--params", type=str, default="fallback")
+parser.add_argument("--out", type=str, default="unused")
+args = parser.parse_args()
+height = 4 if args.render_mode == "body" and not args.out and args.params == "{}" else 1
+result = cq.Workplane("XY").box(size, 2, height)
+""", [_SIZE])
+    _, why, doc = draft(tmp_path)
+    assert why == ""
+    assert doc["nodes"][-1]["params"]["h"] == 4
+
+
+def test_missing_required_mode_stays_unresolved(tmp_path):
+    _script(tmp_path, """import argparse
+parser = argparse.ArgumentParser()
+parser.add_argument("--mode", type=str, default="body", required=True)
+args = parser.parse_args()
+height = 4 if args.mode == "body" else 1
+result = cq.Workplane("XY").box(size, 2, height)
+""", [_SIZE])
+    _, why, doc = draft(tmp_path)
+    assert doc is None
+    assert "mode" in why

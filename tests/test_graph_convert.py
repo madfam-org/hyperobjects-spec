@@ -265,3 +265,32 @@ def test_extending_a_list_still_tracks_reads_of_the_previous_pass():
     assert carried("pts += [(k, 1)]\nx = len(pts)") == ["pts"]
     assert carried("pts += [(len(pts), 1)]") == ["pts"]
     assert carried("x += k") == ["x"]
+
+
+def _moving_stack(name):
+    return f"""import cadquery as cq
+origin = cq.Workplane("XY").box(n, 1, 1)
+def moved():
+    body = origin
+    for step in range(n):
+        body = body.translate((step + 1, 0, 0))
+    return body
+{name} = moved()
+"""
+
+
+@pytest.mark.parametrize("name", ["result", "part", "last_stack"])
+def test_a_pending_loop_result_precedes_an_earlier_body(tmp_path, name):
+    doc = _draft(tmp_path, _moving_stack(name), _COUNT)
+    assert any(node["type"] == "translate" for node in doc["nodes"])
+
+
+@pytest.mark.geometry
+def test_a_loop_carried_stack_reaches_the_last_position(tmp_path):
+    graph = transpile(_draft(tmp_path, _moving_stack("result"), _COUNT))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    for n in (2, 3, 5):
+        source, converted = (_shape(str(tmp_path / name), {"n": n}, "body")
+                             for name in ("main.py", "graph.py"))
+        assert converted.Center().x == pytest.approx(n * (n + 1) / 2)
+        assert compare_solids(source, converted)[1] == []

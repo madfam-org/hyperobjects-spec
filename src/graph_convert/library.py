@@ -16,7 +16,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .loops import Many, is_loop, unfolded, unrolled
+from .loops import Leftover, Many, is_loop, unfolded, unrolled
 from .shapes import Canvas, Frame, Shape, Wire
 from .symbolic import UNWRITTEN, Num, Unroll, Unsupported, call, constant_value, expr_of
 
@@ -1266,16 +1266,26 @@ def surround(environment: dict, settings: dict, part: str) -> dict:
 
     class Parser:
         def __init__(self, *_, **__):
-            pass
+            self.defaults = {}
 
-        def add_argument(self, *_, **__):
-            return None
+        def add_argument(self, *names, **options):
+            # The renderer supplies --params and --out. A script may also
+            # declare an optional string flag whose default selects a part.
+            flag = next((name[2:] for name in names if name.startswith("--")), None)
+            if not flag or options.get("required") or options.get("action", "store") != "store":
+                return
+            dest = options.get("dest", flag.replace("-", "_"))
+            if isinstance(dest, str) and dest.isidentifier() and not dest.startswith("_") \
+                    and isinstance(options.get("default"), str) \
+                    and options.get("type") in (None, built["str"]):
+                self.defaults[dest] = options["default"]
 
-        def parse_args(self, *_, **__):
-            return SimpleNamespace(params="{}", out="")
+        def parse_args(self, *args, **kwargs):
+            defaults = {} if args or kwargs else self.defaults
+            return SimpleNamespace(**{**defaults, "params": "{}", "out": ""})
 
-        def parse_known_args(self, *_, **__):
-            return self.parse_args(), []
+        def parse_known_args(self, *args, **kwargs):
+            return self.parse_args(*args, **kwargs), []
 
     built = environment["__builtins__"]
     load, plain_len = built["__import__"], built["len"]
@@ -1304,10 +1314,12 @@ def outcome(environment: dict):
     """The body a run leaves behind, found the way the renderer finds it."""
     cq = environment["cq"]
     kinds = (cq.Workplane, cq.Solid)
-    for name in ("result", "assembly", "part", "show_object"):
-        if isinstance(environment.get(name), kinds):
-            return environment[name]
-    for value in reversed(list(environment.values())):
+    named = [environment.get(k) for k in ("result", "assembly", "part", "show_object")]
+    for value in (*named, *reversed(environment.values())):
+        if isinstance(value, Leftover):
+            # This could be the final body. Resolve the loop before falling
+            # back to an earlier, possibly unfinished shape.
+            value._unroll()
         if isinstance(value, kinds):
             return value
     return None
