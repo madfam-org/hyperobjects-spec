@@ -276,11 +276,14 @@ def _sources(directory: Path, mode: dict) -> tuple[Path | None, Path | None]:
     return (directory / graph if graph else None, directory / script if script else None)
 
 
-def sweep(directory: Path, samples: int = 12, modes: set[str] | None = None) -> SweepReport:
+def sweep(directory: Path, samples: int = 12, modes: set[str] | None = None,
+          *, seed: str | None = None) -> SweepReport:
     from y4d_spec.graph_render import graph_script_path
 
     directory = Path(directory)
     manifest = json.loads((directory / "project.json").read_text(encoding="utf-8"))
+    # Preserve the original sequence when no extra seed is requested.
+    sampling_seed = directory.name if seed is None else f"{directory.name}/{seed}"
     report = SweepReport(directory.name)
     report.unread_constraints = constraint_dialect_notes(manifest)
     hard = {**manifest, "constraints": [
@@ -294,7 +297,7 @@ def sweep(directory: Path, samples: int = 12, modes: set[str] | None = None) -> 
                 continue
             report.modes.append(mode["id"])
             compiled = graph_script_path(str(graph), manifest)
-            for label, values in settings(manifest, mode["id"], samples, directory.name):
+            for label, values in settings(manifest, mode["id"], samples, sampling_seed):
                 if broken_constraints(hard, values):
                     report.refused += 1
                     continue
@@ -347,11 +350,12 @@ def main(argv: list[str] | None = None) -> int:
         prog="graph-sweep", description="Compare graphs with their scripts across settings.")
     parser.add_argument("cartridges", nargs="+", type=Path)
     parser.add_argument("--samples", type=int, default=12, help="random settings per mode")
+    parser.add_argument("--seed", help="vary the random settings reproducibly for each cartridge")
     parser.add_argument("--mode", action="append", help="only this mode (repeatable)")
     args = parser.parse_args(argv)
     bad = 0
     for directory in args.cartridges:
-        r = sweep(directory, args.samples, set(args.mode or ()) or None)
+        r = sweep(directory, args.samples, set(args.mode or ()) or None, seed=args.seed)
         verdict = "SAME" if r.ok else ("NOTHING TO COMPARE" if not r.compared else "DIFFERENT")
         print(f"{verdict:<10} {r.slug}: {r.compared} compared in {len(r.modes)} modes, "
               f"{len(r.failures)} differ, {r.refused} refused by the cartridge's own rules, "
