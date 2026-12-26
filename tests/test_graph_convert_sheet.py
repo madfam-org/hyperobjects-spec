@@ -104,3 +104,83 @@ def test_strict_does_not_write_a_failed_candidate(tmp_path, monkeypatch, capsys)
     assert result == 1
     assert json.loads(capsys.readouterr().out)["gaps"] == ["missing art"]
     assert not list(out.glob("*.json"))
+
+
+def test_strict_stops_on_the_first_successful_trace_with_a_missing_operation(
+    tmp_path, monkeypatch,
+):
+    from types import SimpleNamespace
+
+    from graph_convert import sheet
+    from graph_convert.sheet import convert
+
+    class Sheet:
+        pass
+
+    # A rejected setting can leave an unfinished model. Only successful traces count.
+    models = [SimpleNamespace(dielines=[1]), Sheet(), SimpleNamespace(finishes=[1], pieces=[2]),
+              SimpleNamespace(dielines=[2])]
+    calls = []
+
+    def trace(_code, _script, values, _manifest, _mode):
+        index = values["index"]
+        calls.append(index)
+        return SimpleNamespace(model=models[index], error="refused" if index == 0 else None)
+
+    kernel = SimpleNamespace(Sheet=Sheet, Assembly=lambda sheets: SimpleNamespace(sheets=sheets))
+    monkeypatch.setattr(sheet, "record", SimpleNamespace(pliego=kernel), raising=False)
+    monkeypatch.setattr(convert, "drafting", lambda *_: enumerate(
+        {"index": i} for i in range(len(models))))
+    args = (SimpleNamespace(run=trace), tmp_path, {"parameters": []}, {"id": "flat"}, 4, 60.0)
+    with pytest.raises(convert.UnsupportedModel) as caught:
+        convert.traces_of(*args, source=b"pass\n", strict=True)
+    assert calls == [0, 1, 2]
+    assert caught.value.gaps == [
+        "the model's pieces: the pack has no node for these yet",
+        "the model's finishes: the pack has no node for these yet",
+    ]
+
+    calls.clear()
+    valid, refused = convert.traces_of(*args, source=b"pass\n")
+    assert calls == [0, 1, 2, 3]
+    assert len(valid) == 3 and len(refused) == 1
+    assert sheet.model_gaps([one.model for one in valid]) == [
+        "the model's pieces: the pack has no node for these yet",
+        "the model's dielines: the pack has no node for these yet",
+        "the model's finishes: the pack has no node for these yet",
+    ]
+
+
+def test_strict_reports_unsupported_operations_and_checks_the_next_mode(
+    tmp_path, monkeypatch, capsys,
+):
+    import json
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from graph_convert.sheet import convert
+
+    source = Path(__file__).parent / "fixtures/sheet/valley-fold"
+    out = tmp_path / "out"
+    project = SimpleNamespace(manifest={"modes": [{"id": "flat"}, {"id": "folded"}]},
+                              filename=lambda mode: mode["id"] + ".json")
+    calls = []
+
+    def draft(_folder, mode, *_args, strict=False, **_kwargs):
+        calls.append((mode, strict))
+        if mode == "flat":
+            raise convert.UnsupportedModel(["missing operations"])
+        return {"nodes": []}, []
+
+    monkeypatch.setattr(convert.Project, "read", lambda *_a, **_kw: project)
+    monkeypatch.setattr(convert, "platform", lambda _: SimpleNamespace(runner=None))
+    monkeypatch.setattr(convert, "draft", draft)
+    monkeypatch.setattr(convert, "_compare", lambda *_: SimpleNamespace(
+        same=True, settings=1, refused=0, differ=[]))
+    result = convert.main([str(source), "--pliego", str(tmp_path), "--out", str(out), "--strict"])
+    assert result == 1
+    assert calls == [("flat", True), ("folded", True)]
+    first, second = map(json.loads, capsys.readouterr().out.splitlines())
+    assert first["gaps"] == ["missing operations"] and first["nodes"] == 0
+    assert second["same"]
+    assert not list(out.glob("*.json"))

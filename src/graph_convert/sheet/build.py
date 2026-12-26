@@ -6,7 +6,7 @@ from collections import Counter, OrderedDict
 
 import pliego
 
-from . import fit, tagged, terms, tracing
+from . import fit, model_gaps, tagged, terms, tracing
 from .emit import Emit
 from .fit import Gap, Sample
 from .lay import Item, Seen, _shape
@@ -19,8 +19,6 @@ _NODES = {"V": "valley_fold", "M": "mountain_fold", "C": "cut"}
 _JOINS = {"glue": "glue", "pivot": "brad", "string": "string", "pin": "pin", "slider": "slider"}
 _MOTIONS = {"hinge": "hinge", "slide": "slide", "rotate": "wheel", "leaf": "page",
             "translate": "lift"}
-_NOT_YET = ("stacks", "pieces", "dielines", "finishes", "artwork", "face_orders", "stocks",
-            "pages")
 
 
 class Plan:
@@ -89,9 +87,7 @@ class Plan:
     # ── the whole graph ───────────────────────────────────────────────────────
 
     def build(self) -> dict:
-        for name in _NOT_YET:
-            if any(getattr(trace.model, name, None) for trace in self.traces):
-                self.gap(f"the model's {name}", "the pack has no node for these yet")
+        self.gaps.extend(model_gaps([trace.model for trace in self.traces]))
         self.sheets()
         self.refusals()
         for sheet in self.panels:

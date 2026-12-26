@@ -18,11 +18,20 @@ from graph_census.sheet_inputs import Project
 from graph_census.sheet_proof import platform
 from graph_census.sweep import settings
 
-from . import fit, tagged, terms, tracing
+from . import fit, model_gaps, tagged, terms, tracing
+
+
+class UnsupportedModel(fit.Gap):
+    """The first successful trace that a strict draft cannot represent."""
+
+    def __init__(self, gaps: list[str]):
+        super().__init__("; ".join(gaps))
+        self.gaps = gaps
 
 
 def traces_of(recorder, folder: Path, manifest: dict, mode: dict,
-              samples: int, seconds: float, *, source: bytes | None = None) -> tuple:
+              samples: int, seconds: float, *, source: bytes | None = None,
+              strict: bool = False) -> tuple:
     """Runs of the script at many settings, as many as fit in the time given."""
     from . import record
 
@@ -36,6 +45,10 @@ def traces_of(recorder, folder: Path, manifest: dict, mode: dict,
         trace = recorder.run(code, str(script), values, manifest, mode["id"])
         if trace.error is None and isinstance(trace.model, record.pliego.Sheet):
             trace.model = record.pliego.Assembly([trace.model])
+        if strict and trace.error is None:
+            gaps = model_gaps([trace.model])
+            if gaps:
+                raise UnsupportedModel(gaps)
         (out if trace.error is None else refused).append(trace)
         spent = time.monotonic() - started
         if spent > seconds and (len(out) + len(refused) >= least or spent > 4 * seconds):
@@ -71,7 +84,7 @@ def drafting(manifest: dict, mode: dict, samples: int, seed: str):
 
 
 def draft(folder: Path, mode_id: str, samples: int = 24, seconds: float = 60.0,
-          *, project: Project | None = None) -> tuple:
+          *, project: Project | None = None, strict: bool = False) -> tuple:
     """(graph, gaps) for one mode."""
     from . import record
     from .build import Plan
@@ -85,7 +98,7 @@ def draft(folder: Path, mode_id: str, samples: int = 24, seconds: float = 60.0,
     with record.recording() as recorder:
         traces, refused = traces_of(
             recorder, folder, manifest, mode, samples, seconds,
-            source=project.scripts[mode.get("script_file", "main.py")])
+            source=project.scripts[mode.get("script_file", "main.py")], strict=strict)
         plan = Plan(traces, manifest, mode_id, refused)
         graph = plan.build()
     project.stamp(graph, mode, plan.gaps)
@@ -145,7 +158,8 @@ def main(argv=None) -> int:
             started = time.monotonic()
             name = args.out / project.filename(mode)
             try:
-                graph, gaps = draft(folder, mode["id"], args.samples, args.seconds, project=project)
+                graph, gaps = draft(folder, mode["id"], args.samples, args.seconds,
+                                    project=project, strict=args.strict)
                 line.update(nodes=len(graph["nodes"]), gaps=gaps)
                 data = json.dumps(graph, indent=1, ensure_ascii=False, allow_nan=False) + "\n"
                 if not args.strict:
@@ -158,6 +172,9 @@ def main(argv=None) -> int:
                     drafts[name] = data
                 else:
                     failed = True
+            except UnsupportedModel as exc:
+                failed = True
+                line.update(nodes=0, gaps=exc.gaps)
             except Exception as exc:  # noqa: BLE001 - one cartridge must not stop the others
                 failed = True
                 import traceback
