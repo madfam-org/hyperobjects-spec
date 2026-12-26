@@ -15,9 +15,21 @@ import numpy as np
 
 from .choices import negated
 from .shapes import Canvas, Shape
-from .symbolic import Expr, Num, Tracer, Unroll, arithmetic, call, constant_value, expr_of, negative
+from .symbolic import (
+    Expr,
+    Num,
+    Tracer,
+    Unroll,
+    Unsupported,
+    arithmetic,
+    call,
+    constant_value,
+    expr_of,
+    negative,
+)
 
 _NUMBERS = (Num, int, float)
+_MAX_SEPARATE_TURNS = 40
 _CARRY = frozenset({"fillet", "chamfer", "shell"})
 
 
@@ -448,23 +460,30 @@ class WholeStep(Step):
     def _sometimes(self, shape):
         return self.l.c.maybe(shape, self._some()) if self.may_be_empty() else shape
 
-    def _peel(self, a, b):
+    def _peel(self, a, b, outer_op=None):
         own = self.l
         if b is a:
             return a
         if a is None:
             return self.repeated(b)
         if b.type in ("union", "cut"):
+            if outer_op is not None and b.type != outer_op:
+                # A cut on the next pass may remove material just added, or a
+                # join may fill a previous cut. Follow the passes in order.
+                if any((count.vals[self.outer] > _MAX_SEPARATE_TURNS).any()
+                       for count, _ in self.turns):
+                    raise Unsupported(f"mixed cuts and joins over {_MAX_SEPARATE_TURNS} passes")
+                self.fail()
             for base, tool in (("a", "b"), ("b", "a")):
                 if own.under(a, b.inputs[base]) and not own.under(a, b.inputs[tool]):
                     if b.type == "cut" and base == "b":
                         break
-                    kept = self._peel(a, b.inputs[base])
+                    kept = self._peel(a, b.inputs[base], b.type)
                     added = b.inputs[tool]
                     return own.c.node(b.type, {}, {"a": kept, "b": self.repeated(added)})
         if b.type == "select" and not b.params["when"].loops:
-            return own.c.node("select", b.params, {k: self._peel(a, v)
-                                                 for k, v in b.inputs.items()})
+            return own.c.node("select", b.params, {
+                k: self._peel(a, v, outer_op) for k, v in b.inputs.items()})
         return self.fail()
 
 
@@ -517,7 +536,7 @@ class Loops:
         if found is None and isinstance(count, Num) and not count.e.loops \
                 and site not in self.t.unjoined:
             values = count.e.vals[self.t.mask]
-            if values.min() < values.max() <= 40:
+            if values.min() < values.max() <= _MAX_SEPARATE_TURNS:
                 table = self.t.table
                 return [(i, () if i < values.min() else (
                     (table.make(">", count.e, table.num(i)), site),))
@@ -604,7 +623,7 @@ class Loops:
         count = expr_of(self.t, items.count())
         values = count.vals[self.t.mask]
         if count.loops or site in self.t.unjoined or not len(values) \
-                or values.max() == values.min() or values.max() > 40:
+                or values.max() == values.min() or values.max() > _MAX_SEPARATE_TURNS:
             yield from map(Step, items.plain())
             return
         for at in range(int(values.max())):

@@ -119,6 +119,10 @@ converter tries one fresh trace with those vertices listed individually. The sam
 point, expression, node and file limits apply. A loop that leaves the final shape
 unresolved must be followed through before an earlier body can be used.
 
+A loop that both cuts and adds material to the same body follows each pass in
+order. A later cut can remove an earlier addition. Mixed loops that require
+more than 40 passes stay on the waiting list.
+
 Run `graph-convert --write <cartridge>` in a working copy to write the draft to
 `<slug>.graph.json` and point the manifest at it. This can replace an existing graph.
 The script remains the reference. Inspect the diff, check the census, and sweep the

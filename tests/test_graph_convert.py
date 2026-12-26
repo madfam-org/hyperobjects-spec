@@ -10,6 +10,7 @@ pytest.importorskip("numpy")
 
 from graph_census.sweep import _shape, compare_solids
 from graph_convert.convert import convert
+from graph_convert.symbolic import Unsupported
 from hyperobject_graph import validate
 from y4d_spec.graph.graph_engine import transpile
 from y4d_spec.solid_pack import SOLID_PACK
@@ -80,6 +81,42 @@ def test_vertical_repeat_keeps_the_zero_horizontal_step(tmp_path):
                   if node["type"] == "repeat")
     # Omitting x would ask the engine to move every copy by another 20 mm.
     assert repeat["params"]["x"] == 0
+
+
+def _alternating(first, second):
+    return f"""import cadquery as cq
+body = cq.Workplane("XY").box(40, 6, 2)
+for i in range(n):
+    first = cq.Workplane("XY").box(1, 2, 6).translate((3 * i, 0, 0))
+    second = cq.Workplane("XY").box(1, 2, 4).translate((3 * (i + 1), 0, 0))
+    body = body.{first}(first).{second}(second)
+result = body
+"""
+
+
+@pytest.mark.geometry
+@pytest.mark.parametrize(("first", "second"), [("cut", "union"), ("union", "cut")])
+def test_a_later_pass_can_change_an_earlier_join_or_cut(tmp_path, first, second):
+    graph = transpile(_draft(tmp_path, _alternating(first, second), _COUNT))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    for count in (2, 3, 5):
+        source, converted = (_shape(str(tmp_path / name), {"n": count}, "body")
+                             for name in ("main.py", "graph.py"))
+        assert source.isValid() and converted.isValid()
+        assert compare_solids(source, converted)[1] == []
+
+
+@pytest.mark.parametrize("operation", ["cut", "union"])
+def test_consistent_operations_can_still_use_a_long_row(tmp_path, operation):
+    script = _alternating(operation, operation).replace("range(n)", "range(41)")
+    doc = _draft(tmp_path, script)
+    assert any(node["type"] in ("pattern_linear", "repeat") for node in doc["nodes"])
+    assert doc["nodes"][-1]["type"] == operation
+
+
+def test_long_mixed_operations_stay_on_the_waiting_list(tmp_path):
+    with pytest.raises(Unsupported, match="40"):
+        _draft(tmp_path, _alternating("cut", "union").replace("range(n)", "range(41)"))
 
 
 def test_symmetric_extrusion_uses_both_sides_of_the_profile(tmp_path):
