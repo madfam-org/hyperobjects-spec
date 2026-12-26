@@ -131,10 +131,59 @@ def _piece_inputs(tree, name):
             for k in call.keywords if k.arg == name}
 
 
+def _binds(node, name):
+    if isinstance(node, ast.Name):
+        return node.id == name and not isinstance(node.ctx, ast.Load)
+    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef,
+                         ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
+        return node.name == name
+    if isinstance(node, ast.MatchMapping):
+        return node.rest == name
+    if isinstance(node, ast.arg):
+        return node.arg == name
+    if isinstance(node, ast.alias):
+        return (node.asname or node.name.split(".")[0]) in (name, "*")
+    return False
+
+
+def _only_drawn(tree, fn, calls):
+    """Every reference must be a direct Piece argument with no rebinding."""
+    for node in ast.walk(tree):
+        if node is not fn and _binds(node, fn.name):
+            return False
+        if isinstance(node, ast.Name) and node.id == fn.name and node not in calls:
+            return False
+    return True
+
+
+def _entire_list(value, unshadowed):
+    """A shallow copy and an empty default both preserve the complete row."""
+    if (unshadowed and isinstance(value, ast.Call) and isinstance(value.func, ast.Name)
+            and value.func.id == "list" and len(value.args) == 1 and not value.keywords):
+        value = value.args[0]
+    if (isinstance(value, ast.BoolOp) and isinstance(value.op, ast.Or)
+            and len(value.values) == 2 and isinstance(value.values[1], ast.List)
+            and not value.values[1].elts):
+        value = value.values[0]
+    return value
+
+
 def _sinks(tree: ast.Module):
     """Lists consumed as-is by a Piece, directly or through a single helper."""
     direct = _piece_inputs(tree, "internals")
+    unshadowed = not any(_binds(node, "list") for node in ast.walk(tree))
+    direct = {_entire_list(v, unshadowed) for v in direct}
     safe = direct.copy()
+    # A piece returned by PatternSet.add may receive its row directly.
+    # Allow only one attribute access, so no other read can observe the
+    # compressed list, even through an alias to the piece or its pattern.
+    accesses = [n for n in ast.walk(tree) if isinstance(n, ast.Attribute)
+                and n.attr == "internals"]
+    if len(accesses) == 1 and not any(isinstance(n, ast.Name) and n.id == "getattr"
+                                      for n in ast.walk(tree)):
+        safe.add(accesses[0])
+    terminal = {call.func for call in direct if isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Name) and not call.args and not call.keywords}
     for function in tree.body:
         if not isinstance(function, ast.FunctionDef) or function.decorator_list:
             continue
@@ -146,7 +195,38 @@ def _sinks(tree: ast.Module):
                             and call.func.id == function.name and i < len(call.args)
                             and not any(isinstance(a, ast.Starred) for a in call.args)):
                         safe.add(call.args[i])
+        # A local list returned only to Piece(internals=helper()) has no
+        # other consumer. Leave factories with another observer sequential.
+        args = function.args
+        if (args.args or args.posonlyargs or args.kwonlyargs or args.vararg or args.kwarg
+                or not any(n.id == function.name for n in terminal)):
+            continue
+        if any(isinstance(n, (ast.Global, ast.Nonlocal)) for n in ast.walk(function)):
+            continue
+        returns = [n for n in ast.walk(function) if isinstance(n, ast.Return)]
+        if (len(returns) == 1 and returns[0] is function.body[-1]
+                and isinstance(returns[0].value, ast.Name)
+                and _only_drawn(tree, function, terminal)):
+            safe.add(returns[0].value)
     return safe
+
+
+def _added_piece(earlier, target):
+    """An immediate assignment to the result of adding a piece to a new pattern."""
+    if not earlier or not isinstance(target.value, ast.Name):
+        return False
+    last = earlier[-1]
+    if not (isinstance(last, ast.Assign) and len(last.targets) == 1
+            and isinstance(last.targets[0], ast.Name) and last.targets[0].id == target.value.id
+            and isinstance(last.value, ast.Call) and isinstance(last.value.func, ast.Attribute)
+            and last.value.func.attr == "add" and isinstance(last.value.func.value, ast.Name)):
+        return False
+    name = last.value.func.value.id
+    stores = [n for s in earlier for n in ast.walk(s) if _binds(n, name)]
+    return any(isinstance(s, ast.Assign) and len(s.targets) == 1 and s.targets == stores
+               and isinstance(s.value, ast.Call) and isinstance(s.value.func, ast.Attribute)
+               and isinstance(s.value.func.value, ast.Name) and s.value.func.value.id == "fc"
+               and s.value.func.attr == "PatternSet" for s in earlier)
 
 
 def _notch_loops(tree):
@@ -239,11 +319,15 @@ def _row(loop: ast.For, after: list[ast.stmt], sinks, earlier, *, comprehension=
         return None
     call = last.value
     if not (isinstance(call.func, ast.Attribute) and call.func.attr == "append"
-            and isinstance(call.func.value, ast.Name) and len(call.args) == 1
-            and not call.keywords):
+            and len(call.args) == 1 and not call.keywords):
         return None
-    target = call.func.value.id
-    if not _local_list(earlier, target, comprehension):
+    receiver = call.func.value
+    if isinstance(receiver, ast.Name) and _local_list(earlier, receiver.id, comprehension):
+        target = receiver.id
+    elif (isinstance(receiver, ast.Attribute) and receiver.attr == "internals"
+          and receiver in sinks and _added_piece(earlier, receiver)):
+        target = receiver.value.id
+    else:
         return None
     mark = call.args[0]
     if not (isinstance(mark, ast.Call) and isinstance(mark.func, ast.Attribute)

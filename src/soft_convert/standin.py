@@ -215,7 +215,7 @@ class Edge(_Strict):
     def __init__(self, name, segments):
         if not segments:
             raise ValueError(f"edge '{name}' has no segments")
-        self.name, self.segments, self.forward = name, list(segments), None
+        self.name, self.segments = name, list(segments)
 
     @property
     def start(self):
@@ -230,9 +230,9 @@ class Edge(_Strict):
                                *(s.expr() for s in self.segments))
 
     def length(self, tol=0.2):
-        # A reversed edge is as long, and measuring the drawn one keeps one node for both.
-        drawn = self.forward or self
-        return Num(sym.TRACER.make("length", drawn.expr(), expr_of(tol)))
+        # Flatten and add segments in the same order as the script. A one-ulp
+        # difference in a reversed seam can change a rounded cutting note.
+        return Num(sym.TRACER.make("length", self.expr(), expr_of(tol)))
 
     def point_at_fraction(self, t, tol=0.2):
         edge, at, flat = self.expr(), expr_of(t), expr_of(tol)
@@ -250,17 +250,20 @@ class Edge(_Strict):
         return out
 
     def reversed(self):
-        back = Edge(self.name, [s.reversed() for s in reversed(self.segments)])
-        back.forward = self.forward or self
-        return back
+        return Edge(self.name, [s.reversed() for s in reversed(self.segments)])
 
 
 class PieceEdge(Edge):
-    """An edge read back from a piece. Its length is the same either way round; which way
-    that is, is only worked out when a script asks where it starts."""
+    """An edge read back in the orientation used by the piece."""
 
     def __init__(self, piece, drawn):
         self.piece, self.forward, self.name = piece, drawn, drawn.name
+
+    def length(self, tol=0.2):
+        # Let the kernel choose the direction for each outline at run time.
+        # The same piece may change orientation between two valid settings.
+        return Num(sym.TRACER.make("length", self.forward.expr(), expr_of(tol),
+                                   *(edge.expr() for edge in self.piece.drawn)))
 
     @property
     def segments(self):
