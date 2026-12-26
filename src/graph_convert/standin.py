@@ -702,21 +702,13 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
             def build(profile, height=distance):
                 return c.node(kind, {"height": c.e(height), **extra}, {"profile": profile})
 
+            if both and extra:
+                raise Unsupported("a taper both ways")
             shape = self._sweep(build)
             if both:
-                if extra:
-                    raise Unsupported("a taper both ways")
-                double = self._sweep(lambda p: build(p, c.num(distance) * 2))
-                back = self.frame.shift(0, 0, -c.num(distance))
-                here = self.frame
-                if here.plane == "XY" and any(op[0] == "r" for op in here.ops):
-                    local = Workplane()
-                    local.wires = self.wires
-                    double = local._sweep(lambda p: build(p, c.num(distance) * 2))
-                    return c.move(double, back.ops)
-                x, y, z = (0, c.num(distance), 0) if here.plane == "XZ" else (
-                    (-c.num(distance), 0, 0) if here.plane == "YZ" else (0, 0, -c.num(distance)))
-                return c.translate(double, x, y, z)
+                # CadQuery fuses two extrusions at the sketch plane. A single
+                # translated extrusion can break subsequent cuts and joints.
+                return c.union(shape, self._sweep(lambda p: build(p, -c.num(distance))))
             return shape
 
         def extrude(self, until, combine=True, clean=True, both=False, taper=None):

@@ -10,6 +10,7 @@ pytest.importorskip("numpy")
 
 from graph_census.sweep import _shape, compare_solids
 from graph_convert.convert import convert
+from graph_convert.symbolic import Unsupported
 from hyperobject_graph import validate
 from y4d_spec.graph.graph_engine import transpile
 from y4d_spec.solid_pack import SOLID_PACK
@@ -69,3 +70,326 @@ def test_overlapping_copies_have_the_original_body_count_and_volume(tmp_path, fi
                                for s in ("main.py", "graph.py"))
         assert len(converted.Solids()) == (1 if finish else count)
         assert compare_solids(original, converted)[1] == []
+
+
+def test_vertical_repeat_keeps_the_zero_horizontal_step(tmp_path):
+    script = _UNIT + (
+        "items = [unit.translate((0, i*i, 0)).val() for i in range(n)]\n"
+        "result = unit.newObject(items)"
+    )
+    repeat = next(node for node in _draft(tmp_path, script, _COUNT)["nodes"]
+                  if node["type"] == "repeat")
+    # Omitting x would ask the engine to move every copy by another 20 mm.
+    assert repeat["params"]["x"] == 0
+
+
+def _alternating(first, second):
+    return f"""import cadquery as cq
+body = cq.Workplane("XY").box(40, 6, 2)
+for i in range(n):
+    first = cq.Workplane("XY").box(1, 2, 6).translate((3 * i, 0, 0))
+    second = cq.Workplane("XY").box(1, 2, 4).translate((3 * (i + 1), 0, 0))
+    body = body.{first}(first).{second}(second)
+result = body
+"""
+
+
+@pytest.mark.geometry
+@pytest.mark.parametrize(("first", "second"), [("cut", "union"), ("union", "cut")])
+def test_a_later_pass_can_change_an_earlier_join_or_cut(tmp_path, first, second):
+    graph = transpile(_draft(tmp_path, _alternating(first, second), _COUNT))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    for count in (2, 3, 5):
+        source, converted = (_shape(str(tmp_path / name), {"n": count}, "body")
+                             for name in ("main.py", "graph.py"))
+        assert source.isValid() and converted.isValid()
+        assert compare_solids(source, converted)[1] == []
+
+
+@pytest.mark.parametrize("operation", ["cut", "union"])
+def test_consistent_operations_can_still_use_a_long_row(tmp_path, operation):
+    script = _alternating(operation, operation).replace("range(n)", "range(41)")
+    doc = _draft(tmp_path, script)
+    assert any(node["type"] in ("pattern_linear", "repeat") for node in doc["nodes"])
+    assert doc["nodes"][-1]["type"] == operation
+
+
+def test_long_mixed_operations_stay_on_the_waiting_list(tmp_path):
+    with pytest.raises(Unsupported, match="40"):
+        _draft(tmp_path, _alternating("cut", "union").replace("range(n)", "range(41)"))
+
+
+def test_symmetric_extrusion_uses_both_sides_of_the_profile(tmp_path):
+    script = 'import cadquery as cq\nresult = cq.Workplane("YZ").circle(2).extrude(4, both=True)'
+    doc = _draft(tmp_path, script)
+    heights = [node["params"]["height"] for node in doc["nodes"] if node["type"] == "extrude"]
+    assert sorted(heights) == [-4, 4]
+    assert doc["nodes"][-1]["type"] == "union"
+
+
+@pytest.mark.geometry
+def test_symmetric_crossbar_matches_the_posts_at_both_joints(tmp_path):
+    script = """import cadquery as cq
+
+def post(y):
+    return cq.Workplane("XY").center(3.9, y).circle(0.8).extrude(4.75).translate((0, 0, -0.4))
+
+bar = cq.Workplane("XZ").center(3.9, 4.35).circle(0.8).extrude(2.3, both=True)
+result = post(-1.9).union(post(1.9)).union(bar)
+"""
+    graph = transpile(_draft(tmp_path, script))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    source, converted = (_shape(str(tmp_path / name), {}, "body")
+                         for name in ("main.py", "graph.py"))
+    assert source.isValid() and converted.isValid()
+    assert len(source.Solids()) == len(converted.Solids()) == 1
+    assert compare_solids(source, converted)[1] == []
+
+
+@pytest.mark.geometry
+def test_double_ended_lead_keeps_two_watertight_connections(tmp_path):
+    script = """import cadquery as cq
+
+def rod(radius, reach):
+    return (cq.Workplane("YZ").transformed(offset=cq.Vector(0, 110.5, 0))
+            .circle(radius).extrude(reach, both=True))
+
+result = rod(65, 133.25).union(rod(5.525, 296.14))
+for x in (-290.615, 290.615):
+    pin = (cq.Workplane("XY").transformed(offset=cq.Vector(x, 0, -0.01))
+           .circle(5.525).extrude(110.52))
+    result = result.union(pin)
+"""
+    graph = transpile(_draft(tmp_path, script))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    source, converted = (_shape(str(tmp_path / name), {}, "body")
+                         for name in ("main.py", "graph.py"))
+    assert source.isValid() and converted.isValid()
+    assert len(source.Solids()) == len(converted.Solids()) == 1
+    assert compare_solids(source, converted)[1] == []
+
+
+_BRANCH = """import cadquery as cq
+pts = [(0, 0), (3, 0), (3, 2)]
+if n > 3:
+    pts += [(2, 2), (2, n), (0, n)]
+else:
+    pts.append((0, 2))
+result = cq.Workplane("XY").polyline(pts).close().extrude(1)
+"""
+
+
+def test_conditional_corners_use_both_shapes(tmp_path):
+    doc = _draft(tmp_path, _BRANCH, _COUNT)
+    outlines = [node for node in doc["nodes"] if node["type"] == "profile_polyline"]
+    assert sorted(len(node["params"]["points"]) for node in outlines) == [4, 6]
+    assert doc["nodes"][-1]["type"] == "select"
+
+
+@pytest.mark.geometry
+def test_conditional_outline_matches_each_branch(tmp_path):
+    graph = transpile(_draft(tmp_path, _BRANCH, _COUNT))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    for count in (2, 3, 4, 5):
+        source, converted = (_shape(str(tmp_path / name), {"n": count}, "body")
+                             for name in ("main.py", "graph.py"))
+        assert source.isValid() and converted.isValid()
+        assert compare_solids(source, converted)[1] == []
+
+
+@pytest.mark.geometry
+def test_generated_outline_keeps_its_hole_between_drafts(tmp_path):
+    script = """import math
+import cadquery as cq
+pts = [(10 * math.cos(2 * math.pi * i / n), 10 * math.sin(2 * math.pi * i / n))
+       for i in range(n)]
+result = cq.Workplane("XY").polyline(pts).close().circle(2).extrude(1)
+"""
+    sizes = [{**_COUNT[0], "min": 5, "default": 8, "max": 11}]
+    doc = _draft(tmp_path, script, sizes)
+    assert any(node["type"] == "profile_series" for node in doc["nodes"])
+    assert _draft(tmp_path, script, sizes) == doc
+    (tmp_path / "graph.py").write_text(transpile(doc), encoding="utf-8")
+    for count in (5, 8, 11):
+        source, converted = (_shape(str(tmp_path / name), {"n": count}, "body")
+                             for name in ("main.py", "graph.py"))
+        assert source.isValid() and converted.isValid()
+        assert compare_solids(source, converted)[1] == []
+
+
+_TEETH = """import cadquery as cq
+pts = [(0, 0), (2, 0)]
+for k in range(n):
+    pts.append((3, k + 0.5))
+    pts.append((2, k + 1))
+pts.append((0, n))
+result = cq.Workplane("XZ").polyline(pts).close().revolve(360, (0, 0, 0), (0, 1, 0))
+"""
+
+
+def _vertices(doc, n):
+    from hyperobject_graph.expression import evaluate, parse_expression
+
+    env = {"n": n}
+
+    def read(value):
+        return evaluate(parse_expression(value), env) if isinstance(value, dict) else value
+
+    for entry in doc["derived"]:
+        env[entry["id"]] = evaluate(parse_expression(entry["expr"]), env)
+    profile = next(node["params"] for node in doc["nodes"] if node["type"] == "profile_series")
+    points = []
+    for index in range(int(read(profile["count"]))):
+        env["i"] = index
+        points.append((read(profile["x"]), read(profile["y"])))
+    return points
+
+
+def test_loop_keeps_the_points_of_each_tooth_together(tmp_path):
+    doc = _draft(tmp_path, _TEETH, _COUNT)
+    for n in (2, 3, 5):
+        expected = [(0, 0), (2, 0)]
+        for k in range(n):
+            expected.extend([(3, k + 0.5), (2, k + 1)])
+        assert _vertices(doc, n) == [*expected, (0, n)]
+
+
+def test_loop_keeps_groups_of_three_points_together(tmp_path):
+    script = """import cadquery as cq
+pts = []
+for k in range(n):
+    pts += [(3*k, 1), (3*k + 1, 2), (3*k + 2, 1)]
+pts += [(3*n, 0), (0, 0)]
+result = cq.Workplane("XY").polyline(pts).close().extrude(1)
+"""
+    doc = _draft(tmp_path, script, _COUNT)
+    for n in (2, 3, 5):
+        expected = [(i, 2 if i % 3 == 1 else 1) for i in range(3 * n)]
+        assert _vertices(doc, n) == [*expected, (3 * n, 0), (0, 0)]
+
+
+def test_two_calls_to_the_same_loop_stay_in_sequence(tmp_path):
+    script = """import cadquery as cq
+def run(y):
+    return [(i if y == 0 else n - 1 - i, y) for i in range(n)]
+pts = run(0) + run(1)
+result = cq.Workplane("XY").polyline(pts).close().extrude(1)
+"""
+    doc = _draft(tmp_path, script, _COUNT)
+    assert _vertices(doc, 4) == [(i, 0) for i in range(4)] + [(3 - i, 1) for i in range(4)]
+
+
+@pytest.mark.geometry
+def test_tooth_profile_matches_the_revolved_source(tmp_path):
+    graph = transpile(_draft(tmp_path, _TEETH, _COUNT))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    for n in (2, 3, 5):
+        source, converted = (_shape(str(tmp_path / name), {"n": n}, "body")
+                             for name in ("main.py", "graph.py"))
+        assert source.isValid() and converted.isValid()
+        assert compare_solids(source, converted)[1] == []
+
+
+def test_extending_a_list_still_tracks_reads_of_the_previous_pass():
+    import ast
+
+    from graph_convert.rewrite import _running
+
+    def carried(script):
+        return _running(ast.Name("k", ast.Store()), ast.parse(script).body)
+
+    assert carried("pts += [(k, 1), (k, 2)]") == []
+    assert carried("pts += [(k, 1)]\nx = len(pts)") == ["pts"]
+    assert carried("pts += [(len(pts), 1)]") == ["pts"]
+    assert carried("x += k") == ["x"]
+
+
+def _moving_stack(name):
+    return f"""import cadquery as cq
+origin = cq.Workplane("XY").box(n, 1, 1)
+def moved():
+    body = origin
+    for step in range(n):
+        body = body.translate((step + 1, 0, 0))
+    return body
+{name} = moved()
+"""
+
+
+@pytest.mark.parametrize("name", ["result", "part", "last_stack"])
+def test_a_pending_loop_result_precedes_an_earlier_body(tmp_path, name):
+    doc = _draft(tmp_path, _moving_stack(name), _COUNT)
+    assert any(node["type"] == "translate" for node in doc["nodes"])
+
+
+@pytest.mark.geometry
+def test_a_loop_carried_stack_reaches_the_last_position(tmp_path):
+    graph = transpile(_draft(tmp_path, _moving_stack("result"), _COUNT))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    for n in (2, 3, 5):
+        source, converted = (_shape(str(tmp_path / name), {"n": n}, "body")
+                             for name in ("main.py", "graph.py"))
+        assert converted.Center().x == pytest.approx(n * (n + 1) / 2)
+        assert compare_solids(source, converted)[1] == []
+
+
+def _fluted(count):
+    return f"""import cadquery as cq
+import math
+pts = []
+for k in range({count}):
+    for j in (0, 1, 2, 3, 4):
+        a = 2 * math.pi * (5*k + j) / {5 * count}
+        radius = n + 0.1 * j
+        pts.append((radius * math.cos(a), radius * math.sin(a)))
+result = cq.Workplane("XY").polyline(pts).close().extrude(1)
+"""
+
+
+def test_a_long_row_can_be_drawn_at_its_original_point_count(tmp_path):
+    doc = _draft(tmp_path, _fluted(6), _COUNT)
+    outline = next(node for node in doc["nodes"] if node["type"] == "profile_polyline")
+    assert len(outline["params"]["points"]) == 30
+
+
+@pytest.mark.geometry
+def test_expanding_a_long_row_preserves_the_closed_outline(tmp_path):
+    graph = transpile(_draft(tmp_path, _fluted(6), _COUNT))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    for n in (2, 3, 5):
+        source, converted = (_shape(str(tmp_path / name), {"n": n}, "body")
+                             for name in ("main.py", "graph.py"))
+        assert source.isValid() and converted.isValid()
+        assert compare_solids(source, converted)[1] == []
+
+
+def test_expanding_a_long_row_respects_the_polyline_limit(tmp_path):
+    from graph_convert.cli import _prepared
+
+    manifest = {"modes": [{"id": "row", "parts": ["body"], "cq_file": "main.py"}],
+                "parameters": _COUNT}
+    (tmp_path / "project.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (tmp_path / "main.py").write_text(_fluted(60), encoding="utf-8")
+    _, why, doc, text = _prepared(tmp_path)
+    assert doc is text is None
+    assert "256" in why
+
+
+def test_a_long_row_can_be_absent_on_another_branch(tmp_path):
+    script = """import cadquery as cq
+import math
+if n <= 2:
+    pts = [(0, 0), (2, 0), (2, 2), (0, 2)]
+else:
+    pts = []
+    for k in range(n - 2):
+        for j in (0, 1, 2, 3, 4):
+            a = 2 * math.pi * (5*k + j) / (5 * (n - 2))
+            radius = n + 0.1 * j
+            pts.append((radius * math.cos(a), radius * math.sin(a)))
+result = cq.Workplane("XY").polyline(pts).close().extrude(1)
+"""
+    doc = _draft(tmp_path, script, _COUNT)
+    lengths = [len(node["params"]["points"]) for node in doc["nodes"]
+               if node["type"] == "profile_polyline"]
+    assert sorted(lengths) == [4, 5, 10, 15]

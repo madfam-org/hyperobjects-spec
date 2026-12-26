@@ -15,9 +15,21 @@ import numpy as np
 
 from .choices import negated
 from .shapes import Canvas, Shape
-from .symbolic import Expr, Num, Tracer, Unroll, arithmetic, call, constant_value, expr_of, negative
+from .symbolic import (
+    Expr,
+    Num,
+    Tracer,
+    Unroll,
+    Unsupported,
+    arithmetic,
+    call,
+    constant_value,
+    expr_of,
+    negative,
+)
 
 _NUMBERS = (Num, int, float)
+_MAX_SEPARATE_TURNS = 40
 _CARRY = frozenset({"fillet", "chamfer", "shell"})
 
 
@@ -366,7 +378,7 @@ class WholeStep(Step):
                 return a
             if any(self._marked(_loops_of(v)) for v in new[len(old):]):
                 self.fail()
-            return Many([*old, *(folded(v, self.turns) for v in new[len(old):])])
+            return Many([*old, *own.collected(new[len(old):], self.turns)])
         try:
             if isinstance(b, own.cq.Workplane) and (a is None or isinstance(a, own.cq.Workplane)):
                 return self._workplane(a, b)
@@ -448,23 +460,30 @@ class WholeStep(Step):
     def _sometimes(self, shape):
         return self.l.c.maybe(shape, self._some()) if self.may_be_empty() else shape
 
-    def _peel(self, a, b):
+    def _peel(self, a, b, outer_op=None):
         own = self.l
         if b is a:
             return a
         if a is None:
             return self.repeated(b)
         if b.type in ("union", "cut"):
+            if outer_op is not None and b.type != outer_op:
+                # A cut on the next pass may remove material just added, or a
+                # join may fill a previous cut. Follow the passes in order.
+                if any((count.vals[self.outer] > _MAX_SEPARATE_TURNS).any()
+                       for count, _ in self.turns):
+                    raise Unsupported(f"mixed cuts and joins over {_MAX_SEPARATE_TURNS} passes")
+                self.fail()
             for base, tool in (("a", "b"), ("b", "a")):
                 if own.under(a, b.inputs[base]) and not own.under(a, b.inputs[tool]):
                     if b.type == "cut" and base == "b":
                         break
-                    kept = self._peel(a, b.inputs[base])
+                    kept = self._peel(a, b.inputs[base], b.type)
                     added = b.inputs[tool]
                     return own.c.node(b.type, {}, {"a": kept, "b": self.repeated(added)})
         if b.type == "select" and not b.params["when"].loops:
-            return own.c.node("select", b.params, {k: self._peel(a, v)
-                                                 for k, v in b.inputs.items()})
+            return own.c.node("select", b.params, {
+                k: self._peel(a, v, outer_op) for k, v in b.inputs.items()})
         return self.fail()
 
 
@@ -517,7 +536,7 @@ class Loops:
         if found is None and isinstance(count, Num) and not count.e.loops \
                 and site not in self.t.unjoined:
             values = count.e.vals[self.t.mask]
-            if values.min() < values.max() <= 40:
+            if values.min() < values.max() <= _MAX_SEPARATE_TURNS:
                 table = self.t.table
                 return [(i, () if i < values.min() else (
                     (table.make(">", count.e, table.num(i)), site),))
@@ -604,7 +623,7 @@ class Loops:
         count = expr_of(self.t, items.count())
         values = count.vals[self.t.mask]
         if count.loops or site in self.t.unjoined or not len(values) \
-                or values.max() == values.min() or values.max() > 40:
+                or values.max() == values.min() or values.max() > _MAX_SEPARATE_TURNS:
             yield from map(Step, items.plain())
             return
         for at in range(int(values.max())):
@@ -627,6 +646,41 @@ class Loops:
         """A loop that can end early is counted out."""
         return items.plain() if isinstance(items, Range) else items
 
+    def collected(self, values, turns):
+        """Keep several points added by one pass in the order the script visits them.
+
+        A loop that appends a crest and a root draws alternating vertices. Recording
+        independent rows would put every crest before the first root. One counter
+        can name both the pass (quotient) and the vertex within it (remainder).
+        """
+        width = len(values)
+        if width < 2 or len(turns) != 1 or not is_loop(turns[0]) or not all(
+                type(v) in (tuple, list) and type(v) is type(values[0])
+                and len(v) in (2, 3) and len(v) == len(values[0])
+                and all(isinstance(x, _NUMBERS) for x in v) for v in values):
+            return [folded(v, turns) for v in values]
+
+        (count, old), = turns
+        table = self.t.table
+        passes = Num(self.t, count)
+        if (count.vals < 0).any():
+            passes = call(self.t, "max", passes, 0)
+        total = self.c.e(passes * width)
+        index = self.index(self.t.sites[old.args[0]], total)
+        step = self.c.e(Num(self.t, index) // width)
+        slot = table.make("%", index, table.num(width))
+        point = None
+        for i in reversed(range(width)):
+            here = [self.c.swapped(self.c.e(v), old, step) for v in values[i]]
+            if point is None:
+                point = here
+                continue
+            test = table.make("==", slot, table.num(i))
+            point = [a if a is b else table.make("if", test, a, b)
+                     for a, b in zip(here, point, strict=True)]
+        result = type(values[0])(Num(self.t, x) for x in point)
+        return [Each(total, index, result)]
+
     def listed(self, site, items, make, nested):
         """A list comprehension. ``make`` gives a list of what each value adds."""
         out, many = [], False
@@ -637,7 +691,7 @@ class Loops:
                         for x in (part.items if isinstance(part, Many) else part)]
             step.leave()
             if step.whole:
-                made = [folded(x, step.turns) for x in made]
+                made = self.collected(made, step.turns)
             elif step.condition is not None:
                 made = [When(step.condition, site, x) for x in made]
             many = many or any(isinstance(x, (Each, When)) for x in made)
