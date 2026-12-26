@@ -179,20 +179,29 @@ def curve_through(p0, p1, bulge=0.25, side=1.0):
 
 
 class Flat(_Strict):
-    """The points of a flattened curve, as far as a script only strings them together."""
+    """A run of points, with a deferred [1:] at a join."""
 
-    def __init__(self, segments, tol):
-        self.segments, self.tol = segments, tol
+    def __init__(self, segments, tol, *, skip=False):
+        self.segments, self.tol, self.skip = segments, tol, skip
 
     def __add__(self, other):
-        if not isinstance(other, Flat) or other.tol != self.tol:
+        if (not isinstance(other, Flat) or self.skip or not other.skip
+                or expr_of(other.tol) is not expr_of(self.tol)):
             raise Unsupported("the points of a flattened curve, joined to others")
+        self.join(self.segments[-1], other.segments[0])
         return Flat(self.segments + other.segments, self.tol)
 
+    @staticmethod
+    def join(left, right):
+        # Matching a few settings is insufficient, especially inside a solve.
+        if (expr_of(left.p1.x) is not expr_of(right.p0.x)
+                or expr_of(left.p1.y) is not expr_of(right.p0.y)):
+            raise Unsupported("a flattened curve without a shared endpoint")
+
     def __getitem__(self, at):
-        if at == slice(1, None):  # the point it shares with the run before it
-            return self
-        if at in (0, -1):
+        if not self.skip and at == slice(1, None):
+            return Flat(self.segments, self.tol, skip=True)
+        if not self.skip and at in (0, -1):
             return self.segments[at].p0 if at == 0 else self.segments[at].p1
         raise Unsupported("the points of a flattened curve, one by one")
 
@@ -204,6 +213,8 @@ class Flat(_Strict):
 
 def polyline_length(points):
     if isinstance(points, Flat):
+        if points.skip:
+            raise Unsupported("a flattened curve missing its start")
         return Edge("run", points.segments).length(points.tol)
     points = list(points)
     if len(points) < 2:
@@ -225,9 +236,12 @@ class Edge(_Strict):
     def end(self):
         return self.segments[-1].p1
 
+    def _curves(self):
+        return (s.expr() for s in self.segments)
+
     def expr(self):
         return sym.TRACER.make("edge", self.name if isinstance(self.name, str) else "edge",
-                               *(s.expr() for s in self.segments))
+                               *self._curves())
 
     def length(self, tol=0.2):
         # Flatten and add segments in the same order as the script. A one-ulp
@@ -251,6 +265,23 @@ class Edge(_Strict):
 
     def reversed(self):
         return Edge(self.name, [s.reversed() for s in reversed(self.segments)])
+
+
+class RunEdge(Edge):
+    """One line per adjacent point. The segment list is known only at render time."""
+
+    def __init__(self, name, points):
+        if (points.skip or any(type(s) is not Bezier for s in points.segments)
+                or type(points.tol) not in (int, float) or not 0.01 <= points.tol <= 1):
+            raise Unsupported("a run needs complete cubic curves at a supported flatness")
+        for a, b in zip(points.segments, points.segments[1:], strict=False):
+            points.join(a, b)
+        self.name = name
+        self._parts = [sym.TRACER.make("bezier_run", *s.expr().args, expr_of(points.tol))
+                       for s in points.segments]
+
+    def _curves(self):
+        return self._parts
 
 
 class PieceEdge(Edge):
@@ -803,4 +834,6 @@ def script_builtins() -> dict:
         "_ho_named": named, "_ho_halve": halve, "_ho_settle": settle,
         "_ho_held": held, "_ho_row": InternalRow,
         "_ho_notches": NotchRow,
+        "_ho_flat": lambda points: isinstance(points, Flat), "_ho_run": RunEdge,
+        "_ho_distance": lambda points: RunEdge("run", points).length(),
     }

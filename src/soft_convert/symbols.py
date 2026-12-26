@@ -486,7 +486,9 @@ _install()
 
 def _curves(tracer, edge: Expr, env, cache):
     for curve in edge.args[1:]:
-        v = [tracer.vals(a, env, cache) for a in curve.args]
+        # A bezier_run also stores the kernel's flatness after its four points.
+        coords = curve.args[:-1] if curve.op == "bezier_run" else curve.args
+        v = [tracer.vals(a, env, cache) for a in coords]
         if curve.op == "through":
             x0, y0, x1, y1, bulge, side = v
             dx, dy, bow = x1 - x0, y1 - y0, bulge * side
