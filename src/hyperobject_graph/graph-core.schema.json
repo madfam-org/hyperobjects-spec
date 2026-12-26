@@ -34,7 +34,7 @@
             "type": "object",
             "minProperties": 1,
             "maxProperties": 64,
-            "propertyNames": { "$ref": "#/$defs/optionValue" },
+            "propertyNames": { "$ref": "#/$defs/selectValue" },
             "additionalProperties": { "type": "number" }
           }
         },
@@ -48,7 +48,7 @@
         "else": {
           "properties": {
             "default": {
-              "oneOf": [{ "type": "number" }, { "type": "boolean" }, { "$ref": "#/$defs/optionValue" }]
+              "oneOf": [{ "type": "number" }, { "type": "boolean" }, { "$ref": "#/$defs/selectValue" }]
             }
           }
         }
@@ -135,6 +135,7 @@
   ],
   "$defs": {
     "identifier": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$" },
+    "selectValue": { "type": "string", "maxLength": 64, "not": { "pattern": "[^A-Za-z0-9_./\\- ]" } },
     "optionValue": { "type": "string", "pattern": "^[A-Za-z0-9_.\\- ]{0,64}$" },
     "relativePath": {
       "type": "string",
