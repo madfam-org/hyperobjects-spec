@@ -80,12 +80,16 @@ def data(value):
 
 
 def curve_part(expr: Expr) -> Part:
-    pairs = tuple((expr.args[i], expr.args[i + 1]) for i in range(0, len(expr.args) // 2 * 2, 2))
+    coords = expr.args[:-1] if expr.op == "bezier_run" else expr.args
+    pairs = tuple(zip(coords[::2], coords[1::2], strict=True))
     if expr.op == "line":
         return Part("line", {"start": pairs[0], "end": pairs[1]})
-    if expr.op == "bezier":
+    if expr.op in ("bezier", "bezier_run"):
         names = ("start", "control_1", "control_2", "end")
-        return Part("bezier", dict(zip(names, pairs, strict=True)))
+        values = dict(zip(names, pairs, strict=True))
+        if expr.op == "bezier_run":
+            values["flatness"] = expr.args[-1]
+        return Part(expr.op, values)
     return Part("curve_through", {"start": pairs[0], "end": pairs[1],
                                   "bulge": expr.args[4], "side": expr.args[5]})
 
@@ -97,7 +101,7 @@ def edge_part(expr: Expr) -> Part:
 
 def _edge(edge) -> Part:
     return Part("edge", {"name": words(edge.name)},
-                {"curve": _always(curve_part(s.expr()) for s in edge.segments)})
+                {"curve": _always(curve_part(c) for c in edge._curves())})
 
 
 def _side(side):

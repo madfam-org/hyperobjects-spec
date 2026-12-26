@@ -381,7 +381,25 @@ def _local_list(earlier, target, comprehension):
     return owned
 
 
-def _row(loop: ast.For, after: list[ast.stmt], sinks, earlier, *, comprehension=False):
+def _edge_read(line, piece):
+    """The two calls in p, tangent = piece.edge("name").point_at_fraction(t)."""
+    pair, call = line.targets[0], line.value
+    if not (isinstance(pair, ast.Tuple) and len(pair.elts) == 2
+            and all(isinstance(n, ast.Name) for n in pair.elts)
+            and isinstance(call, ast.Call) and len(call.args) == 1 and not call.keywords
+            and isinstance(call.func, ast.Attribute) and call.func.attr == "point_at_fraction"):
+        return None
+    edge = call.func.value
+    if (isinstance(edge, ast.Call) and not edge.keywords and len(edge.args) == 1
+            and isinstance(edge.args[0], ast.Constant) and isinstance(edge.args[0].value, str)
+            and isinstance(edge.func, ast.Attribute) and edge.func.attr == "edge"
+            and isinstance(edge.func.value, ast.Name) and edge.func.value.id == piece):
+        return {edge, call}
+    return None
+
+
+def _row(loop: ast.For, after: list[ast.stmt], sinks, earlier, *, comprehension=False,
+         piece=None):
     """Recognise one independent drawing operation per index.
 
     Keep Python's ordinary loop for carried state, an escaping index, or a
@@ -416,28 +434,37 @@ def _row(loop: ast.For, after: list[ast.stmt], sinks, earlier, *, comprehension=
             and mark.func.attr == "Internal"):
         return None
     local = {loop.target.id}
+    reads, targets = set(), {}
     for line in before:
-        if not (isinstance(line, ast.Assign) and len(line.targets) == 1
-                and isinstance(line.targets[0], ast.Name)):
+        if not (isinstance(line, ast.Assign) and len(line.targets) == 1):
             return None
-        name = line.targets[0].id
-        if name in local or name == target:
+        if isinstance(line.targets[0], ast.Name):
+            targets[line] = [line.targets[0].id]
+        elif piece and (calls := _edge_read(line, piece)):
+            reads.update(calls)
+            targets[line] = [n.id for n in line.targets[0].elts]
+        else:
             return None
-        local.add(name)
+        for name in targets[line]:
+            if name in local or name in (target, piece):
+                return None
+            local.add(name)
+    if piece and not reads:
+        return None
     assigned = {loop.target.id}
     for expr in [*before, keep, mark]:
         for n in ast.walk(expr):
             if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load):
                 if n.id == target or n.id in local - assigned:
                     return None
-            if isinstance(n, ast.Call) and not (
+            if isinstance(n, ast.Call) and n not in reads and not (
                 isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name)
                 and (n.func.value.id == "math"
                      or n.func.value.id == "fc" and n.func.attr in {"Internal", "P"})
             ):
                 return None
         if isinstance(expr, ast.Assign):
-            assigned.add(expr.targets[0].id)
+            assigned.update(targets[expr])
     later = [n for s in after for n in ast.walk(s)]
     safe = sinks | {n.value for n in later if isinstance(n, ast.Attribute) and n.attr == "append"}
     for n in later:
@@ -655,6 +682,101 @@ def _mark_rows(statements, sinks, tail=(), prefix=()):
     return body
 
 
+def _ordinary_calls(nodes, parameters, names):
+    imports = {a for n in nodes if isinstance(n, ast.Import) for a in n.names
+               if a.name == "fc" and a.asname in (None, "fc")}
+    return (names.isdisjoint(parameters)
+            and not any(_binds(n, name) for n in nodes if n not in imports for name in names))
+
+
+def _measured_rows(tree, parameters):
+    """An already drawn piece may receive marks measured along its own edges."""
+    nodes = list(ast.walk(tree))
+    accesses = [n for n in nodes if isinstance(n, ast.Attribute) and n.attr == "internals"]
+    if (not accesses or any(not isinstance(n.ctx, ast.Store) for n in accesses)
+            or any(isinstance(n, ast.AugAssign) and n.target in accesses
+                   or isinstance(n, ast.Attribute) and n.attr.startswith("__")
+                   or isinstance(n, ast.Name) and n.id == "getattr" for n in nodes)
+            or not _ordinary_calls(nodes, parameters, {"fc", "range", "_ho_row"})):
+        return
+    for fn in tree.body:
+        if not (isinstance(fn, ast.FunctionDef) and not fn.decorator_list and len(fn.body) >= 4):
+            continue
+        write, result = fn.body[-2:]
+        if not (isinstance(write, ast.Assign) and len(write.targets) == 1
+                and write.targets[0] in accesses and isinstance(write.value, ast.Name)
+                and isinstance(result, ast.Return) and isinstance(result.value, ast.Name)
+                and _same(write.targets[0].value, result.value)):
+            continue
+        piece = result.value.id
+        if any(isinstance(n, (ast.Global, ast.Nonlocal, ast.Lambda, ast.GeneratorExp))
+               or isinstance(n, ast.FunctionDef) and n is not fn for n in ast.walk(fn)):
+            continue
+        stores = [n for n in ast.walk(fn) if _binds(n, piece)]
+        if len(stores) != 1:
+            continue
+        for i, stmt in enumerate(fn.body[:-2]):
+            if not (isinstance(stmt, ast.For) and any(
+                    isinstance(s, ast.Assign) and s.targets == stores
+                    and isinstance(s.value, ast.Call) and isinstance(s.value.func, ast.Attribute)
+                    and s.value.func.attr == "Piece" and isinstance(s.value.func.value, ast.Name)
+                    and s.value.func.value.id == "fc" for s in fn.body[:i])):
+                continue
+            row = _row(stmt, fn.body[i + 1:], {write.value}, fn.body[:i], piece=piece)
+            if row and row[0].func.value.id == write.value.id:
+                stmt._row = row
+
+
+class _PointRuns(ast.NodeTransformer):
+    """Recognise only a complete, ordered walk over adjacent points."""
+
+    def visit_Call(self, node):
+        self.generic_visit(node)
+        if node.keywords:
+            return node
+        length = (isinstance(node.func, ast.Name) and node.func.id == "sum"
+                  and len(node.args) == 1 and isinstance(node.args[0], ast.GeneratorExp))
+        edge = (isinstance(node.func, ast.Attribute) and node.func.attr == "Edge"
+                and isinstance(node.func.value, ast.Name) and node.func.value.id == "fc"
+                and len(node.args) == 2 and isinstance(node.args[0], (ast.Name, ast.Constant))
+                and isinstance(node.args[1], ast.ListComp))
+        if not (length or edge):
+            return node
+        walk = node.args[-1]
+        index = walk.generators[0].target
+        if not isinstance(walk.elt, ast.Call):
+            return node
+        if length and isinstance(walk.elt.func, ast.Attribute):
+            first = walk.elt.func.value
+        elif edge and walk.elt.args:
+            first = walk.elt.args[0]
+        else:
+            return node
+        if not (isinstance(index, ast.Name) and isinstance(first, ast.Subscript)
+                and isinstance(first.value, ast.Name) and first.value.id != index.id):
+            return node
+        p, i = first.value.id, index.id
+        over = f"for {i} in range(len({p}) - 1)"
+        expected = (f"({p}[{i}].distance({p}[{i} + 1]) {over})" if length
+                    else f"[fc.Line({p}[{i}], {p}[{i} + 1]) {over}]")
+        if not _same(walk, ast.parse(expected, mode="eval").body):
+            return node
+        run = (_call("_ho_distance", first.value) if length
+               else _call("_ho_run", node.args[0], first.value))
+        # Ordinary lists must keep their original behaviour. This choice runs
+        # after _Rewrite so only the applicable arm is evaluated.
+        return ast.IfExp(_call("_ho_flat", first.value), run, node)
+
+
+def _point_runs(tree, parameters):
+    nodes = list(ast.walk(tree))
+    if not any(isinstance(n, ast.Attribute) and n.attr == "flatten" for n in nodes):
+        return
+    names = {"fc", "sum", "len", "range", "_ho_flat", "_ho_run", "_ho_distance"}
+    if _ordinary_calls(nodes, parameters, names):
+        _PointRuns().visit(tree)
+
+
 def rewrite(source: str, name: str, parameters=()):
     """The compiled script, ready for the stand-in's names."""
     tree = ast.parse(source)
@@ -664,8 +786,10 @@ def rewrite(source: str, name: str, parameters=()):
     for owner in ast.walk(tree):
         if isinstance(owner, (ast.FunctionDef, ast.Module)):
             owner.body = _mark_rows(owner.body, sinks)
+    _measured_rows(tree, parameters)
     lower(tree, source, name, parameters)
     tree = _Rewrite().visit(tree)
+    _point_runs(tree, parameters)
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef) and not hasattr(node, "type_params"):
             node.type_params = []
