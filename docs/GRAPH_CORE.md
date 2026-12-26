@@ -1,6 +1,6 @@
 # The hyperobject graph core
 
-> Package `hyperobject_graph` (core 1.0.1, graph format 1.2, script-node contract 1.0).
+> Package `hyperobject_graph` (core 1.3.0, graph format 1.2, script-node contract 1.0).
 > Canonical here, in `src/hyperobject_graph/`; vendored by hash into each kernel.
 
 Every hyperobject in the solid, soft and sheet commons is to have a **configurable graph**:
@@ -47,12 +47,25 @@ validator is `hyperobject_graph.validate`.
 | `nodes` | 1.0 | `[{id, type, params, inputs, meta}]`; `inputs` maps a socket to a node id |
 | `outputs` | 1.0 | part id → node id |
 | `meta` | 1.0 | free-form; a node's `meta.label` is its i18n label |
-| `parameters` | 1.1 | the expression scope: id → `{default, map?}` |
+| `parameters` | 1.1 | the expression scope: id → `{default, map?, measure?}` |
 | `derived` | 1.1 | ordered `[{id, expr}]` |
 | `kernel` | 1.2 | `solid`, `soft` or `sheet`; required in 1.2 |
 | `declarations` | 1.2 | parameters, groups, presets, constraints, interfaces (§5) |
 | `licence` | 1.2 | `{spdx, notice?}` |
 | `provenance` | 1.2 | `{authored, generator?, sources: [{path, sha256, role}]}` |
+
+Select values in a parameter's `map` and `default` may include a slash, as in
+`1/4-20`. The limit is 64 characters from ASCII letters, digits, spaces, underscores,
+periods, hyphens and slashes. Script literals and part ids keep the narrower alphabet
+of the script contract.
+
+The core checks expressions inside arrays and objects, including coordinates in a
+path segment. The same scope, binding and literal rules apply at every depth.
+
+A text parameter with `"measure": "length"` supplies the number of characters left after
+trimming whitespace at both ends. Its default must contain at most 64 printable characters
+and it cannot have a `map`. To draw the text itself, bind the same parameter to a text
+input in the manifest. Expressions only receive the length.
 
 ### Validation
 

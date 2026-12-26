@@ -558,6 +558,40 @@ def test_core_refuses_what_the_engine_refuses(mutate, engine_refuses):
     assert core.validate(doc, SOLID_PACK, parameters=manifest["parameters"])
 
 
+def _measured_label(**spec):
+    return {"version": "1.1.0", "parameters": {"title": {"measure": "length", **spec}},
+            "nodes": [{"id": "block", "type": "box",
+                       "params": {"w": {"expr": "title + 1"}, "d": 3, "h": 4}}],
+            "outputs": {"body": "block"}}
+
+
+@pytest.mark.parametrize("default", ["", "  Ñu 7  ", "字" * 64])
+def test_text_length_can_drive_a_dimension(default):
+    doc = _measured_label(default=default)
+    jsonschema.Draft7Validator(SCHEMA).validate(doc)
+    assert core.validate(doc, SOLID_PACK) == []
+    assert core.transpile(doc, SOLID_PACK) == ge.transpile(doc)
+
+
+@pytest.mark.parametrize("bad", [
+    {"default": 42}, {"default": "a" * 65}, {"default": "hello", "measure": "width"},
+    {"default": "hello", "map": {"hello": 1}}, {"default": "hello", "map": None},
+])
+def test_invalid_text_measures_are_rejected(bad):
+    doc = _measured_label(**bad)
+    assert not jsonschema.Draft7Validator(SCHEMA).is_valid(doc)
+    assert "parameters" in codes(core.validate(doc, SOLID_PACK))
+    with pytest.raises(ge.GraphError):
+        ge.transpile(doc)
+
+
+def test_text_measure_default_must_be_printable():
+    doc = _measured_label(default="two\nlines")
+    assert "parameters" in codes(core.validate(doc, SOLID_PACK))
+    with pytest.raises(ge.GraphError):
+        ge.transpile(doc)
+
+
 # ── Vendorability ──────────────────────────────────────────────────────────────
 
 
@@ -686,3 +720,67 @@ def test_a_pure_wrapper_ignores_bindings_meant_for_another_graph():
     native = declared_doc()
     native["declarations"]["parameters"][1]["binding"] = "ghost.w"
     assert "dangling-ref" in codes(core.validate(native, SHEET))
+
+
+def _profile(option="1/4-20"):
+    return {
+        "version": "1.1.0",
+        "parameters": {"thread": {"default": option, "map": {option: 4, "metric": 6}}},
+        "derived": [{"id": "radius", "expr": "thread / 2"}],
+        "nodes": [
+            {"id": "path", "type": "profile_path", "params": {"segments": [
+                {"to": [0, 0]}, {"to": [10, 0]}, {"to": [10, {"expr": "radius"}]},
+            ]}},
+            {"id": "piece", "type": "extrude", "inputs": {"profile": "path"}},
+        ],
+        "outputs": {"piece": "piece"},
+    }
+
+
+@pytest.mark.parametrize("option", ["1/4-20", "Acme-3/8", "pex_3/4", "A/13", "a/" * 32])
+def test_select_values_and_nested_path_coordinates_agree_with_the_engine(option):
+    doc = _profile(option)
+    program = ge.transpile(doc)
+    jsonschema.Draft7Validator(SCHEMA).validate(doc)
+    assert core.validate(doc, SOLID_PACK) == []
+    assert core.transpile(doc, SOLID_PACK) == program
+
+
+@pytest.mark.parametrize("bad", ["a/" * 33, "a:b", "a\nb", "a\n", "a\\b", 'a"b'])
+def test_select_option_alphabet_and_length_are_bounded(bad):
+    doc = _profile(bad)
+    assert not jsonschema.Draft7Validator(SCHEMA).is_valid(doc)
+    errors = [p.where for p in core.validate(doc, SOLID_PACK) if p.code == "parameters"]
+    assert set(errors) == {"/parameters/thread/map", "/parameters/thread"}
+
+
+def test_a_slash_in_a_select_does_not_change_the_script_contract():
+    for key, value, detail in (
+        ("part", "a/b", "part id"),
+        ("source", "../card.py", "plain relative path"),
+        ("bind", {"style": "1/4-20"}, "a binding is"),
+    ):
+        doc = wrapper_doc()
+        doc["nodes"][0]["params"][key] = value
+        assert not jsonschema.Draft7Validator(SCHEMA).is_valid(doc)
+        assert any(detail in p.message for p in core.validate(doc, SHEET))
+
+
+def test_nested_expressions_still_need_valid_names_and_syntax():
+    doc = _profile("small")
+    end = doc["nodes"][0]["params"]["segments"][-1]
+    for invalid in ("missing", "radius +"):
+        end["to"][1] = {"expr": invalid}
+        problems = core.validate(doc, SOLID_PACK)
+        assert any(p.code == "expression" and p.where.endswith("/segments") for p in problems)
+        assert "unread-declaration" in codes(problems)
+
+
+def test_nested_expressions_cannot_hide_in_literal_or_bound_params():
+    doc = sheet_doc()
+    blank = doc["nodes"][0]["params"]
+    blank["stock"] = {"card": [{"expr": "width"}]}
+    blank["w"] = [{"at": {"expr": "half"}}]
+    problems = core.validate(doc, SHEET, parameters=[{"id": "length", "binding": "blank.w"}])
+    assert any("take literal values" in p.message for p in problems)
+    assert any("also carries an expression" in p.message for p in problems)
