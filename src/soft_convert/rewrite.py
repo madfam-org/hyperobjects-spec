@@ -529,6 +529,8 @@ class _Rewrite(ast.NodeTransformer):
         augmented = {s.target.id for part in (node.body, node.orelse) for s in part
                      if isinstance(s, ast.AugAssign) and isinstance(s.target, ast.Name)}
         self.generic_visit(node)
+        if len(node.body) == 1 and isinstance(node.body[0], ast.Raise):
+            node.test = _call("_ho_guard", node.test, ast.Constant(self.fresh("guard")))
         if not plain:
             return node
         names = list(dict.fromkeys(yes + no))

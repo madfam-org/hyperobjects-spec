@@ -76,6 +76,11 @@ settings as symbols. It follows the branches reached by its samples and folds th
 one pattern, and writes that pattern as nodes. It needs `numpy`, which is not a dependency
 of this package (the `geometry` extra brings it).
 
+For a direct `if …: raise`, the converter can retain the same size check across
+branches even when only one branch sampled a failure. The check must use the same
+expression at the same location on every successful path, with a consistent refusal.
+For example, a mark count should not decide whether an arc can span its chord.
+
 A clamp or a branch missed by the samples can be missing from the result. Check each
 finished graph independently of the settings that produced it.
 

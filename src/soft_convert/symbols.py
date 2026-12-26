@@ -3,7 +3,7 @@
 A script runs once per branch with its settings replaced by :class:`Num`. Each number is an
 interned :class:`Expr`, so what the script computed can be written down afterwards. An
 expression also knows its value at a few hundred sample settings, which is how a branch is
-judged: a comparison that comes out the same at every sample that reaches it is no branch.
+judged. A direct refusal seen on another path can also guard an untried combination.
 
 Measured numbers (the length of an edge) and solved ones (the width that gives a length)
 are expressions too. Their sample values are worked out here with ordinary geometry and
@@ -85,6 +85,8 @@ class Tracer:
         self.unknowns = 0
         #: Truth at every sample -> the shortest condition with it (see ``merge``).
         self.conditions: dict[bytes, Expr] = {}
+        #: The true branch observed at the same raise site with the same expression.
+        self.guards: dict[tuple[str, Expr], tuple] = {}
         self.begin([])
 
     # ── Expressions ──────────────────────────────────────────────────────────
@@ -205,19 +207,26 @@ class Tracer:
     def begin(self, decisions):
         self.rows = 0
         self.decisions = list(decisions)
-        self.taken: list[tuple[Expr, bool]] = []
+        self.taken: list[tuple[Expr, bool | None, str | None]] = []
+        self.reached: set[tuple[str, Expr]] = set()
         self.mask = np.ones(self.samples, dtype=bool)
 
-    def decide(self, condition: Expr) -> bool:
+    def decide(self, condition: Expr, *, guard: str | None = None) -> bool:
         values = self.vals(condition)
+        if guard is not None:
+            self.reached.add((guard, condition))
         truth = values[self.mask] != 0
         if truth.all():
             return True
         if not truth.any():
+            # An independent "if ...: raise" may fail only on another path.
+            # Leave a place for a witnessed refusal. Never run an empty branch.
+            if guard is not None and values.any():
+                self.taken.append((condition, None, guard))
             return False
         at = len(self.taken)
         outcome = self.decisions[at] if at < len(self.decisions) else bool(truth[0])
-        self.taken.append((condition, outcome))
+        self.taken.append((condition, outcome, guard))
         self.mask = self.mask & ((values != 0) == outcome)
         return outcome
 
@@ -232,24 +241,45 @@ class Tracer:
     def explore(self, run):
         """``run()`` along every reachable branch: a tree of (condition, yes, no)."""
         budget = [MAX_PATHS]
+        common = None
+        witnessed = {}
 
         def follow(prefix):
+            nonlocal common
             budget[0] -= 1
             if budget[0] < 0:
                 raise Unsupported(f"more than {MAX_PATHS} branches")
             self.begin(prefix)
-            tree = ("leaf", run())
-            taken = list(self.taken)
-            for condition, _ in taken[len(prefix):]:
+            result = run()
+            tree = ("leaf", result)
+            # A check made only for one variant must stay inside that choice.
+            if result[0] is not None:
+                common = self.reached if common is None else common & self.reached
+            taken = self.taken
+            for condition, outcome, _ in taken[len(prefix):]:
+                if outcome is None:
+                    continue
                 for c in (condition, negate(condition)):
                     self.conditions.setdefault((self.vals(c) != 0).tobytes(), c)
             for at in range(len(taken) - 1, len(prefix) - 1, -1):
-                condition, outcome = taken[at]
-                other = follow([o for _, o in taken[:at]] + [not outcome])
-                tree = ("fork", condition, *((tree, other) if outcome else (other, tree)))
+                condition, outcome, site = taken[at]
+                if outcome is None:
+                    tree = ("guard", condition, site, tree)
+                    continue
+                other = follow([o for _, o, _ in taken[:at]] + [not outcome])
+                yes, no = (tree, other) if outcome else (other, tree)
+                if site is not None:
+                    # A caught exception or disagreeing outcomes cannot supply a refusal.
+                    key = (site, condition)
+                    refusal = yes if yes[0] == "leaf" and yes[1][0] is None else None
+                    if witnessed.setdefault(key, refusal) != refusal:
+                        witnessed[key] = None
+                tree = ("fork", condition, yes, no)
             return tree
 
-        return follow([])
+        tree = follow([])
+        self.guards = {k: witnessed[k] for k in common or () if witnessed.get(k)}
+        return tree
 
 
 TRACER: Tracer | None = None
