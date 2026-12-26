@@ -1,0 +1,98 @@
+# Soft graphs: patterns as nodes, and the program that writes them
+
+A soft hyperobject (a sewing pattern) can carry a native node graph beside its script. This
+page is about the soft side only. The document format, the expression language and the caps
+are the core's, in [GRAPH_CORE.md](GRAPH_CORE.md); what counts as native is in
+[GRAPH_CENSUS.md](GRAPH_CENSUS.md).
+
+## The node pack
+
+`fc_spec.soft_pack.SOFT_PACK` is the pack for `"kernel": "soft"`. It holds no code of the
+soft kernel: a graph becomes a program with the same contract as a cartridge script
+(`import fc`, `result = <PatternSet>`), so whatever runs a script today runs a graph.
+
+| What | Nodes |
+|---|---|
+| Curves | `line`, `polyline`, `bezier`, `curve_through` |
+| A piece | `edge`, `notch`, `notch_row`, `internal`, `internal_row`, `trace`, `grainline`, `cut`, `piece` |
+| A pattern | `seam`, `material`, `notes`, `pattern` |
+| Numbers | `value`, `measure_length`, `measure_area`, `measure_point` |
+| Searches | `unknown` + `solve` (halving), `unknown_N` + `settle` + `settled` (refining) |
+
+Two rules go beyond the core's:
+
+- **A number slot** is a number, `{"expr": "..."}` as everywhere, `{"input": "n1"}` for the
+  number on socket `n1`, or `["formula", "sqrt(a) + b", slot, slot]`. A formula reads only
+  its operands, called `a`, `b`, `c` in order, so the core still sees every setting used.
+  It adds to the core's dialect the functions of `fc_spec.formula.FUNCTIONS` (`min`, `max`,
+  `round`, `sin`, `cos`, `sqrt`, `hypot` and so on).
+- **`when`** on a node that makes something: where it is zero, that thing is absent. One
+  graph covers settings that change how many pieces, edges or holes there are.
+
+A graph's outputs are its pieces, each once under its own fixed name, and `"pattern"`.
+
+### Repeated markings
+
+An `internal_row` draws one internal mark per integer in `range(first, stop)`. Its
+`unknown` input names the loop index. A mark can use that index in its label, points
+and `keep` condition. Each index gets its own evaluation. A false `keep` skips just that
+mark, while a false `when` skips the whole row.
+
+A `notch_row` tests `while` at each index starting at `first`. It stops at the first false
+value. This preserves a match notch just inside a pattern repeat without adding one
+on the end of the seam. The total limits per piece still apply after expansion.
+A piece can contain at most 400 internal marks and 96 notches.
+
+The converter recognizes independent range loops, simple list comprehensions and
+helpers that return a sequence of match notches. It leaves a loop sequential when
+the next mark depends on the previous one or the script reads the list back.
+
+## The converter
+
+```bash
+soft-convert path/to/soft-hyperobjects patch-pocket briefs --out graphs --report report.jsonl
+soft-convert path/to/soft-hyperobjects --no-proof --jobs 4 --out graphs
+```
+
+`soft_convert` runs `main.py` against a stand-in `fc` that records what is drawn, with the
+settings as symbols. It follows the branches reached by its samples and folds them into
+one pattern, and writes that pattern as nodes. It needs `numpy`, which is not a dependency
+of this package (the `geometry` extra brings it).
+
+A clamp or a branch missed by the samples can be missing from the result. Check each
+finished graph independently of the settings that produced it.
+
+## The proof
+
+The converter is not the judge. `soft_convert.prove` renders script and graph with the real
+kernel at the defaults, with nothing set, at every preset, at both ends of every slider, at
+every choice, and at 24 seeded random settings. It compares pieces, edges, every defining
+point of every curve, notches, internals, grainline, cut, allowances, seams, materials and
+notes. Coordinates may differ by 1e-9 mm
+(by 1e-12 of itself for a number above 1,000, such as an area); words, whole numbers and
+names must be the same. Where the script refuses a setting the graph must refuse it. Every setting must change
+something, or be declared `intentionally_unused`.
+
+The `fc` kernel is private to the Fashion Cabinet platform. Without it `--no-proof` still
+writes graphs, and an unproven graph is not to be published.
+
+
+### Recheck a saved pattern
+
+`--check-saved` reads the actual `main.graph.json` named by the modes. It never converts
+the script again. The graph must name the same script as its oracle, and the bytes of
+every listed source must still match its recorded digest. The comparison applies the
+parameter bindings in `project.json` and rejects non-finite measurements. Keep all
+three files fixed across runs and use different seeds. Each comparison records the
+seed, sample count and the SHA-256 of the graph, script and manifest bytes.
+
+```bash
+soft-convert path/to/soft-hyperobjects patch-pocket --check-saved --random 200 --seed 20261225 --report first.jsonl
+soft-convert path/to/soft-hyperobjects patch-pocket --check-saved --random 200 --seed 4242 --report second.jsonl
+```
+
+Check that the hashes match, both commands exit successfully and each result is
+`equal`. An idle setting, missing cartridge, absent graph or failed comparison blocks
+that pattern. Include a newly independent seed after using a failure to improve
+the conversion. These comparisons cover the settings tried. They do not establish a
+guarantee for every measurement or physical fit.

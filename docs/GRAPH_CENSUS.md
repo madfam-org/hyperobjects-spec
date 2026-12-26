@@ -37,7 +37,11 @@ The unit is the cartridge: a top-level folder with a `project.json`. A mode is *
 The total is always the sum of the six. A manifest inside another cartridge (a vendored copy) is
 listed and not counted. `--json FILE` writes every row with its reasons; `--list` prints them all.
 
-The census is static. It never says that a graph makes the right shape: that is the sweep.
+The census validates and transpiles solid and soft graphs without a CAD or drafting
+kernel. This is a structural check. Compare solids with their scripts using `graph-sweep`.
+For soft patterns use [the soft converter and the drafting kernel](SOFT_GRAPHS.md)
+to check piece geometry, seam allowances, marks, cutting instructions and materials.
+A missing pack keeps the graph out of the native count.
 
 ## 2. The entry gate
 

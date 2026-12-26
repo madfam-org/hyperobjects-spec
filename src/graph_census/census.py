@@ -77,9 +77,10 @@ class CartridgeRow:
 
 def default_packs() -> dict[str, object]:
     """The node packs that exist today, by kernel. A kernel without one has no entry."""
+    from fc_spec.soft_pack import SOFT_PACK
     from y4d_spec.solid_pack import SOLID_PACK
 
-    return {"solid": SOLID_PACK}
+    return {"solid": SOLID_PACK, "soft": SOFT_PACK}
 
 
 def census(root: Path | str, packs: Mapping[str, object] | None = None) -> list[CartridgeRow]:
@@ -201,6 +202,10 @@ def _classify_mode(directory, manifest, mode, kernel, pack, listings, loaded) ->
     row.nodes = len(nodes)
     parts = [p for p in mode.get(_PART_KEYS[kernel]) or [] if isinstance(p, str)]
     outputs = graph.doc.get("outputs") or {}
+    if kernel == "soft":
+        from fc_spec.soft_pack import PATTERN_OUTPUT
+
+        outputs = {name: node for name, node in outputs.items() if name != PATTERN_OUTPUT}
     missing = [p for p in parts if p not in outputs]
     if missing:
         row.reasons.append(f"does not output {', '.join(missing)}")

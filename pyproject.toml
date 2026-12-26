@@ -80,6 +80,7 @@ ho-bridge = "bridge_check.cli:main"
 ho-reference = "hyperobjects_reference.cli:main"
 graph-census = "graph_census.cli:main"
 graph-sweep = "graph_census.sweep:main"
+soft-convert = "soft_convert.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
