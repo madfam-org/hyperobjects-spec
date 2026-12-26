@@ -81,3 +81,57 @@ def test_formatted_measurements_can_be_logged_but_cannot_freeze_into_lettering(t
     _, why, doc = draft(tmp_path)
     assert why == "a setting written into text"
     assert doc is None
+
+
+@pytest.mark.parametrize("measure", [
+    "len(title)", "len(title[:2].strip())", "len(title.strip()[:-1])",
+    "len((title or 'A').strip())", "len(title.strip() or ' padded ')",
+])
+def test_text_measures_the_node_cannot_represent_stay_waiting(tmp_path, measure):
+    _script(tmp_path, f'result = cq.Workplane("XY").box(10+{measure},2,1)', [_TITLE])
+    _, why, doc, manifest = _prepared(tmp_path)
+    assert "text" in why
+    assert doc is manifest is None
+
+
+def test_text_samples_cover_blanks_and_preserve_other_controls(tmp_path):
+    from graph_census.sweep import settings
+    from graph_convert.convert import samples_of
+
+    title = {**_TITLE, "default": "AB", "maxlength": 3}
+    _script(tmp_path, _LETTERS, [title, _SIZE])
+    manifest = json.loads((tmp_path / "project.json").read_bytes())
+
+    def tried(seed):
+        return dict(settings(manifest, "tag", 12, seed))
+
+    first = tried("first")
+    assert first == tried("first")
+    second = tried("second")
+    assert first != second
+    numeric = dict(settings({**manifest, "parameters": [_SIZE]}, "tag", 12, "first"))
+    assert all(first[k]["size"] == row["size"] for k, row in numeric.items())
+    for rows in (first.values(), samples_of(manifest)):
+        values = {v["title"] for v in rows}
+        assert {"", " ", " A "} <= values
+        assert max(map(len, values)) == 3
+    assert any(r["title"] != second[k]["title"]
+               for k, r in first.items() if k.startswith("random") and k in second)
+
+
+@pytest.mark.geometry
+def test_saved_graph_must_match_at_padded_text_even_when_default_matches(tmp_path):
+    from graph_census.sweep import sweep
+
+    body = 'result = cq.Workplane("XY").box(10+len(title.strip()[:2][:8]),2,1)'
+    _script(tmp_path, body, [_TITLE])
+    _, why, doc, text = _prepared(tmp_path)
+    assert not why
+    (tmp_path / "project.json").write_text(text, encoding="utf-8")
+    (tmp_path / f"{tmp_path.name}.graph.json").write_text(json.dumps(doc), encoding="utf-8")
+    assert sweep(tmp_path, samples=0).ok
+    script = tmp_path / "main.py"
+    script.write_text(script.read_text(encoding="utf-8").replace(".strip()", ""), encoding="utf-8")
+    report = sweep(tmp_path, samples=0)
+    assert not report.ok
+    assert any(f.params["title"] == " A " for f in report.failures)

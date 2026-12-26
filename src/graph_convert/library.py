@@ -48,21 +48,31 @@ class Typed:
         return out
 
     def strip(self):
+        if self.limit is not None:
+            raise Unsupported("trimming a sliced text setting")
         return self._with(trim=True)
 
     def __getitem__(self, piece):
         if not isinstance(piece, slice) or piece.start not in (None, 0) or piece.step or \
-                not isinstance(piece.stop, int):
-            raise Unsupported("a letter of a text setting")
-        return self._with(limit=piece.stop)
+                not isinstance(piece.stop, int) or piece.stop <= 0:
+            raise Unsupported("a text slice other than a positive prefix")
+        limit = piece.stop if self.limit is None else min(piece.stop, self.limit)
+        return self._with(limit=limit)
 
     def or_else(self, instead):
         if not isinstance(instead, str):
             raise Unsupported("a text setting or something that is not text")
-        return self if self.instead is not None else self._with(instead=instead)
+        if not instead or self.instead is not None:
+            return self
+        if not self.trim or instead != instead.strip() or (
+                self.limit is not None and len(instead) > self.limit):
+            raise Unsupported("a text fallback with different whitespace or slicing rules")
+        return self._with(instead=instead)
 
     def length(self):
         """How many characters, the blanks at both ends left out."""
+        if not self.trim:
+            raise Unsupported("a raw text length counts surrounding whitespace")
         count = Num(self.t, self.t.table.variable(self.name, self.lengths))
         if self.instead is not None:
             count = Num(self.t, self.t.table.make(

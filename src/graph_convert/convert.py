@@ -26,19 +26,7 @@ def samples_of(manifest: dict) -> list[dict]:
     for mode in manifest["modes"]:
         out += [v for _, v in sweep_settings(manifest, mode["id"], SAMPLES, "convert")
                 if not broken_constraints(hard, v)]
-    return _worded(manifest, out)
-
-
-#: What a visitor may type, so a script that reads a text's length is seen to branch on it.
-_TYPED = ("", " ", "A", "Ñu 7", " Taller 12 ", "A longer line of words", "W" * 30)
-
-
-def _worded(manifest, samples):
-    names = [p["id"] for p in manifest.get("parameters") or [] if isinstance(
-        p.get("default"), str) and not (p.get("options") or p.get("enum"))
-        and p["id"] != "target_part"]
-    return [{**s, **{n: _TYPED[(at + k) % len(_TYPED)] for k, n in enumerate(names)}}
-            if at % 2 and names else s for at, s in enumerate(samples)]
+    return out
 
 
 def convert(directory: Path, bound: dict | None = None) -> tuple[dict, set[str]]:
