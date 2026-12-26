@@ -56,6 +56,14 @@ The converter recognizes independent range loops, simple list comprehensions and
 helpers that return a sequence of match notches. It leaves a loop sequential when
 the next mark depends on the previous one or the script reads the list back.
 
+When a loop draws several marks per turn, two consecutive turns can look identical
+to the converter if the sample misses a count between them. For a simple numeric
+`range(stop)`, the converter now checks the discrete slider combinations used by
+the stop expression. It adds a setting for each missed count and traces the script
+once more, keeping the original samples. This extra search is bounded to 300,000
+combinations per cartridge and 400 extra rows. It skips complex expressions,
+measured values and larger grids. Always rerun the independent saved-file checks.
+
 ## The converter
 
 ```bash
@@ -67,6 +75,11 @@ soft-convert path/to/soft-hyperobjects --no-proof --jobs 4 --out graphs
 settings as symbols. It follows the branches reached by its samples and folds them into
 one pattern, and writes that pattern as nodes. It needs `numpy`, which is not a dependency
 of this package (the `geometry` extra brings it).
+
+For a direct `if …: raise`, the converter can retain the same size check across
+branches even when only one branch sampled a failure. The check must use the same
+expression at the same location on every successful path, with a consistent refusal.
+For example, a mark count should not decide whether an arc can span its chord.
 
 A clamp or a branch missed by the samples can be missing from the result. Check each
 finished graph independently of the settings that produced it.
