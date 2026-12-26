@@ -9,8 +9,19 @@ from types import SimpleNamespace
 
 import numpy as np
 
+from .choices import Choice, Flag, looked_up, negated
 from .library import Typed, extend, outcome, surround
-from .loops import Leftover, Loops, Many, Range, copied
+from .lists import Lists
+from .loops import (
+    Leftover,
+    Loops,
+    Many,
+    Range,
+    When,
+    copied,
+    either_list,
+    unfolded,
+)
 from .rewrite import rewrite
 from .shapes import Canvas, Shape
 from .standin import make_cadquery
@@ -21,113 +32,12 @@ class Restart(BaseException):
     """A branch could not be joined, or a loop not kept whole: run the script again."""
 
 
-class Choice:
-    """A setting picked from a list of words. Asking which word it is makes a formula."""
-
-    def __init__(self, tracer, expr, words):
-        self.t, self.e, self.words = tracer, expr, words
-
-    def word(self) -> str:
-        """The word itself, one run of the script for each it can be."""
-        return self.words[Num(self.t, self.e).concrete()]
-
-    def number(self) -> Num:
-        """The number the words spell, as a formula, where every one of them is a number."""
-        try:
-            values = [float(w) for w in self.words]
-        except ValueError:
-            return float(self.word())
-        out = self.t.table.num(values[-1])
-        for at in range(len(values) - 2, -1, -1):
-            out = self.t.table.make("if", self.t.table.make(
-                "==", self.e, self.t.table.num(at)), self.t.table.num(values[at]), out)
-        return Num(self.t, out)
-
-    def __add__(self, other):
-        return self.word() + (other.word() if isinstance(other, Choice) else other)
-
-    def __radd__(self, other):
-        return other + self.word()
-
-    def __contains__(self, piece):
-        return piece in self.word()
-
-    def __getitem__(self, piece):
-        return self.word()[piece]
-
-    def __iter__(self):
-        return iter(self.word())
-
-    def __eq__(self, other):
-        if other not in self.words:
-            return False
-        at = self.t.table.num(self.words.index(other))
-        return Num(self.t, self.t.table.make("==", self.e, at))
-
-    def __ne__(self, other):
-        if other not in self.words:
-            return True
-        at = self.t.table.num(self.words.index(other))
-        return Num(self.t, self.t.table.make("!=", self.e, at))
-
-    def _respelled(self, how):
-        words = [getattr(w, how)() for w in self.words]
-        return self if words == self.words else type(self)(self.t, self.e, words)
-
-    def lower(self):
-        return self._respelled("lower")
-
-    def upper(self):
-        return self._respelled("upper")
-
-    def strip(self):
-        return self._respelled("strip")
-
-    def __str__(self):
-        return self.word()
-
-    def __format__(self, spec):
-        return format(self.word(), spec)
-
-    def __hash__(self):
-        return hash(self.word())
-
-    def __getattr__(self, name):
-        return getattr(self.word(), name)
-
-    def amount(self) -> Num:
-        """The number each word spells, as one formula."""
-        table = self.t.table
-        out = table.num(float(self.words[-1]))
-        for at in range(len(self.words) - 2, -1, -1):
-            chosen = table.make("==", self.e, table.num(at))
-            out = table.make("if", chosen, table.num(float(self.words[at])), out)
-        return Num(self.t, out)
-
-
-class Flag(Choice):
-    """What ``str()`` makes of a checkbox: the word False or the word True."""
-
-    def __eq__(self, other):
-        if other not in self.words:
-            return False
-        flag = Num(self.t, self.e)
-        return flag if self.words.index(other) else _not(self.t, flag)
-
-    def __ne__(self, other):
-        same = self == other
-        return _not(self.t, same) if isinstance(same, Num) else not same
-
-    __hash__ = Choice.__hash__
-
-
-def _not(tracer, value: Num) -> Num:
-    flip = {"<": ">=", ">=": "<", ">": "<=", "<=": ">", "==": "!=", "!=": "=="}
-    if value.e.op in flip:
-        return Num(tracer, tracer.table.make(flip[value.e.op], *value.e.args))
-    if value.e.op == "!":
-        return Num(tracer, value.e.args[0])
-    return Num(tracer, tracer.table.make("!", value.e))
+def _spelled(value: Choice):
+    """The number a word spells: a formula where every word is one, else this run's word."""
+    try:
+        return value.amount()
+    except ValueError:
+        return float(value.word())
 
 
 def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> dict:
@@ -144,26 +54,29 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
         real = float
 
         def __new__(cls, value=0.0):
-            value = value.number() if isinstance(value, Choice) else value
+            value = _spelled(value) if isinstance(value, Choice) else value
             return value if isinstance(value, Num) else float(value)
 
     class Int(metaclass=_Number):
         real = int
 
         def __new__(cls, value=0, *base):
-            value = value.number() if isinstance(value, Choice) else value
+            value = _spelled(value) if isinstance(value, Choice) else value
             if not isinstance(value, Num):
                 return int(value, *base)
             if value.is_integer():
                 return value
             if (value.e.vals[t.mask] >= 0).all():
                 return call(t, "floor", value)
-            raise Unsupported("int() of a setting that can be negative")
+            up = t.table.make("ceil", value.e)
+            return Num(t, t.table.make("if", (value >= 0).e, call(t, "floor", value).e, up))
 
     def extreme(name):
         real = getattr(builtins, name)
 
         def pick(*args, key=None, default=None):
+            if len(args) == 1 and isinstance(args[0], Many) and key is None and default is None:
+                return branches.lists.extreme(name, args[0])
             items = list(args[0]) if len(args) == 1 else list(args)
             if key is not None or not symbolic(items):
                 extra = {} if default is None else {"default": default}
@@ -174,10 +87,13 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
             return out
         return pick
 
+    def length(items):
+        if isinstance(items, Many):
+            return items.length(t)
+        return items.each(len) if isinstance(items, Choice) else len(items)
+
     def total(items, start=0):
-        for item in items:
-            start = start + item
-        return start
+        return branches.lists.total(items, start)
 
     def counted(*args):
         return Range(t, *args)
@@ -190,6 +106,8 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
         real = bool
 
         def __new__(cls, value=False):
+            if isinstance(value, Many):
+                value = value.truth(t)
             return value if isinstance(value, Num) else bool(value)
 
     class _Word(type):
@@ -264,10 +182,13 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
 
     branches = _Branches(t, canvas, cadquery)
     canvas.loop = Loops(t, canvas, cadquery)
+    canvas.loop.perhaps = lambda *how: _Perhaps(branches, *how)
+    branches.lists = Lists(canvas.loop, branches.blend)
     safe = {k: getattr(builtins, k) for k in dir(builtins) if not k.startswith("_")}
     for name in ("open", "eval", "exec", "compile", "input", "breakpoint"):
         safe.pop(name, None)
-    safe.update(float=Float, int=Int, min=extreme("min"), max=extreme("max"), sum=total,
+    safe.update(float=Float, int=Int, min=extreme("min"), max=extreme("max"), sum=total, len=length,
+                enumerate=lambda *a, **k: canvas.loop.numbered(*a, **k),
                 range=counted, round=rounded, bool=Bool, str=Text, print=lambda *a, **k: None,
                 __import__=load, __build_class__=builtins.__build_class__)
     return surround({
@@ -275,7 +196,9 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
             "target_part": part, "__named__": named, "__try__": attempt,
             "__fork__": branches.fork, "__pick__": branches.pick, "__in__": branches.among,
             "__both__": branches.both, "__either__": branches.either,
-            "__not__": branches.negate, "__loop__": canvas.loop, **settings}, settings, part)
+            "__not__": branches.negate, "__loop__": canvas.loop,
+            "__item__": branches.item, "__get__": branches.get, "__slice__": slice,
+            **settings}, settings, part)
 
 
 # ── Branches inside a run ─────────────────────────────────────────────────────
@@ -288,7 +211,7 @@ class _Branches:
 
     def open(self, site, test):
         """The condition, when both outcomes are possible and this site may be joined."""
-        test = test.truth() if isinstance(test, Typed) else test
+        test = self.truth(test)
         if isinstance(test, Num) and site not in self.t.unjoined:
             truth = test.e.vals[self.t.mask] != 0
             if truth.any() and not truth.all() and \
@@ -298,12 +221,17 @@ class _Branches:
 
     def fork(self, site, test):
         found = self.open(site, test)
-        return _Fork(self, site, found) if found is not None else _Side(bool(test))
+        return _Fork(self, site, found) if found is not None else _Side(bool(self.truth(test)))
+
+    def truth(self, value):
+        if isinstance(value, Typed):
+            return value.truth()
+        return value.truth(self.t) if isinstance(value, Many) else value
 
     def pick(self, site, test, yes, no):
         found = self.open(site, test)
         if found is None:
-            return yes() if test else no()
+            return yes() if self.truth(test) else no()
         fork = _Fork(self, site, found)
         for side in fork.sides():
             fork.keep(side, "value", yes() if side == "yes" else no())
@@ -327,7 +255,12 @@ class _Branches:
                         raise Unsupported("a text setting among several choices")
                     return value.or_else(rest[0]())
                 value = value.truth()
-            if not isinstance(value, Num):
+            if isinstance(value, Many) and (op == "&&" or not isinstance(
+                    value.truth(self.t), Num)):
+                value = value.truth(self.t)
+            if isinstance(value, Many):
+                pass
+            elif not isinstance(value, Num):
                 settled = bool(value)
             else:
                 truth = value.e.vals[self.t.mask] != 0
@@ -346,6 +279,12 @@ class _Branches:
         return last if out is None else out
 
     def _either_of(self, a, b, op, stops):
+        if isinstance(a, Many):  # `points or [(0, 0)]`
+            if not isinstance(b, (list, Many)):
+                return a._unroll()
+            rest = b.items if isinstance(b, Many) else b
+            none = negated(self.t, a.truth(self.t)).e
+            return Many([*a.items, *(When(none, "or", v) for v in rest)])
         if not isinstance(b, (Num, int, float)):
             return a if bool(a) is stops else b
         a, b = a.e, expr_of(self.t, b)
@@ -356,15 +295,42 @@ class _Branches:
             made = self.t.table.make("if", a, *((a, b) if stops else (b, a)))
         return Num(self.t, made)
 
+    def blend(self, test: Num, yes, no):
+        """One value for both sides of a branch, or ``LookupError``."""
+        fork = _Fork(self, "blend", test)
+        joiner = _Joiner(self.c)
+        joiner.condition, joiner.memo = test.e, {}
+        joiner.am, joiner.bm = (fork.outer & ((test.e.vals != 0) == side)
+                                for side in (True, False))
+        return fork._value(joiner, yes, no)
+
     def negate(self, value):
-        value = value.truth() if isinstance(value, Typed) else value
+        value = self.truth(value)
         if not isinstance(value, Num):
             return not value
-        return _not(self.t, value)
+        return negated(self.t, value)
+
+    def item(self, table, key):
+        if isinstance(table, Many):
+            return self.lists.item(table, key)
+        try:
+            return looked_up(self.t, table, key)
+        except LookupError:
+            return table[key]
+
+    def get(self, table, key, default=None):
+        try:
+            return looked_up(self.t, table, key, default)
+        except LookupError:
+            return table.get(key, default)
 
     def among(self, value, options):
+        if isinstance(options, Choice):
+            return options.each(lambda word: value in word)
         if not isinstance(value, Choice):
             return value in options
+        if isinstance(options, str):
+            return value.each(lambda word: word in options)
         return self.either(*((lambda o=o: value == o) for o in options))
 
 
@@ -395,7 +361,13 @@ class _Side:
         return self.kept[name]
 
 
+def _not_met(tracer, condition):
+    return negated(tracer, Num(tracer, condition)).e
+
+
 class _Fork:
+    """A branch both sides of which are run, one after the other, and joined."""
+
     def __init__(self, branches: _Branches, site, test: Num):
         self.b, self.t, self.site, self.condition = branches, branches.t, site, test.e
         self.outer = self.t.mask
@@ -438,6 +410,26 @@ class _Fork:
         except LookupError:
             apart(self.t, [self])
 
+    def _lists(self, joiner, a, b):
+        if type(a) is type(b) is list and len(a) == len(b):
+            try:
+                return [self._value(joiner, x, y) for x, y in zip(a, b, strict=True)]
+            except LookupError:
+                pass
+        return either_list(Num(self.t, self.condition), self.site, a, b)
+
+    def _absent(self, joiner, a, b):
+        """One side has a shape and the other has ``None``."""
+        there, when = (b, _not_met(self.t, self.condition)) if a is None else (a, self.condition)
+        shape = getattr(there, "shape", None) if isinstance(there, self.b.cq.Solid) else (
+            there.stack[0] if isinstance(there, self.b.cq.Workplane) and len(there.stack) == 1
+            and not (there.picked or there.path or there.wires) else None)
+        if not isinstance(shape, Shape):
+            raise LookupError
+        shape = self.b.c.maybe(shape, when)
+        return self.b.cq.Solid(shape) if isinstance(there, self.b.cq.Solid) \
+            else there._next()._hold(shape)
+
     def _value(self, joiner, a, b):
         if a is b:
             return a
@@ -446,14 +438,13 @@ class _Fork:
             return Num(self.t, joiner.expr(expr_of(self.t, a), expr_of(self.t, b)))
         if isinstance(a, Leftover) or isinstance(b, Leftover):
             return a if isinstance(a, Leftover) else b
+        if isinstance(a, (list, Many)) and isinstance(b, (list, Many)):
+            return self._lists(joiner, a, b)
+        if a is None or b is None:
+            return self._absent(joiner, a, b)
         if type(a) is not type(b):
             raise LookupError
-        if isinstance(a, Many):
-            if len(a.items) != len(b.items) or any(
-                    p is not q for p, q in zip(a.items, b.items, strict=True)):
-                raise LookupError
-            return a
-        if isinstance(a, (list, tuple)):
+        if isinstance(a, tuple):
             if len(a) != len(b):
                 raise LookupError
             return type(a)(self._value(joiner, x, y) for x, y in zip(a, b, strict=True))
@@ -472,14 +463,55 @@ class _Fork:
         raise LookupError
 
     def _workplane(self, joiner, a, b):
-        if a.picked or b.picked or a.path or b.path or a.wires or b.wires:
+        if a.picked or b.picked or a.path or b.path:
             raise LookupError
+        if (a.wires or b.wires) and a.solid is b.solid and not any(
+                isinstance(s, Shape) for w in (a, b) for s in w.stack) \
+                and a.frame.ops == b.frame.ops:
+            wires = either_list(Num(self.t, self.condition), self.site, a.wires, b.wires)
+            out = a._next(stack=[])
+            out.wires = [w.looped(turns) for w, turns in unfolded(wires)]
+            return out
+        if a.wires or b.wires:
+            raise LookupError
+        if len(a.stack) != len(b.stack) and a.stack and b.stack and all(
+                isinstance(s, Shape) for w in (a, b) for s in w.stack):
+            stack = either_list(Num(self.t, self.condition), self.site, a.stack, b.stack)
+            out = a._next()
+            out.stack = [self.b.c.maybe(s, turns[0][0]) if turns else s
+                         for s, turns in unfolded(stack)]
+            out.solid = out.stack[0]
+            return out
         if len(a.stack) != 1 or len(b.stack) != 1 or not all(
                 isinstance(w.stack[0], Shape) for w in (a, b)):
             raise LookupError
         out = a._next()
         out._hold(joiner.shape(a.stack[0], b.stack[0])[0])
         return out
+
+
+class _Perhaps(_Fork):
+    """A pass of a counted-out loop that only some settings reach."""
+
+    whole = False
+
+    def __init__(self, branches: _Branches, site, reached: Num, value):
+        super().__init__(branches, site, reached)
+        self.value = value
+        self.t.mask = self.outer & (self.condition.vals != 0)
+        self.t.open.append(self)
+
+    def keep(self, slot, name, value):
+        super().keep({"before": "no", "after": "yes"}[slot], name, value)
+
+    def has(self, slot, name):
+        return name in self.kept.get(slot, ())
+
+    def leave(self):
+        self.t.open.pop()
+        self.masks = {"yes": self.t.mask, "no": self.outer & (self.condition.vals == 0)}
+        self.t.mask = self.masks["yes"] | self.masks["no"]
+        self._join()
 
 
 # ── Joining branches ──────────────────────────────────────────────────────────
@@ -503,9 +535,11 @@ class _Joiner:
     def _refusing(self, condition, kept, when_true):
         if kept is None:
             return None
+        if kept.type == "maybe":
+            kept = self.c.node("require", dict(kept.params), kept.inputs)
         allowed = Num(self.c.t, condition)
         if when_true:
-            allowed = _not(self.c.t, allowed)
+            allowed = negated(self.c.t, allowed)
         if kept.type == "require":
             both = self.c.t.table.make("&&", allowed.e, kept.params["when"])
             return self.c.node("require", {"when": both}, kept.inputs)
@@ -622,6 +656,11 @@ def trace_part(code, tracer: Tracer, canvas: Canvas, settings: dict, part: str) 
         environment = _environment(tracer, canvas, settings, part)
         try:
             exec(code, environment)  # noqa: S102 - the commons' own source, with no I/O
+            found = outcome(environment)
+            if found is None:
+                errors.append("no result")
+                return None
+            shape = environment["cq"].shape_of(found)
         except RecursionError as exc:
             raise Unsupported("a formula nested too deep") from exc
         except Unsupported:
@@ -630,26 +669,24 @@ def trace_part(code, tracer: Tracer, canvas: Canvas, settings: dict, part: str) 
                 apart(tracer, loops)
             raise
         except Unroll as exc:
-            again(exc.loops)
+            again(exc.loops, exc.places)
         except Exception as exc:  # noqa: BLE001 - the script refusing a setting
             if tracer.open:
                 apart(tracer, tracer.open)
             errors.append(f"{type(exc).__name__}: {exc}"[:160])
             return None
-        found = outcome(environment)
-        if found is None:
-            errors.append("no result")
-            return None
-        shape = environment["cq"].shape_of(found)
         if shape.loops:
             again(shape.loops)
+        if shape.type == "maybe":  # nothing at all is not a part
+            shape = canvas.node("require", dict(shape.params), shape.inputs)
         return shape
 
-    def again(loops):
+    def again(loops, places=()):
         sites = {tracer.sites[name] for name in loops}
-        if not sites - tracer.unrolled:
+        if not sites - tracer.unrolled and not set(places) - tracer.unjoined:
             raise Unsupported("a loop that cannot be followed")
         tracer.unrolled |= sites
+        tracer.unjoined |= set(places)
         raise Restart from None
 
     for _ in range(400):

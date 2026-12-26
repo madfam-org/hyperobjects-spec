@@ -18,7 +18,7 @@ import numpy as np
 
 from .loops import Many, unfolded
 from .shapes import Canvas, Frame, Shape, Wire
-from .symbolic import Expr, Num, Unroll, Unsupported, call, constant_value, expr_of
+from .symbolic import UNWRITTEN, Expr, Num, Unroll, Unsupported, call, constant_value, expr_of
 
 #: Fonts the engine may be asked for, by the family a script names.
 FONTS = {"Liberation Sans", "Arial", "DejaVu Sans"}
@@ -188,6 +188,8 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
                 params["instead"] = txt.instead
         else:
             params["text"], params["trim"] = str(txt), False
+            if UNWRITTEN in params["text"]:
+                raise Unsupported("a setting written into text")
         return self._solids(c.node("text", params), combine)
 
     # ── edges and paths ───────────────────────────────────────────────────────
@@ -288,6 +290,18 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
             out = out @ step
         return out
 
+    plain_start = Workplane.__init__
+
+    def start(self, inPlane="XY", origin=(0, 0, 0), obj=None):  # noqa: N803
+        """A workplane may be made round a path, to be swept along."""
+        given = obj if obj is not None else inPlane
+        if not isinstance(given, Wire3):
+            return plain_start(self, inPlane, origin, obj)
+        plain_start(self, inPlane if isinstance(inPlane, str) else "XY", origin)
+        self.path = given
+        return None
+
+    Workplane.__init__ = start
     plain_sweep = Workplane.sweep
 
     def square_to(self, helix):
@@ -1295,7 +1309,7 @@ def surround(environment: dict, settings: dict, part: str) -> dict:
             return self.parse_args(), []
 
     built = environment["__builtins__"]
-    load, plain_len = built["__import__"], len
+    load, plain_len = built["__import__"], built["len"]
 
     def imported(name, *args, **kwargs):
         if name == "argparse":
@@ -1308,8 +1322,7 @@ def surround(environment: dict, settings: dict, part: str) -> dict:
         return load(name, *args, **kwargs)
 
     def length(item):
-        return item.length() if isinstance(item, Typed) else plain_len(
-            item.word() if hasattr(item, "word") else item)
+        return item.length() if isinstance(item, Typed) else plain_len(item)
 
     built["__import__"], built["len"] = imported, length
     environment["__name__"] = "__main__"

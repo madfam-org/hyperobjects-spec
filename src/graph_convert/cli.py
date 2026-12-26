@@ -54,6 +54,8 @@ def draft(directory: Path) -> tuple[str, str, dict | None]:
         return directory.name, why, None if needs else doc
     except Unsupported as exc:
         return directory.name, str(exc), None
+    except RecursionError:
+        return directory.name, "a formula nested too deep", None
     except Exception as exc:  # noqa: BLE001 - one cartridge must not stop the others
         return directory.name, f"{type(exc).__name__}: {exc}"[:200], None
     finally:

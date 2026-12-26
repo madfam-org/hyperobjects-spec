@@ -44,6 +44,8 @@ class Canvas:
              turns=frozenset()) -> Shape:
         """``turns``: the counters this node itself runs through, so nothing outside does."""
         params, inputs = params or {}, inputs or {}
+        if kind != "maybe" and any(v.type == "maybe" for v in inputs.values()):
+            return self._with_absent(kind, params, inputs, turns)
         key = (kind, _key(params), tuple((k, v.uid) for k, v in sorted(inputs.items())))
         found = self.known.get(key)
         if found is None:
@@ -53,6 +55,70 @@ class Canvas:
             found.loops = _loops(params).union(*(v.loops for v in inputs.values())) - turns
             self.known[key] = found
         return found
+
+    # ── shapes that are only there at some settings ───────────────────────────
+    def maybe(self, shape: Shape, when) -> Shape:
+        """``shape`` where ``when`` holds and nothing at all elsewhere.
+
+        No such node is ever written: joined to a body it becomes a ``select`` between the
+        body with it and the body without.
+        """
+        if shape.type == "maybe":
+            when, shape = self._and(shape.params["when"], when), shape.inputs["shape"]
+        if self.t.certain(when):
+            return shape
+        return self.node("maybe", {"when": when}, {"shape": shape})
+
+    def _and(self, a, b):
+        return a if a is b or self.t.certain(b) else (
+            b if self.t.certain(a) else self.t.table.make("&&", a, b))
+
+    def _split(self, shape: Shape):
+        if shape.type != "maybe" or self.t.certain(shape.params["when"]):
+            return (shape.inputs["shape"] if shape.type == "maybe" else shape), None
+        return shape.inputs["shape"], shape.params["when"]
+
+    def _choose(self, when, yes, no):
+        return self.node("select", {"when": when}, {"if_true": yes, "if_false": no})
+
+    def _with_absent(self, kind, params, inputs, turns):
+        found = {k: self._split(v) for k, v in inputs.items()}
+        bare = {k: shape for k, (shape, _) in found.items()}
+        table = self.t.table
+        if kind == "select":
+            (yes, a), (no, b) = found["if_true"], found["if_false"]
+            joined, one = self._choose(params["when"], yes, no), table.num(1)
+            if a is None and b is None:
+                return joined
+            return self.maybe(joined, a if a is b else table.make(
+                "if", params["when"], one if a is None else a, one if b is None else b))
+        if kind == "cut":
+            (body, a), (tool, b) = found["a"], found["b"]
+            out = self.node("cut", {}, {"a": body, "b": tool})
+            out = out if b is None else self._choose(b, out, body)
+            return out if a is None else self.maybe(out, a)
+        if kind == "union":
+            return self._either(*found["a"], *found["b"])
+        whens = [when for _, when in found.values() if when is not None]
+        out = self.node(kind, params, bare, turns)
+        for when in whens:
+            out = self.maybe(out, when)
+        return out
+
+    def _either(self, one, a, two, b):
+        both = self.node("union", {}, {"a": one, "b": two})
+        if a is None or b is None:
+            return both if a is b else self._choose(
+                a or b, both, one if a is None else two)
+        x, y = a.vals[self.t.mask] != 0, b.vals[self.t.mask] != 0
+        if a is b or (x == y).all():
+            return self.maybe(both, a)
+        if (x <= y).all():
+            return self.maybe(self._choose(a, both, two), b)
+        if (y <= x).all():
+            return self.maybe(self._choose(b, both, one), a)
+        return self.maybe(self._choose(a, self._choose(b, both, one), two),
+                          self.t.table.make("||", a, b))
 
     def e(self, value):
         return expr_of(self.t, value)
@@ -75,7 +141,21 @@ class Canvas:
     def union(self, a: Shape | None, b: Shape) -> Shape:
         if a is None or a is b:
             return b
-        return self.node("union", {}, {"a": a, "b": b})
+        return self._one_row(a, b) or self.node("union", {}, {"a": a, "b": b})
+
+    def _one_row(self, first: Shape, rest: Shape) -> Shape | None:
+        """``first = items[0]`` and then ``for x in items[1:]`` is the whole row again."""
+        if rest.type == "maybe":
+            rest = rest.inputs["shape"]
+        if rest.type not in ("pattern_linear", "pattern_polar"):
+            return None
+        p, second = {k: Num(self.t, v) for k, v in rest.params.items()}, rest.inputs["shape"]
+        ahead = self.translate(first, p["dx"], p["dy"], p["dz"]) \
+            if rest.type == "pattern_linear" else self.rotate(first, "z", p["angle"])
+        if ahead is not second:
+            return None
+        whole = {**rest.params, "count": self.e(p["count"] + 1)}
+        return self.node(rest.type, whole, {"shape": first}, rest.turns)
 
     def cut(self, a: Shape, b: Shape) -> Shape:
         return self.node("cut", {}, {"a": a, "b": b})
@@ -136,7 +216,7 @@ class Canvas:
             return self._outline(profile, {"XY": "xy.", "XZ": "x.y", "YZ": ".xy"}[plane][axis])
         if kind in ("cut", "fillet", "chamfer", "intersect"):
             return self.reach(shape.inputs["a" if kind in ("cut", "intersect") else "shape"], axis)
-        if kind == "require":
+        if kind in ("require", "maybe"):
             return self.reach(shape.inputs["shape"], axis)
         if kind == "select":
             sides = [self.reach(shape.inputs[k], axis) for k in ("if_true", "if_false")]
@@ -170,6 +250,63 @@ class Canvas:
         if shape.turns:
             raise Unroll(shape.turns)
         raise Unsupported(f"the extent of a {kind}")
+
+    def turned(self, shape: Shape, axis: int):
+        """(the axis inside a turned shape that ``axis`` is, 1 or -1 for its direction)."""
+        angle, turn = constant_value(shape.params["angle"]), "xyz".index(shape.params["axis"])
+        if angle is None or angle % 90:
+            raise Unsupported("the extent of a tilted shape")
+        if axis == turn or angle % 360 == 0:
+            return axis, 1
+        if angle % 180 == 0:
+            return axis, -1
+        positive = (axis == (turn + 2) % 3) == (angle % 360 == 90)
+        return 3 - axis - turn, 1 if positive else -1
+
+    def face(self, shape: Shape, axis: int, end: int, along: int):
+        """(low, high) along ``along`` of the face the shape ends in on one side.
+
+        ``end`` is 1 for the far side of ``axis`` and 0 for the near one. Where the shape
+        gives no better answer, its whole width stands in for the face's.
+        """
+        kind = shape.type
+        if kind == "union":
+            a, b = shape.inputs["a"], shape.inputs["b"]
+            gap = (self.num(self.reach(a, axis)[end]) - self.reach(b, axis)[end]) * (
+                1 if end else -1)
+            seen = gap.e.vals[self.t.mask]
+            if (seen > 1e-9).all():
+                return self.face(a, axis, end, along)
+            if (seen < -1e-9).all():
+                return self.face(b, axis, end, along)
+            one, two = (self.face(s, axis, end, along) for s in (a, b))
+            both = (call(self.t, "min", one[0], two[0]), call(self.t, "max", one[1], two[1]))
+            if (np.abs(seen) <= 1e-9).all():
+                return both
+            return tuple(self._if(gap > 1e-6, x, self._if(gap < -1e-6, y, z))
+                         for x, y, z in zip(one, two, both, strict=True))
+        if kind == "translate":
+            low, high = self.face(shape.inputs["shape"], axis, end, along)
+            off = Num(self.t, shape.params["xyz"[along]])
+            return low + off, high + off
+        if kind == "rotate":
+            (a, up), (b, sign) = self.turned(shape, axis), self.turned(shape, along)
+            low, high = self.face(shape.inputs["shape"], a, end if up > 0 else 1 - end, b)
+            return (low, high) if sign > 0 else (-high, -low)
+        if kind in ("cut", "require", "maybe", "fillet", "chamfer"):
+            return self.face(shape.inputs["a" if kind == "cut" else "shape"], axis, end, along)
+        if kind == "select":
+            sides = [self.face(shape.inputs[k], axis, end, along) for k in ("if_true", "if_false")]
+            when = Num(self.t, shape.params["when"])
+            return tuple(self._if(when, a, b) for a, b in zip(*sides, strict=True))
+        if kind == "cone" and axis == 2:
+            r = Num(self.t, shape.params["r2" if end else "r1"])
+            return -r, r
+        return self.reach(shape, along)
+
+    def _if(self, when: Num, a, b) -> Num:
+        a, b = self.e(a), self.e(b)
+        return Num(self.t, a if a is b else self.t.table.make("if", when.e, a, b))
 
     def is_round(self, shape: Shape) -> bool:
         """Whether turning the shape about its own Z axis leaves it as it is."""

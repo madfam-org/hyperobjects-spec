@@ -18,12 +18,19 @@ class Unsupported(BaseException):  # past a script's own `except Exception`
     """The graph has no way to say this yet. The message names what is missing."""
 
 
-class Unroll(BaseException):
-    """A loop this formula counts has to be followed one step at a time."""
+#: Stands in a text for a number it cannot hold. A script may print it; no shape may show it.
+UNWRITTEN = "\ue000"
 
-    def __init__(self, loops):
+
+class Unroll(BaseException):
+    """A loop this formula counts has to be followed one step at a time.
+
+    ``places`` are branches: a list whose length they decide has to have one length.
+    """
+
+    def __init__(self, loops, places=()):
         super().__init__(loops)
-        self.loops = frozenset(loops)
+        self.loops, self.places = frozenset(loops), frozenset(places)
 
 
 class Expr:
@@ -116,6 +123,11 @@ class Tracer:
         #: The branches and loops the script is inside of.
         self.open: list = []
 
+    def certain(self, condition: Expr) -> bool | None:
+        """What a condition always is here, or None when it can be either."""
+        truth = condition.vals[self.mask] != 0
+        return True if truth.all() else (None if truth.any() else False)
+
     def decide(self, condition: Expr) -> bool:
         truth = condition.vals[self.mask] != 0
         if truth.all():
@@ -201,10 +213,13 @@ class Num:
         return hash(self.concrete()) if self.is_integer() else hash(("Num", self.e.uid))
 
     def __format__(self, spec):
-        self._refuse("a setting written into text")
+        """A whole number that takes few values is written out, one branch for each."""
+        if self.is_integer() and (self.e.loops or len(np.unique(self.e.vals[self.t.mask])) <= 40):
+            return format(self.concrete(), spec)
+        return UNWRITTEN
 
     def __str__(self):
-        self._refuse("a setting written into text")
+        return format(self, "")
 
     def __repr__(self):
         return f"<Num {self.e.op}#{self.e.uid}>"
@@ -218,6 +233,9 @@ def expr_of(tracer: Tracer, value) -> Expr:
         return value.e
     if isinstance(value, (bool, int, float, np.floating, np.integer)):
         return tracer.table.num(value)
+    counted_out = getattr(type(value), "_unroll", None)
+    if counted_out:
+        counted_out(value)
     raise Unsupported(f"a {type(value).__name__} where a number belongs")
 
 
