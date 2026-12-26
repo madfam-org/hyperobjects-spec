@@ -170,20 +170,95 @@ def _entire_list(value, unshadowed):
     return value
 
 
-def _sinks(tree: ast.Module):
+def _name_tuple(value):
+    return (isinstance(value, ast.Tuple) and len(value.elts) > 1
+            and len({v.id for v in value.elts if isinstance(v, ast.Name)}) == len(value.elts))
+
+
+def _internal_append(call, name):
+    """Only the receiver of a plain append of a new mark can go unread."""
+    if not (isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+            and call.func.attr == "append" and isinstance(call.func.value, ast.Name)
+            and call.func.value.id == name and len(call.args) == 1 and not call.keywords
+            and isinstance(call.args[0], ast.Call)):
+        return False
+    maker = call.args[0].func
+    return (isinstance(maker, ast.Attribute) and maker.attr == "Internal"
+            and isinstance(maker.value, ast.Name) and maker.value.id == "fc")
+
+
+def _copied_to_piece(owner, targets, copy, direct):
+    """Only the first return value becomes a row. Its copy may gain more marks."""
+    raw = targets.elts[0]
+    if not (isinstance(copy, ast.Assign) and len(copy.targets) == 1
+            and isinstance(copy.targets[0], ast.Name) and isinstance(copy.value, ast.Call)
+            and isinstance(copy.value.func, ast.Name) and copy.value.func.id == "list"
+            and len(copy.value.args) == 1 and not copy.value.keywords):
+        return False
+    dest, source = copy.targets[0], copy.value.args[0]
+    if (not isinstance(source, ast.Name) or source.id != raw.id
+            or any(t.id == dest.id for t in targets.elts)):
+        return False
+    nodes = list(ast.walk(owner))
+    uses = [n for n in nodes if isinstance(n, ast.Name) and n.id == dest.id and n in direct]
+    if len(uses) != 1 or uses[0].lineno <= copy.lineno:
+        return False
+    allowed = {raw, source, dest, uses[0]}
+    for n in nodes:
+        if (isinstance(n, ast.Expr) and copy.lineno < n.lineno < uses[0].lineno
+                and _internal_append(n.value, dest.id)):
+            allowed.add(n.value.func.value)
+    names = {raw.id, dest.id}
+    for n in nodes:
+        if n in allowed:
+            continue
+        if n is not owner and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef,
+                                               ast.Lambda, ast.ClassDef, ast.GeneratorExp)):
+            if any(isinstance(v, ast.Name) and v.id in names for v in ast.walk(n)):
+                return False
+        if (isinstance(n, (ast.Global, ast.Nonlocal))
+                or isinstance(n, ast.Name) and n.id in names
+                or any(_binds(n, k) for k in names)):
+            return False
+    return True
+
+
+def _tuple_drawn(tree, function, result, direct):
+    """Every call must unpack the same tuple and immediately copy the entire list."""
+    calls = set()
+    for owner in tree.body:
+        if not isinstance(owner, ast.FunctionDef) or owner is function or owner.decorator_list:
+            continue
+        for i, s in enumerate(owner.body[:-1]):
+            if (isinstance(s, ast.Assign) and len(s.targets) == 1 and _name_tuple(s.targets[0])
+                    and len(s.targets[0].elts) == len(result.elts)
+                    and isinstance(s.value, ast.Call) and isinstance(s.value.func, ast.Name)
+                    and s.value.func.id == function.name
+                    and _copied_to_piece(owner, s.targets[0], owner.body[i + 1], direct)):
+                calls.add(s.value.func)
+    return bool(calls) and _only_drawn(tree, function, calls)
+
+
+def _sinks(tree: ast.Module, parameters=()):
     """Lists consumed as-is by a Piece, directly or through a single helper."""
     direct = _piece_inputs(tree, "internals")
-    unshadowed = not any(_binds(node, "list") for node in ast.walk(tree))
+    nodes = list(ast.walk(tree))
+    unshadowed = not any(_binds(node, "list") for node in nodes)
     direct = {_entire_list(v, unshadowed) for v in direct}
     safe = direct.copy()
     # A piece returned by PatternSet.add may receive its row directly.
     # Allow only one attribute access, so no other read can observe the
     # compressed list, even through an alias to the piece or its pattern.
-    accesses = [n for n in ast.walk(tree) if isinstance(n, ast.Attribute)
-                and n.attr == "internals"]
-    if len(accesses) == 1 and not any(isinstance(n, ast.Name) and n.id == "getattr"
-                                      for n in ast.walk(tree)):
+    accesses = [n for n in nodes if isinstance(n, ast.Attribute) and n.attr == "internals"]
+    indirect = any(isinstance(n, ast.Name) and n.id == "getattr" for n in nodes)
+    if len(accesses) == 1 and not indirect:
         safe.add(accesses[0])
+    imports = {a for n in nodes if isinstance(n, ast.Import) for a in n.names
+               if a.name == "fc" and a.asname in (None, "fc")}
+    tuple_safe = (unshadowed and not accesses and not indirect
+                  and {"list", "range", "_ho_row", "fc"}.isdisjoint(parameters)
+                  and not any(_binds(n, "range") or _binds(n, "_ho_row")
+                              or (_binds(n, "fc") and n not in imports) for n in nodes))
     terminal = {call.func for call in direct if isinstance(call, ast.Call)
                 and isinstance(call.func, ast.Name) and not call.args and not call.keywords}
     for function in tree.body:
@@ -197,19 +272,23 @@ def _sinks(tree: ast.Module):
                             and call.func.id == function.name and i < len(call.args)
                             and not any(isinstance(a, ast.Starred) for a in call.args)):
                         safe.add(call.args[i])
+        if any(isinstance(n, (ast.Global, ast.Nonlocal)) for n in ast.walk(function)):
+            continue
+        returns = [n for n in ast.walk(function) if isinstance(n, ast.Return)]
+        if len(returns) != 1 or returns[0] is not function.body[-1]:
+            continue
+        result = returns[0].value
+        if (tuple_safe and function.name not in parameters and _name_tuple(result)
+                and _tuple_drawn(tree, function, result, direct)):
+            safe.add(result.elts[0])
         # A local list returned only to Piece(internals=helper()) has no
         # other consumer. Leave factories with another observer sequential.
         args = function.args
         if (args.args or args.posonlyargs or args.kwonlyargs or args.vararg or args.kwarg
                 or not any(n.id == function.name for n in terminal)):
             continue
-        if any(isinstance(n, (ast.Global, ast.Nonlocal)) for n in ast.walk(function)):
-            continue
-        returns = [n for n in ast.walk(function) if isinstance(n, ast.Return)]
-        if (len(returns) == 1 and returns[0] is function.body[-1]
-                and isinstance(returns[0].value, ast.Name)
-                and _only_drawn(tree, function, terminal)):
-            safe.add(returns[0].value)
+        if isinstance(result, ast.Name) and _only_drawn(tree, function, terminal):
+            safe.add(result)
     return safe
 
 
@@ -578,7 +657,8 @@ def rewrite(source: str, name: str, parameters=()):
     """The compiled script, ready for the stand-in's names."""
     tree = ast.parse(source)
     _notch_loops(tree)
-    sinks = _sinks(tree)
+    parameters = frozenset(parameters)
+    sinks = _sinks(tree, parameters)
     for owner in ast.walk(tree):
         if isinstance(owner, (ast.FunctionDef, ast.Module)):
             owner.body = _mark_rows(owner.body, sinks)

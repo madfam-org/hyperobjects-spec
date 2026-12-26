@@ -88,6 +88,17 @@ all traced branches. The pattern rejects settings outside the ranges used for
 these bounds. Check both ends of the ranges and the order and contents of the
 table against the script.
 
+### Marks returned with measurements
+
+A helper can return `marks, count, spacing` together. The converter can keep its
+independent marking loops as rows when every caller unpacks the tuple, immediately
+copies the full list with `list(marks)` and passes that copy to one piece. The copy
+may receive additional marks before drawing. Counts and spacing remain available
+for labels, materials and notes.
+
+Reading, slicing or sharing either list keeps the ordinary loops. The existing
+limits of 400 marks per piece and 256 named formulas per graph still apply.
+
 ## The proof
 
 The converter is not the judge. `soft_convert.prove` renders script and graph with the real
