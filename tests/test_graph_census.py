@@ -17,7 +17,7 @@ import pytest
 from graph_census.census import STATUSES, census, summarise
 from graph_census.cli import main
 from graph_census.gate import gate_problems, waiting_list
-from graph_census.sweep import _exported, mesh_problem, settings, sweep
+from graph_census.sweep import _exported, _snap, mesh_problem, settings, sweep
 
 FIXTURES = Path(__file__).parent / "fixtures"
 
@@ -253,6 +253,14 @@ def test_a_sweep_visits_every_preset_and_every_end_of_every_slider():
     for values in tried.values():
         assert 20 <= values["width"] <= 60 and isinstance(values["width"], int)
         assert (values["bore"] * 2) % 1 == 0
+
+
+def test_an_integer_endpoint_keeps_its_saved_json_type():
+    # The stepped result lands just above 56. Existing sweep receipts record
+    # the integer bound, and 56.0 would change the key of a verified sample.
+    slider = {"min": 0.1, "max": 56, "step": 0.1, "default": 14}
+    assert json.dumps(_snap(slider, 56)) == "56"
+    assert _snap(slider, 55.9) == 55.9
 
 
 def test_rounding_random_settings_stays_inside_the_declared_interval():

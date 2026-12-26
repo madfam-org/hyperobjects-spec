@@ -97,6 +97,9 @@ def _snap(parameter: dict, value: float):
     low, high, step = parameter["min"], parameter["max"], parameter.get("step") or 0
     if step:
         value = low + round((value - low) / step) * step
+    # Clamp before rounding to preserve the JSON type of an integer bound
+    # when the stepped value lands just beyond it.
+    value = min(max(value, low), high)
     whole = all(isinstance(v, int) for v in (low, high, parameter["default"])) \
         and float(step or 1).is_integer()
     # Decimal rounding can escape a bound computed as e.g. 12 * 1.2.
