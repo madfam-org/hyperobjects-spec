@@ -67,6 +67,12 @@ For an independent second run, use `graph-sweep --seed second <cartridge>`.
 Keep that seed, the directory name and the sample count to reproduce a discrepancy.
 Defaults, presets, slider ends and choices stay the same across seeds.
 
+For a batch, use `graph-sweep --jobs 2 --samples 200 --seed second --log checks.jsonl a b`.
+Each parallel worker checks one cartridge before exiting. The log appends one JSON
+record per completed cartridge, including the seed and requested sample count. Match
+records by slug because workers can finish in either order. An unreadable cartridge
+fails the command and the other workers continue.
+
 **Against a CadQuery script** it compares exact solids: volume, area, centre of mass, bounding box,
 number of bodies, and the volume that belongs to one side only, to one part in a million.
 

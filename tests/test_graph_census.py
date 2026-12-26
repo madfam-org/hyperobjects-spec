@@ -285,6 +285,68 @@ def test_sweep_cli_can_repeat_and_vary_the_random_settings(tmp_path, monkeypatch
     assert fixed and all(second[k] == value for k, value in fixed.items())
 
 
+def test_parallel_sweep_logs_each_seed_and_keeps_read_failures(tmp_path, monkeypatch):
+    import graph_census.sweep as sweep_cli
+
+    plate = commons(tmp_path)
+    missing = tmp_path / "missing"
+    log = tmp_path / "checks.jsonl"
+    visits = {}
+    pools = []
+
+    class ReversePool:
+        """Finish out of order without relying on the host scheduler."""
+
+        def Pool(self, jobs, maxtasksperchild):
+            pools.append((jobs, maxtasksperchild))
+            return self
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            pass
+
+        def imap_unordered(self, compare, work):
+            return map(compare, reversed(work))
+
+    def spawn(method):
+        assert method == "spawn"
+        return ReversePool()
+
+    def record(report, mode, part, label, values, *_):
+        visits[label] = values
+        report.compared += 1
+
+    monkeypatch.setattr(sweep_cli, "get_context", spawn)
+    monkeypatch.setattr(sweep_cli, "_one", record)
+    args = [str(plate), str(missing), "--mode", "plate", "--samples", "4",
+            "--jobs", "2", "--log", str(log)]
+    for seed in ("first", "second"):
+        visits.clear()
+        assert sweep_cli.main([*args, "--seed", seed]) == 1
+        assert visits == dict(settings(MANIFEST, "plate", samples=4, seed=f"plate/{seed}"))
+
+    assert pools == [(2, 1), (2, 1)]
+    rows = list(map(json.loads, log.read_text(encoding="utf-8").splitlines()))
+    assert [(r["slug"], r["ok"], r["seed"], r["samples"]) for r in rows] == [
+        (slug, ok, seed, 4)
+        for seed in ("first", "second")
+        for slug, ok in [("missing", False), ("plate", True)]
+    ]
+    assert rows[0]["failures"][0]["label"] == "reading"
+    assert rows[-1]["modes"] == ["plate"]
+
+
+@pytest.mark.parametrize("option", [["--jobs", "0"], ["--samples", "-1"]])
+def test_sweep_rejects_invalid_counts(tmp_path, option):
+    import graph_census.sweep as sweep_cli
+
+    with pytest.raises(SystemExit) as error:
+        sweep_cli.main([str(tmp_path), *option])
+    assert error.value.code == 2
+
+
 def test_the_same_plate_is_the_same_everywhere(tmp_path):
     pytest.importorskip("cadquery")
     report = sweep(commons(tmp_path), samples=3)

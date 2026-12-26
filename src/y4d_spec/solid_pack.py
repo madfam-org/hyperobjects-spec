@@ -2,7 +2,7 @@
 
 RFC 0067 puts the kernel-neutral half of the graph in ``hyperobject_graph`` and leaves
 each kernel its own vocabulary. The solid vocabulary is the vendored platform engine
-(``y4d_spec.graph``, byte-identical to Yantra4D's ``graph_engine.py``): 23 node types,
+(``y4d_spec.graph``, byte-identical to Yantra4D's ``graph_engine.py``): 34 node types,
 ``solid`` and ``profile`` sockets, CadQuery out. This module is the adapter, and it is
 deliberately thin, because the engine's emission must not change by passing through it:
 

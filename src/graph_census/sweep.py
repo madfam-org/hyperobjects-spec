@@ -28,11 +28,13 @@ STL also has to pass the keystone's mesh bar wherever its script's STL does.
 from __future__ import annotations
 
 import json
+import math
 import os
 import random
 import subprocess
 import tempfile
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
+from multiprocessing import get_context
 from pathlib import Path
 
 from y4d_spec import geometry
@@ -178,11 +180,41 @@ def compare_solids(script_side, graph_side) -> tuple[float, list[str]]:
                    ((script_side, graph_side), (graph_side, script_side)))
         gaps["one-sided volume"] = only / max(abs(va), 1e-9)
         if gaps["one-sided volume"] > EXACT_TOL:
-            problems.append(f"{only:.4g} mm3 belongs to one side only")
+            # Two equal solids 1e-13 apart can defeat the kernel's subtraction, which then
+            # returns a whole body. If every face, edge and corner has its equal on the
+            # other side, the boundary is the same and so is the solid.
+            apart = _unmatched(script_side, graph_side) / size
+            if apart > EXACT_TOL:
+                problems.append(f"{only:.4g} mm3 belongs to one side only")
+            else:
+                gaps["one-sided volume"] = apart
     return max(gaps.values()), problems
 
 
 # ── An OpenSCAD oracle ────────────────────────────────────────────────────────
+
+def _unmatched(a, b) -> float:
+    """How far the worst face, edge or corner of ``a`` is from the one of ``b`` most like it."""
+    import numpy as np
+
+    worst = 0.0
+    for parts, measure in ((lambda s: s.Faces(), lambda f: math.sqrt(abs(f.Area()))),
+                           (lambda s: s.Edges(), lambda e: e.Length()),
+                           (lambda s: s.Vertices(), lambda _: 0.0)):
+        ours, theirs = (np.array([[measure(p), *p.Center().toTuple()] for p in parts(s)])
+                        for s in (a, b))
+        if len(ours) != len(theirs):
+            return math.inf
+        if not len(ours):
+            continue
+        left = np.ones(len(theirs), bool)
+        for row in ours:
+            gaps = np.where(left, np.abs(theirs - row).max(axis=1), np.inf)
+            best = int(gaps.argmin())
+            left[best] = False
+            worst = max(worst, float(gaps[best]))
+    return worst
+
 
 def _openscad(source: Path, values: dict, render_mode: int, out: Path, libraries: list[Path]):
     """The mesh OpenSCAD makes of ``source``."""
@@ -343,6 +375,27 @@ def _one(report, mode, part, label, values, script, compiled, render_mode, scrat
         report.failures.append(Outcome(mode, part, label, False, "; ".join(problems), values))
 
 
+def _guarded(work) -> SweepReport:
+    """A graph that cannot even be read is one more difference, not the end of the run."""
+    directory, samples, modes, seed = work
+    try:
+        return sweep(directory, samples, modes, seed=seed)
+    except Exception as exc:  # noqa: BLE001 - reported, and it fails the sweep
+        report = SweepReport(directory.name)
+        report.failures.append(Outcome("", "", "reading", False,
+                                       f"{type(exc).__name__}: {exc}"[:300], {}))
+        return report
+
+
+def _reports(work, jobs: int):
+    if jobs < 2 or len(work) < 2:
+        yield from map(_guarded, work)
+        return
+    # A fresh process for each: the CAD kernel does not give its memory back.
+    with get_context("spawn").Pool(jobs, maxtasksperchild=1) as pool:
+        yield from pool.imap_unordered(_guarded, work)
+
+
 def main(argv: list[str] | None = None) -> int:
     import argparse
 
@@ -352,10 +405,19 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--samples", type=int, default=12, help="random settings per mode")
     parser.add_argument("--seed", help="vary the random settings reproducibly for each cartridge")
     parser.add_argument("--mode", action="append", help="only this mode (repeatable)")
+    parser.add_argument("--jobs", type=int, default=1, help="cartridges to sweep at once")
+    parser.add_argument("--log", type=Path, help="add one JSON line per cartridge to this file")
     args = parser.parse_args(argv)
+    if args.jobs < 1 or args.samples < 0:
+        parser.error("--jobs must be positive and --samples cannot be negative")
+    modes = set(args.mode) if args.mode else None
+    work = [(d, args.samples, modes, args.seed) for d in args.cartridges]
     bad = 0
-    for directory in args.cartridges:
-        r = sweep(directory, args.samples, set(args.mode or ()) or None, seed=args.seed)
+    for r in _reports(work, args.jobs):
+        if args.log:
+            row = {**asdict(r), "ok": r.ok, "seed": args.seed, "samples": args.samples}
+            with args.log.open("a", encoding="utf-8") as log:
+                log.write(json.dumps(row) + "\n")
         verdict = "SAME" if r.ok else ("NOTHING TO COMPARE" if not r.compared else "DIFFERENT")
         print(f"{verdict:<10} {r.slug}: {r.compared} compared in {len(r.modes)} modes, "
               f"{len(r.failures)} differ, {r.refused} refused by the cartridge's own rules, "

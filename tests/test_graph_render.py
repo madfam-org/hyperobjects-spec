@@ -208,8 +208,11 @@ def test_the_transpiled_script_reads_manifest_parameters_as_bare_globals():
     assert "_param(lambda: plate_h, 2.0)" in script
     # `target_part` is one of those params — it is how a per-part render is dispatched.
     assert "_param(lambda: target_part," in script
-    # The result lands on the first of geometry.RESULT_NAMES.
-    assert "\nresult = _outputs.get(_target)" in script
+    # Multi-output graphs build only the requested part. Both branches must set
+    # the runner's first result name, and an unknown part must still be refused.
+    assert 'if _target not in _outputs:' in script
+    for part in ("block", "plate"):
+        assert f'if _target == "{part}":\n    result = _n_{part}' in script
 
 
 def test_an_unbound_parameter_is_not_emitted_as_a_probe():
