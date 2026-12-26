@@ -31,6 +31,15 @@ Two rules go beyond the core's:
 
 A graph's outputs are its pieces, each once under its own fixed name, and `"pattern"`.
 
+### Measuring a seam
+
+`measure_length` reads the edge in drawing order when only its `edge` socket is connected.
+When measuring an edge read back from a piece, also connect the closed outline in drawing
+order to `edge_1`, `edge_2`, and so on. Include the measured edge in that sequence. The
+kernel then orients the piece for the current settings before adding segment lengths.
+Even a tiny difference in the order of addition can change a measurement rounded to the
+nearest hundredth of a millimetre. This optional input is available in soft pack 1.1.
+
 ### Repeated markings
 
 An `internal_row` draws one internal mark per integer in `range(first, stop)`. Its
@@ -61,6 +70,23 @@ of this package (the `geometry` extra brings it).
 
 A clamp or a branch missed by the samples can be missing from the result. Check each
 finished graph independently of the settings that produced it.
+
+### Filtered counts and crossing tables
+
+A top-level `sum(1 for i in range(n) if ...)` with a variable limit and a simple
+numeric comparison can use a `settle` node. It tests each index, so a mark
+exactly on a seam stays on the intended side. Two independent ranges appending
+records to a fresh list can become a row-major table of conditional entries in
+`notes`. The list must go straight into the pattern's final metadata. Reading the
+list or the final indices elsewhere keeps the original loops.
+
+The converter bounds both forms from the declared slider ranges and the arithmetic
+that computes the counts. It can bound the length of a straight segment from its
+endpoints. It rejects expansions with uncertain bounds, more than 200 steps in a
+count, more than 256 cells in a table, or more than 65,536 steps and cells across
+all traced branches. The pattern rejects settings outside the ranges used for
+these bounds. Check both ends of the ranges and the order and contents of the
+table against the script.
 
 ## The proof
 

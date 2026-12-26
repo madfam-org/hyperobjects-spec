@@ -47,6 +47,14 @@ def test_a_graph_validates_and_becomes_a_script():
     assert "_use('around')) / 40)" in program
 
 
+def test_a_measurement_cannot_select_an_unrelated_edge_with_the_same_name():
+    doc = edited("around", inputs={"edge_1": "other"})
+    doc["nodes"].insert(2, {**copy.deepcopy(doc["nodes"][1]), "id": "other"})
+    assert core.validate(doc, SOFT_PACK) == []
+    with pytest.raises(SoftGraphError, match="must belong to its outline"):
+        core.transpile(doc, SOFT_PACK)
+
+
 def test_the_program_needs_only_what_the_sandbox_gives():
     """Every builtin the program calls is on the commons whitelist and reserved, so no
     setting can take its name."""

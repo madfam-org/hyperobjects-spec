@@ -219,9 +219,12 @@ class Writer:
         if e.op == "unknown":
             node = self.add("unknown", "unknown", {}, {})
         elif e.op == "length":
+            outline = {f"edge_{i}": self.part(merge.edge_part(a), None, "")
+                       for i, a in enumerate(e.args[2:], 1)}
             node = self.add("measure_length", e.hint or f"{e.args[0].args[0]}_length",
                             {"flatness": slots.number(e.args[1])},
-                            {"edge": self.part(merge.edge_part(e.args[0]), None, "")})
+                            {"edge": self.part(merge.edge_part(e.args[0]), None, ""),
+                             **outline, **slots.inputs})
         elif e.op == "point":
             node = self.add("measure_point", e.hint or f"{e.args[0].args[0]}_{e.args[2]}", {
                 "at": slots.number(e.args[1]), "read": e.args[2],

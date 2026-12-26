@@ -118,8 +118,8 @@ NODES: dict[str, NodeSpec] = {
     ),
     # Numbers
     "value": _node("number", optional=False, value=("number", 0)),
-    "measure_length": _node("number", {"edge": SocketSpec("edge")}, optional=False,
-                            flatness=("number", 0.2)),
+    "measure_length": _node("number", {"edge": SocketSpec("edge"), **_sockets(edge=EDGES)},
+                            optional=False, flatness=("number", 0.2)),
     "measure_area": _node("number", _sockets(edge=EDGES), optional=False,
                           flatness=("number", 0.2)),
     "measure_point": _node("number", {"edge": SocketSpec("edge")}, optional=False,
@@ -585,7 +585,12 @@ def _program_of(w: _Writer, kind: str, moving: list[str]) -> str:
         return f"_use({w.inputs['states']!r})[{v('read')!r}][{v('state') - 1}]"
     flat = w.number("flatness")
     if kind == "measure_length":
-        return f"_use({w.inputs['edge']!r}).length({flat})"
+        edge = f"_use({w.inputs['edge']!r})"
+        if outline := w.made("edge"):
+            if w.inputs["edge"] not in (i for s, i in w.inputs.items() if s.startswith("edge_")):
+                w.fail("the measured edge must belong to its outline")
+            edge = f"fc.Piece('measured', _present({outline})).edge({edge}.name)"
+        return f"{edge}.length({flat})"
     if kind == "measure_area":
         return f"fc.Piece('measured', _present({w.made('edge')})).area({flat})"
     if v("read") not in MEASURED:
@@ -670,7 +675,7 @@ class SoftPack:
 
     kernel = "soft"
     name = "fashion-cabinet-soft"
-    version = "1.0.0"
+    version = "1.1.0"
     socket_types = frozenset(s.output for s in NODES.values())
     output_types = frozenset({"piece", "pattern"})
     fan_out: dict[str, int] = {}

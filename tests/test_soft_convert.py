@@ -302,6 +302,104 @@ def row_script(tmp_path, body: str) -> Path:
     return directory
 
 
+@pytest.mark.parametrize(("measurement", "span"), [
+    ("guide.reversed()", "5.0"),
+    ('gauge.edge("guide")', "5.0"),
+    ('gauge.edge("guide")', "(holes - 2.5) * 10.0"),
+])
+def test_seam_measurements_follow_the_kernel_direction(tmp_path, measurement, span):
+    directory = tmp_path / "strap"
+    shutil.copytree(STRAP, directory)
+    path = directory / "main.py"
+    # The last bit matters. In drawing order this adds to 7.1049999999999995
+    # on Python 3.11. The piece turns the clockwise outline and reads 7.105.
+    path.write_text(path.read_text().replace('around = strap.edge("tip").length()', f"""
+    span = {span}
+    a, b, c, d = fc.P(0.0, 0.0), fc.P(0.0, 1.1), fc.P(span, 1.1), fc.P(span, 0.095)
+    guide = fc.Edge("guide", [fc.Line(a, b), fc.Line(b, c), fc.Line(c, d)])
+    gauge = fc.Piece("gauge", [guide, fc.Edge("join", [fc.Line(d, a)])])
+    around = {measurement}.length()
+""").replace("round(around, 1)", "round(around, 2)"))
+    doc = convert(directory)
+    lengths = [n["inputs"] for n in doc["nodes"] if n["type"] == "measure_length"]
+    assert any("edge_1" in inputs for inputs in lengths) == measurement.startswith("gauge")
+    pytest.importorskip("fc", reason="the proof needs the private fc kernel")
+    assert prove(directory, doc, 5, seed=62).equal
+
+
+def producer_script(tmp_path, observer=""):
+    directory = tmp_path / "strap"
+    shutil.copytree(STRAP, directory)
+    path = directory / "main.py"
+    source = path.read_text()
+    start, end = source.index("    marks = ["), source.index("    strap = fc.Piece(")
+    producer = ("def _drills():\n" + source[start:end] + "    return marks\n\n"
+                + observer + "\n")
+    unmarked = source[:start] + source[end:]
+    path.write_text(unmarked.replace("internals=marks", "internals=_drills()")
+                    .replace("def build():", producer + "def build():"))
+    return directory
+
+
+def test_a_list_returned_only_to_pieces_can_be_drawn_as_a_row(tmp_path):
+    directory = producer_script(tmp_path)
+    doc = convert(directory)
+    assert kinds(doc).count("internal_row") == 1
+    assert core.validate(doc, SOFT_PACK) == []
+    pytest.importorskip("fc", reason="the proof needs the private fc kernel")
+    assert prove(directory, doc, 20, seed=63).equal
+
+
+@pytest.mark.parametrize(("wrapper", "draw"), [
+    ("list(marks or [])", True),
+    ("list(marks[:1] or [])", False),
+    ("list(marks or [fc.Internal('extra', [fc.P(1, 1)])])", False),
+])
+def test_a_copied_list_must_preserve_every_mark(tmp_path, wrapper, draw):
+    directory = row_script(tmp_path, """
+    for k in range(holes):
+        marks.append(fc.Internal(f"hole {k}", [fc.P(length - 20 - 10 * k, width / 2)]))
+""")
+    path = directory / "main.py"
+    path.write_text(path.read_text().replace("internals=marks", f"internals={wrapper}"))
+    doc = convert(directory)
+    assert ("internal_row" in kinds(doc)) == draw
+    pytest.importorskip("fc", reason="the proof needs the private fc kernel")
+    assert prove(directory, doc, 5, seed=82).equal
+
+
+@pytest.mark.parametrize("read", ["", "len(piece.internals)", "len(strap.internals)"])
+def test_a_piece_can_receive_a_row_unless_its_marks_are_read_back(tmp_path, read):
+    directory = row_script(tmp_path, "")
+    path = directory / "main.py"
+    path.write_text(path.read_text().replace("pattern.add(strap)", f"""
+    piece = pattern.add(strap)
+    for k in range(holes):
+        y = width / 2.0
+        piece.internals.append(fc.Internal(f"hole {{k}}", [fc.P(length - 20 - 10 * k, y)]))
+    {read}
+"""))
+    doc = convert(directory)
+    assert ("internal_row" in kinds(doc)) == (not read)
+    pytest.importorskip("fc", reason="the proof needs the private fc kernel")
+    assert prove(directory, doc, 10, seed=83).equal
+
+
+@pytest.mark.parametrize("observer", [
+    "capture = _drills",
+    "def count():\n    return len(_drills())",
+    "def shadow(_drills):\n    return _drills()",
+    "def other():\n    return _drills()[:2]",
+    "def other():\n    try:\n        pass\n    except Exception as _drills:\n        pass",
+])
+def test_a_shared_or_shadowed_mark_producer_stays_sequential(tmp_path, observer):
+    directory = producer_script(tmp_path, observer)
+    doc = convert(directory)
+    assert "internal_row" not in kinds(doc)
+    pytest.importorskip("fc", reason="the proof needs the private fc kernel")
+    assert prove(directory, doc, 5, seed=64).equal
+
+
 def test_repeat_marks_keep_the_index_and_the_exclusive_end(tmp_path):
     directory = row_script(tmp_path, """
     for k in range(1, holes + 1):
