@@ -177,7 +177,7 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
             # The script goes on after a failure half way through a branch or a loop.
             apart(t, t.open[tries[-1] if tries else 0:])
 
-    branches = _Branches(t, canvas, cadquery)
+    branches = _Branches(t, canvas, cadquery, part)
     canvas.loop = Loops(t, canvas, cadquery)
     canvas.loop.perhaps = lambda *how: _Perhaps(branches, *how)
     branches.lists = Lists(canvas.loop, branches.blend)
@@ -203,7 +203,8 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
 class _Branches:
     """What the rewritten script calls where it had an ``if``, ``and``, ``or`` or ``not``."""
 
-    def __init__(self, tracer: Tracer, canvas: Canvas, cadquery):
+    def __init__(self, tracer: Tracer, canvas: Canvas, cadquery, part):
+        self.part = part
         self.t, self.c, self.cq = tracer, canvas, cadquery
 
     def open(self, site, test):
@@ -211,8 +212,10 @@ class _Branches:
         test = self.truth(test)
         if isinstance(test, Num) and site not in self.t.unjoined:
             truth = test.e.vals[self.t.mask] != 0
-            if truth.any() and not truth.all() and \
-                    not any(seen is test.e for seen, _ in self.t.taken):
+            mixed = truth.any() and not truth.all()
+            if self.t.guards is not None:
+                self.t.guards.observe(self.part, site, test.e, self.t, mixed)
+            if mixed and not any(seen is test.e for seen, _ in self.t.taken):
                 return test
         return None
 

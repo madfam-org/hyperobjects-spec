@@ -395,6 +395,145 @@ def test_spaced_cutters_keep_the_last_pair_at_the_exact_clearance(tmp_path):
         assert compare_solids(source, converted)[1] == []
 
 
+_CORNERS = [
+    {"id": "upright", "type": "checkbox", "default": False},
+    {"id": "corner", "type": "slider", "default": 0.8, "min": 0, "max": 2, "step": 0.1},
+]
+_TURNED_BOX = """import cadquery as cq
+if upright:
+    plane = "XZ"
+else:
+    plane = "XY"
+body = cq.Workplane(plane).box(18, 12, 6)
+if corner > 0.05:
+    body = body.edges("|Z").fillet(corner)
+result = body
+"""
+
+
+def _corner_rows(radius=0.8):
+    return [{"upright": False, "corner": 0.8}, {"upright": False, "corner": 0.0},
+            {"upright": True, "corner": radius}]
+
+
+def _trace_rows(monkeypatch, rows):
+    from graph_convert.trace import settings_of
+
+    calls = []
+
+    def capture(tracer, manifest, samples):
+        calls.append(samples)
+        return settings_of(tracer, manifest, samples)
+
+    monkeypatch.setattr("graph_convert.convert.samples_of", lambda _: rows)
+    monkeypatch.setattr("graph_convert.convert.settings_of", capture)
+    return calls
+
+
+@pytest.mark.parametrize("reverse", [True, False])
+@pytest.mark.parametrize("radius", [0.0, 0.8])
+def test_sparse_guard_keeps_both_finishes_in_either_order(tmp_path, monkeypatch, reverse, radius):
+    # The vertical box was sampled with only one finish. The horizontal box
+    # reached the very same condition with both finishes.
+    rows = _corner_rows(radius)
+    if reverse:
+        rows.reverse()
+    calls = _trace_rows(monkeypatch, rows)
+    doc = _draft(tmp_path, _TURNED_BOX, _CORNERS)
+    missing = {"upright": True, "corner": 0.0 if radius else 0.8}
+    assert calls == [rows, [*rows, missing]]
+    final = doc["nodes"][-1]
+    assert final["type"] == "select"
+    for side in (True, False):
+        for corner in (0, 0.8):
+            env = {"upright": side, "corner": corner}
+            assert bool(evaluate(parse_expression(final["params"]["when"]), env)) == bool(corner)
+
+
+@pytest.mark.parametrize("severity", ["error", "warning"])
+def test_sparse_guard_honors_hard_rules(tmp_path, monkeypatch, severity):
+    rows = _corner_rows()
+    calls = _trace_rows(monkeypatch, rows)
+    rule = {"severity": severity, "expression": "!upright || corner > 0.05"}
+    _draft(tmp_path, _TURNED_BOX, _CORNERS, [rule])
+    assert calls == ([rows] if severity == "error"
+                     else [rows, [*rows, {"upright": True, "corner": 0.0}]])
+
+
+@pytest.mark.parametrize("limit", ["_PAIR_BUDGET", "_EXTRA_SETTINGS"])
+def test_sparse_guard_respects_both_budgets(tmp_path, monkeypatch, limit):
+    rows = _corner_rows()
+    calls = _trace_rows(monkeypatch, rows)
+    monkeypatch.setattr("graph_convert.convert." + limit, 0)
+    _draft(tmp_path, _TURNED_BOX, _CORNERS)
+    assert calls == [rows]
+
+
+def test_sparse_guard_requires_a_mixed_path(tmp_path, monkeypatch):
+    rows = _corner_rows()[1:]
+    calls = _trace_rows(monkeypatch, rows)
+    _draft(tmp_path, _TURNED_BOX, _CORNERS)
+    assert calls == [rows]
+
+
+def test_sparse_guard_does_not_move_an_off_grid_preset(tmp_path, monkeypatch):
+    rows = _corner_rows()
+    rows[1]["corner"] = 0.03
+    calls = _trace_rows(monkeypatch, rows)
+    _draft(tmp_path, _TURNED_BOX, _CORNERS)
+    assert calls == [rows]
+
+
+def test_sparse_guard_does_not_move_a_control_used_by_the_path(tmp_path, monkeypatch):
+    rows = [{"corner": 0.8, "depth": 10}, {"corner": 0.0, "depth": 10},
+            {"corner": 2.0, "depth": 12}]
+    calls = _trace_rows(monkeypatch, rows)
+    params = [_CORNERS[1], {"id": "depth", "default": 10, "type": "slider", "min": 8, "max": 12}]
+    script = _TURNED_BOX.replace("if upright:", "if corner > 1:").replace("18, 12", "18, depth")
+    _draft(tmp_path, script, params)
+    assert calls == [rows]
+
+
+def test_sparse_guard_leaves_room_for_a_crossed_limit(tmp_path, monkeypatch):
+    rows = [{**row, "end": 40 if i else 15, "rim": 8.0 if i else 3.0}
+            for i, row in enumerate(_corner_rows())]
+    calls = _trace_rows(monkeypatch, rows)
+    monkeypatch.setattr("graph_convert.convert._EXTRA_SETTINGS", 1)
+    script = _TURNED_BOX.replace("box(18,", "box(min(rim, end / 2 - 1),")
+    _draft(tmp_path, script, [*_CORNERS, *_RIM])
+    assert calls == [rows, [*rows, {**rows[0], "rim": 8.0}]]
+
+
+def test_sparse_guard_needs_a_common_mode_for_this_part(tmp_path, monkeypatch):
+    rows = _corner_rows()
+    calls = _trace_rows(monkeypatch, rows)
+    manifest = {
+        "modes": [{"id": mode, "parts": [mode], "cq_file": "main.py"}
+                  for mode in ("flat", "turned")],
+        "parameters": [{**_CORNERS[0], "modes": ["turned"]},
+                       {**_CORNERS[1], "visible_in_modes": ["flat"]}],
+    }
+    (tmp_path / "main.py").write_text(_TURNED_BOX, encoding="utf-8")
+    (tmp_path / "project.json").write_text(json.dumps(manifest), encoding="utf-8")
+    convert(tmp_path)
+    assert calls == [rows]
+
+
+@pytest.mark.geometry
+def test_sparse_guard_never_fillets_at_zero(tmp_path, monkeypatch):
+    _trace_rows(monkeypatch, _corner_rows())
+    graph = transpile(_draft(tmp_path, _TURNED_BOX, _CORNERS))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    for side in (True, False):
+        for corner in (0, 0.8):
+            env = {"upright": side, "corner": corner}
+            source, converted = (_shape(str(tmp_path / file), env, "body")
+                                 for file in ("main.py", "graph.py"))
+            assert converted.isValid() and len(converted.Solids()) == 1
+            assert len(converted.Faces()) == (10 if corner else 6)
+            assert compare_solids(source, converted)[1] == []
+
+
 def test_checkbox_text_length_keeps_the_input_boolean(tmp_path):
     script = ('import cadquery as cq\n'
               'result = cq.Workplane("XY").box(len(str(checked)), 2, 3)')

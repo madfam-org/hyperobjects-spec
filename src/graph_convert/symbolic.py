@@ -106,7 +106,8 @@ def _evaluate(op, args, samples):
 class Tracer:
     """One conversion: its expression table and the branch being followed."""
 
-    def __init__(self, samples: int, keep_limit=None, initial_samples=None):
+    def __init__(self, samples: int, keep_limit=None, initial_samples=None, guards=None):
+        self.guards = guards
         self.keep_limit = keep_limit
         self.initial_samples = samples if initial_samples is None else initial_samples
         self.table = Table(samples)

@@ -12,6 +12,7 @@ from y4d_spec.constraint_dialect import broken_constraints
 from y4d_spec.solid_pack import RESERVED, SOLID_PACK
 
 from .emit import document
+from .guards import GuardReplay
 from .shapes import Canvas
 from .symbolic import Tracer, Unroll, Unsupported
 from .trace import compile_script, settings_of, trace_part
@@ -120,9 +121,12 @@ def convert(directory: Path, bound: dict | None = None) -> tuple[dict, set[str]]
         # Trace once more with the allowed settings before simplifying it.
         for _ in range(2):
             probe = _pair_probe(manifest, samples, extra)
-            tracer = Tracer(len(samples), probe, initial_samples)
+            guards = GuardReplay(_PAIR_BUDGET) if extra is not None else None
+            tracer = Tracer(len(samples), probe, initial_samples, guards)
             tracer.unrolled.update(expand)
             outputs, declared = _trace(directory, manifest, samples, tracer, code)
+            if guards is not None:
+                guards.supplement(_hard(manifest), samples, extra, _EXTRA_SETTINGS)
             if not extra:
                 break
             samples = samples + extra
