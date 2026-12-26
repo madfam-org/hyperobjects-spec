@@ -563,22 +563,24 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
             return self._draw(Wire("slot", {"w": length, "d": diameter}, 0, 0, angle))
 
         def moveTo(self, x=0.0, y=0.0):  # noqa: N802
-            ox, oy = self._base()
-            return self._next(pen=(ox + x, oy + y), path=None, stack=[], picked=None)
+            # CadQuery replaces the stack with this local point. The next
+            # operation can start a path, draw a profile or place a solid.
+            return self._next(stack=[Spot.of(x, y)], pen=None, path=None, picked=None)
 
         def move(self, xDist=0.0, yDist=0.0):  # noqa: N803
             x, y = self._at()
-            return self._next(pen=(x + xDist, y + yDist), path=None, stack=[], picked=None)
-
-        def _base(self):
-            spots = [s for s in self.stack if isinstance(s, tuple)]
-            if spots and spots[0].turns:
-                raise unrolled(spots[0].turns)
-            return (c.num(spots[0][0]), c.num(spots[0][1])) if spots and not self.pen \
-                else (c.num(0), c.num(0))
+            return self.moveTo(x + xDist, y + yDist)
 
         def _at(self):
-            return self.pen or self._base()
+            if self.pen is not None:
+                return self.pen
+            spots = [s for s in self.stack if isinstance(s, tuple)]
+            if not spots:
+                return c.num(0), c.num(0)
+            point = spots[-1]
+            if point.turns:
+                raise unrolled(point.turns)
+            return c.num(point[0]), c.num(point[1])
 
         def _segment(self, to, via=None):
             start = self._at()

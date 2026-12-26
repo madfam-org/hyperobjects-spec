@@ -122,6 +122,35 @@ def test_checkbox_text_keeps_both_branches(tmp_path, width):
         assert compare_solids(source, converted)[1] == []
 
 
+def test_move_to_replaces_the_previous_points_in_local_coordinates(tmp_path):
+    script = """import cadquery as cq
+result = (cq.Workplane("XY").pushPoints([(2, 3), (4, 5)])
+          .moveTo(7, -2).rect(2, 4).extrude(1))
+"""
+    doc = _draft(tmp_path, script)
+    profiles = [n["params"] for n in doc["nodes"] if n["type"] == "profile_rect"]
+    assert [(p["x"], p["y"]) for p in profiles] == [(7, -2)]
+
+
+@pytest.mark.geometry
+@pytest.mark.parametrize("drawing", [
+    '.center(3, -1).rect(24, 18).moveTo(0, n).rect(6, 3).extrude(2)',
+    '.rect(20, 12).moveTo(-n, 0).rect(2, 4).moveTo(n, 0).rect(2, 4).extrude(1)',
+    '.moveTo(n, 2).move(1, -3).circle(2).extrude(1)',
+    '.pushPoints([(1, 2), (3, 4)]).move(n, 0).box(2, 3, 4)',
+    '.pushPoints([(3, 4)]).moveTo(n, 1).line(2, 0).line(0, 3).close().extrude(1)',
+])
+def test_moved_workplane_point_is_used_by_the_next_drawing(tmp_path, drawing):
+    script = 'import cadquery as cq\nresult = cq.Workplane("XY")' + drawing
+    graph = transpile(_draft(tmp_path, script, _COUNT))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    for count in (2, 5):
+        source, converted = (_shape(str(tmp_path / name), {"n": count}, "body")
+                             for name in ("main.py", "graph.py"))
+        assert source.isValid() and converted.isValid()
+        assert compare_solids(source, converted)[1] == []
+
+
 def _alternating(first, second):
     return f"""import cadquery as cq
 body = cq.Workplane("XY").box(40, 6, 2)
