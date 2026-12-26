@@ -8,7 +8,7 @@ from pathlib import Path
 
 from fc_spec.soft_pack import RESERVED
 from graph_census.soft_sweep import hard_constraints
-from graph_census.sweep import settings as sweep_settings
+from graph_census.soft_sweep import settings as sweep_settings
 from y4d_spec.constraint_dialect import broken_constraints
 
 from ..symbolic import Unsupported

@@ -24,7 +24,7 @@ pytest.importorskip("numpy")
 from fc_spec.soft_pack import SOFT_PACK
 from graph_census import soft_sweep
 from graph_convert.soft.cli import idle_text, main, wired, written
-from graph_convert.soft.convert import convert
+from graph_convert.soft.convert import convert, samples_of
 from graph_convert.symbolic import Unsupported
 from hyperobject_graph import validate
 
@@ -182,6 +182,20 @@ def test_the_mixes_reach_the_ends_of_several_sliders_at_once():
                if label.startswith("ends"))
     assert most == len(ends)
     assert found == list(soft_sweep.settings(manifest, "set", 40, "x"))
+
+
+def test_converter_explores_the_same_slider_edges_as_the_soft_sweep(monkeypatch):
+    manifest = json.loads((SLEEVE / "project.json").read_text(encoding="utf-8"))
+    manifest["constraints"] = [
+        {"expression": "sleeve < length", "severity": "error"},
+        {"expression": "chest < 600", "severity": "warning"},
+    ]
+    monkeypatch.setattr("graph_convert.soft.convert.SAMPLES", 40)
+    cases = list(soft_sweep.settings(manifest, "set", 40, "convert"))
+    allowed = [values for _, values in cases if values["sleeve"] < values["length"]]
+    assert len(allowed) < len(cases)
+    assert any(label.startswith("ends") and values in allowed for label, values in cases)
+    assert samples_of(manifest, "set") == allowed
 
 
 def test_the_quick_arithmetic_only_takes_over_a_kernel_it_agrees_with():
