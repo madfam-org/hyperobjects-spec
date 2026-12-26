@@ -258,6 +258,33 @@ def test_a_sweep_visits_every_preset_and_every_end_of_every_slider():
 # ── Same geometry, or not ─────────────────────────────────────────────────────
 
 
+def test_sweep_cli_can_repeat_and_vary_the_random_settings(tmp_path, monkeypatch):
+    import graph_census.sweep as sweep_cli
+
+    directory = commons(tmp_path)
+    visits = {}
+
+    def record(report, mode, part, label, values, *_):
+        visits[label] = values
+        report.compared += 1
+
+    monkeypatch.setattr(sweep_cli, "_one", record)
+
+    def run(*args):
+        visits.clear()
+        assert sweep_cli.main([str(directory), "--samples", "8", *args]) == 0
+        return visits.copy()
+
+    original = dict(settings(MANIFEST, "plate", samples=8, seed=directory.name))
+    assert run() == original
+    second = run("--seed", "second")
+    assert run("--seed", "second") == second
+    assert second != original
+    assert run("--seed", "third") != second
+    fixed = {k: v for k, v in original.items() if not k.startswith("random")}
+    assert fixed and all(second[k] == value for k, value in fixed.items())
+
+
 def test_the_same_plate_is_the_same_everywhere(tmp_path):
     pytest.importorskip("cadquery")
     report = sweep(commons(tmp_path), samples=3)

@@ -58,6 +58,11 @@ also takes every slider at each end, every option, every checkbox flipped, and a
 random settings. Settings that the cartridge's own `error` constraints refuse are counted and
 skipped. A setting where only one side builds is a failure.
 
+The default random sequence depends on the cartridge directory name and the mode.
+For an independent second run, use `graph-sweep --seed second <cartridge>`.
+Keep that seed, the directory name and the sample count to reproduce a discrepancy.
+Defaults, presets, slider ends and choices stay the same across seeds.
+
 **Against a CadQuery script** it compares exact solids: volume, area, centre of mass, bounding box,
 number of bodies, and the volume that belongs to one side only, to one part in a million.
 
