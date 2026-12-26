@@ -39,12 +39,12 @@ soft-convert path/to/soft-hyperobjects --no-proof --jobs 4 --out graphs
 ```
 
 `soft_convert` runs `main.py` against a stand-in `fc` that records what is drawn, with the
-settings as symbols. It follows every branch the settings can take, folds the branches into
+settings as symbols. It follows the branches reached by its samples and folds them into
 one pattern, and writes that pattern as nodes. It needs `numpy`, which is not a dependency
 of this package (the `geometry` extra brings it).
 
-It drops a clamp that no declared setting reaches, and it refuses what it cannot read
-rather than guess.
+A clamp or a branch missed by the samples can be missing from the result. Check each
+finished graph independently of the settings that produced it.
 
 ## The proof
 
@@ -59,3 +59,21 @@ something, or be declared `intentionally_unused`.
 
 The `fc` kernel is private to the Fashion Cabinet platform. Without it `--no-proof` still
 writes graphs, and an unproven graph is not to be published.
+
+
+### Recheck a saved pattern
+
+`--check-saved` reads the actual `main.graph.json` named by the modes. It never converts
+the script again. Keep the graph and its source fixed across runs and use different
+seeds. Each result records the seed, sample count and the SHA-256 of the graph bytes.
+
+```bash
+soft-convert path/to/soft-hyperobjects patch-pocket --check-saved --random 30 --seed 20261225 --report first.jsonl
+soft-convert path/to/soft-hyperobjects patch-pocket --check-saved --random 200 --seed 4242 --report second.jsonl
+```
+
+Check that the hashes match, both commands exit successfully and each result is
+`equal`. An idle setting, missing cartridge, absent graph or failed comparison blocks
+that pattern. Include a newly independent seed after using a failure to improve
+the conversion. These comparisons cover the settings tried. They do not establish a
+guarantee for every measurement or physical fit.

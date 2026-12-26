@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import re
 import signal
@@ -27,24 +28,38 @@ def _late(*_):
     raise _TooSlow
 
 
+def _saved(directory: Path, row: dict) -> dict:
+    """Check the graph the modes actually name. Never replace it with a fresh conversion."""
+    manifest = json.loads((directory / "project.json").read_bytes())
+    modes = manifest.get("modes") or []
+    if not modes or any(m.get("graph_file") != GRAPH for m in modes):
+        raise Unsupported(f"each mode must name {GRAPH}")
+    if len({m.get("script_file") for m in modes}) != 1:
+        raise Unsupported("modes with scripts of their own")
+    raw = (directory / GRAPH).read_bytes()
+    row["sha256"] = hashlib.sha256(raw).hexdigest()
+    return json.loads(raw)
+
+
 def _row(job) -> dict:
-    directory, out, count, seed, limit, proving = job
-    row = {"slug": directory.name, "status": "refused", "why": "", "nodes": 0}
+    directory, out, count, seed, limit, proving, saved = job
+    row = {"slug": directory.name, "status": "refused", "why": "", "nodes": 0,
+           "seed": seed if proving else None, "random": count if proving else 0}
     started = time.time()
     signal.signal(signal.SIGALRM, _late)
     signal.alarm(limit)
     try:
         # A setting the proof finds wrong joins the samples, and the script is read again.
         wrong: list[dict] = []
-        for _ in range(3):
-            doc = convert(directory, wrong)
-            row.update(nodes=len(doc["nodes"]), status="written")
+        for _ in range(1 if saved else 3):
+            doc = _saved(directory, row) if saved else convert(directory, wrong)
+            row.update(nodes=len(doc["nodes"]), status="checking" if proving else "written")
             if not proving:
                 break
             verdict = prove(directory, doc, count, seed)
             row.update(settings=verdict.settings, refused=verdict.refused, idle=verdict.idle)
             if verdict.equal:
-                row["status"] = "equal"
+                row.update(status="equal", why="")
                 break
             row["status"] = "differs"
             row["why"] = "; ".join(verdict.problems) or (
@@ -57,12 +72,12 @@ def _row(job) -> dict:
             target = out / f"{directory.name}.graph.json"
             target.write_text(dump(doc), encoding="utf-8")
     except Unsupported as exc:
-        row["why"] = str(exc)
+        row.update(status="refused", why=str(exc))
     except _TooSlow:
         row["why"] = f"more than {limit} seconds, {row['status']}"
         row["status"] = "refused"
     except RecursionError:
-        row["why"] = "a formula too deep to follow"
+        row.update(status="refused", why="a formula too deep to follow")
     except Exception as exc:  # noqa: BLE001 - one bad cartridge must not end the count
         row.update(status="refused", why=f"converter: {type(exc).__name__}: {exc}"[:300])
     finally:
@@ -108,14 +123,28 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--random", type=int, default=RANDOM, help="random settings to prove")
     parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--no-proof", action="store_true", help="only write; nothing is proven")
+    parser.add_argument("--check-saved", action="store_true",
+                        help="compare the existing main.graph.json without regenerating it")
     args = parser.parse_args(argv)
+    if args.check_saved and (args.no_proof or args.out):
+        parser.error("--check-saved cannot be combined with --no-proof or --out")
+    if args.random < 0 or args.jobs < 1 or args.limit < 0:
+        parser.error("--jobs must be positive and --random and --limit cannot be negative")
     found = sorted(p.parent for p in args.commons.glob("*/project.json"))
+    missing = set(args.slugs) - {d.name for d in found}
+    if missing:
+        parser.error("unknown cartridge(s): " + ", ".join(sorted(missing)))
     found = [d for d in found if not args.slugs or d.name in args.slugs]
     if not found:
         parser.error(f"no cartridge under {args.commons}")
+    if args.check_saved and args.report:
+        path = args.report.resolve()
+        if any(path.is_relative_to(d.resolve()) for d in found):
+            parser.error("write the saved-graph report outside the checked cartridges")
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)
-    jobs = [(d, args.out, args.random, args.seed, args.limit, not args.no_proof) for d in found]
+    jobs = [(d, args.out, args.random, args.seed, args.limit, not args.no_proof, args.check_saved)
+            for d in found]
     rows = []
     with ProcessPoolExecutor(args.jobs) as pool:
         for done in as_completed([pool.submit(_row, job) for job in jobs]):

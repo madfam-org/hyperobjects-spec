@@ -5,6 +5,7 @@ The proof itself needs the private ``fc`` kernel and is skipped, by name, withou
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 from pathlib import Path
@@ -13,7 +14,7 @@ import pytest
 
 import hyperobject_graph as core
 from fc_spec.soft_pack import SOFT_PACK
-from graph_census import classify_cartridge
+from graph_census import census
 
 pytest.importorskip("numpy")
 
@@ -66,7 +67,7 @@ def test_the_census_counts_it_native(graph, tmp_path):
     home = tmp_path / STRAP.name
     shutil.copytree(STRAP, home)
     (home / "main.graph.json").write_text(dump(graph), encoding="utf-8")
-    row = classify_cartridge(home, {"soft": SOFT_PACK})
+    (row,) = census(tmp_path)
     assert (row.status, row.reasons, row.modes[0].reasons) == ("native", [], [])
 
 
@@ -132,3 +133,41 @@ def test_the_command_reports_and_fails_on_a_refusal(tmp_path, capsys):
     (tmp_path / "commons" / "strap" / "main.py").write_text("result = 1\n", encoding="utf-8")
     assert main(args) == 1
     assert "a script without a pattern" in capsys.readouterr().out
+
+
+def test_recheck_compares_the_saved_bytes_without_rewriting(graph, tmp_path):
+    pytest.importorskip("fc", reason="the proof needs the private fc kernel")
+    home = tmp_path / "commons" / "strap"
+    shutil.copytree(STRAP, home)
+    path = home / "main.graph.json"
+    report = tmp_path / "result.jsonl"
+    args = [str(home.parent), "strap", "--check-saved", "--seed", "20261225",
+            "--random", "2", "--jobs", "1", "--report", str(report)]
+    path.write_text(dump(graph), encoding="utf-8")
+    assert main(args) == 0
+    row = json.loads(report.read_text())
+    assert row["status"] == "equal" and row["seed"] == 20261225 and row["settings"] > 2
+    assert row["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+    with pytest.raises(SystemExit):
+        main([*args[:-1], str(path)])
+    wrong = json.loads(path.read_text())
+    next(n for n in wrong["nodes"] if n["type"] == "notch")["params"]["at"] = 0.501
+    path.write_text(dump(wrong), encoding="utf-8")
+    before = path.read_bytes()
+    assert main(args) == 1
+    assert path.read_bytes() == before
+    assert json.loads(report.read_text())["status"] == "differs"
+    path.unlink()
+    assert main(args) == 1
+    assert json.loads(report.read_text())["status"] == "refused"
+
+
+@pytest.mark.parametrize("options", [
+    ["--no-proof", "--check-saved"], ["--check-saved", "--out", "out"],
+    ["--random", "-1"], ["--jobs", "0"], ["--limit", "-1"], ["missing", "strap"],
+])
+def test_the_command_refuses_ambiguous_or_incomplete_checks(tmp_path, options):
+    shutil.copytree(STRAP, tmp_path / "strap")
+    with pytest.raises(SystemExit) as error:
+        main([str(tmp_path), *options])
+    assert error.value.code == 2

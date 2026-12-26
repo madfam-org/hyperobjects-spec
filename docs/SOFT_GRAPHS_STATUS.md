@@ -2,14 +2,16 @@
 
 Where to continue if the work stops. How it works is in [SOFT_GRAPHS.md](SOFT_GRAPHS.md).
 
-- 454 of 538 cartridges have a graph that passes the full proof. They are in
+- Of 538 cartridges, 454 passed the first comparison. Additional settings exposed
+  differences and one graph exceeded the size budget. The remaining candidates are in
   `soft-hyperobjects`, branch `feat/native-graphs-soft`: `<slug>/main.graph.json`, and
   `"graph_file"` in each mode.
 - To rerun: `soft-convert <soft-hyperobjects> [slug ...] --jobs 4 --limit 400 --out DIR
   --report FILE`, with `fc` importable. One JSON row per cartridge; only
   `"status": "equal"` may be installed.
-- `graph_census.default_packs()` lists only the solid pack. It needs `"soft": SOFT_PACK`
-  before the census can count these graphs.
+- `graph-census` includes the soft pack by default. Its structural count alone does
+  not establish agreement with a script. Rerun the saved graph against the kernel on
+  independent settings before publishing it.
 
 ## What is left
 

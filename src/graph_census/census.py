@@ -77,9 +77,10 @@ class CartridgeRow:
 
 def default_packs() -> dict[str, object]:
     """The node packs that exist today, by kernel. A kernel without one has no entry."""
+    from fc_spec.soft_pack import SOFT_PACK
     from y4d_spec.solid_pack import SOLID_PACK
 
-    return {"solid": SOLID_PACK}
+    return {"solid": SOLID_PACK, "soft": SOFT_PACK}
 
 
 def census(root: Path | str, packs: Mapping[str, object] | None = None) -> list[CartridgeRow]:

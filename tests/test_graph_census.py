@@ -172,10 +172,10 @@ def test_a_graph_file_that_is_missing_is_broken(tmp_path):
 
 
 def test_a_kernel_without_a_node_pack_cannot_open_a_graph(tmp_path):
-    commons(tmp_path, edit=lambda m: m["project"].update(engine="fc"))
+    commons(tmp_path, edit=lambda m: m["project"].update(engine="pliego"))
     row = only(tmp_path)
-    assert (row.kernel, row.status) == ("soft", "broken")
-    assert row.modes[0].reasons == ["no node pack reads soft graphs yet"]
+    assert (row.kernel, row.status) == ("sheet", "broken")
+    assert row.modes[0].reasons == ["no node pack reads sheet graphs yet"]
 
 
 def test_a_manifest_nobody_can_read_is_its_own_row(tmp_path):
