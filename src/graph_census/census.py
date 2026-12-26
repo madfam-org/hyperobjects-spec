@@ -165,6 +165,11 @@ class _Loaded:
 def _load(path: Path, manifest: dict, pack: object | None, kernel: str) -> _Loaded:
     """Read, validate and transpile a graph: the checks a platform makes to open it."""
     try:
+        if kernel == "solid":
+            from y4d_spec.graph.graph_engine import MAX_GRAPH_BYTES
+
+            if path.stat().st_size > MAX_GRAPH_BYTES:
+                return _Loaded(None, [f"graph file exceeds {MAX_GRAPH_BYTES} bytes"])
         doc = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         return _Loaded(None, [f"{type(exc).__name__}: {exc}"])

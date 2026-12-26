@@ -16,9 +16,9 @@ from typing import NamedTuple
 
 import numpy as np
 
-from .loops import Many, unfolded
+from .loops import Leftover, Many, is_loop, unfolded, unrolled
 from .shapes import Canvas, Frame, Shape, Wire
-from .symbolic import UNWRITTEN, Expr, Num, Unroll, Unsupported, call, constant_value, expr_of
+from .symbolic import UNWRITTEN, Num, Unroll, Unsupported, call, constant_value, expr_of
 
 #: Fonts the engine may be asked for, by the family a script names.
 FONTS = {"Liberation Sans", "Arial", "DejaVu Sans"}
@@ -717,18 +717,14 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
         return self._with(c.node(kind, params, {"shape": shape}))
 
     # ── a list of points as long as a setting says ────────────────────────────
-    def swapped(expr, old, new):
-        """``expr`` with ``new`` wherever it reads ``old``."""
-        if expr is old:
-            return new
-        if not expr.loops & old.loops:
-            return expr
-        return t.table.make(expr.op, *(swapped(a, old, new) if isinstance(a, Expr) else a
-                                       for a in expr.args))
-
     def as_row(items):
         """(count, counter, the numbers of one item as formulas in it) for a whole list."""
         pieces = list(unfolded(items))
+        # A conditional append stores a branch site in place of a loop counter.
+        # Trace both outlines separately, keeping their point counts intact.
+        branches = [turn for _, turns in pieces for turn in turns if not is_loop(turn)]
+        if branches:
+            raise unrolled(branches)
         loops = frozenset().union(*(i.loops for _, turns in pieces for _, i in turns))
         if any(len(turns) > 1 for _, turns in pieces) or loops & {
                 name for i in t.live for name in i.loops}:
@@ -751,7 +747,7 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
             if turns:
                 (count, old), = turns
                 own = expr_of(t, Num(t, index) - (end - Num(t, count)))
-                here = [swapped(v, old, own) for v in here]
+                here = [c.swapped(v, old, own) for v in here]
             out = here if out is None else [
                 t.table.make("if", t.table.make("<", index, end.e), a, b)
                 for a, b in zip(here, out, strict=True)]
@@ -769,8 +765,8 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
 
     def row_wire(self, items, smooth):
         count, index, spot = as_row(items)
-        first = [swapped(v, index, t.table.num(0)) for v in spot]
-        last = [swapped(v, index, expr_of(t, Num(t, count) - 1)) for v in spot]
+        first = [c.swapped(v, index, t.table.num(0)) for v in spot]
+        last = [c.swapped(v, index, expr_of(t, Num(t, count) - 1)) for v in spot]
         gap = max(np.abs(a.vals - b.vals)[t.mask].max() for a, b in zip(first, last, strict=True))
         if gap < 1e-9:
             count = expr_of(t, Num(t, count) - 1)
@@ -790,35 +786,6 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
                               stack=[])
         return plain_close(self)
 
-    plain_profile, plain_points = Wire.profile, Wire.points
-
-    def series_profile(self, canvas, plane):
-        if self.kind != "series":
-            return plain_profile(self, canvas, plane)
-        d, turned = self.data, not c.is_zero(self.angle)
-        x, y = (0, 0) if turned else (self.x, self.y)
-        if turned and plane != "XY":
-            raise Unsupported("a turned outline on an upright plane")
-        drawn = c.node("profile_series", {
-            "count": d["count"], "x": expr_of(t, Num(t, d["spot"][0]) + x),
-            "y": expr_of(t, Num(t, d["spot"][1]) + y), "smooth": d["smooth"], "plane": plane},
-            turns=d["index"].loops)
-        return drawn, [("t", (self.x, self.y, 0)), ("r", "z", self.angle)] if turned else []
-
-    def series_points(self, canvas, at):
-        if self.kind != "series":
-            return plain_points(self, canvas, at)
-        d = self.data
-        many = int(d["count"].vals[at])
-        spots = [[swapped(v, d["index"], t.table.num(k)).vals[at] for v in d["spot"]]
-                 for k in range(0, many, max(1, many // 48))]
-        turn = math.radians(value(self.angle, at))
-        x, y = np.array(spots, dtype=float).T
-        return np.c_[x * math.cos(turn) - y * math.sin(turn) + value(self.x, at),
-                     x * math.sin(turn) + y * math.cos(turn) + value(self.y, at)]
-
-    Wire.profile, Wire.points = series_profile, series_points
-
     # ── a flat bar bent round Z, as the commons' clock springs are drawn ──────
     def bar_corners(radius, degrees, z, wide, high):
         return Station((radius, degrees, z), (wide, high))
@@ -830,8 +797,8 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
         if len(pieces) != 1 or not isinstance(pieces[0][0], Station):
             raise Unsupported("a bent bar of several pieces")
         station, turns = pieces[0]
-        if len(turns) != 1:
-            raise Unroll(i.loops for _, i in turns)
+        if len(turns) != 1 or not is_loop(turns[0]):
+            raise unrolled(turns)
         (count, index), = turns
         size = [expr_of(t, v) for v in station.size]
         if any(v.loops & index.loops for v in size):
@@ -968,14 +935,6 @@ def extend(cq: SimpleNamespace, canvas: Canvas) -> SimpleNamespace:  # noqa: C90
         for op in where.frame.ops:
             at = [c.num(a) + b for a, b in zip(at, op[1], strict=True)]
         return at
-
-    def shifted(self, vec):
-        """An outline carried along in space, as a script does before a blend."""
-        if self.frame is None or any(op[0] != "t" for op in self.frame.ops):
-            raise Unsupported("moving an outline on a turned plane")
-        return self.on(self.frame.shift(*Vector(vec)))
-
-    Wire.translate = shifted
 
     class OneFace:
         """The one face of a sketch, asked for its outline."""
@@ -1307,16 +1266,26 @@ def surround(environment: dict, settings: dict, part: str) -> dict:
 
     class Parser:
         def __init__(self, *_, **__):
-            pass
+            self.defaults = {}
 
-        def add_argument(self, *_, **__):
-            return None
+        def add_argument(self, *names, **options):
+            # The renderer supplies --params and --out. A script may also
+            # declare an optional string flag whose default selects a part.
+            flag = next((name[2:] for name in names if name.startswith("--")), None)
+            if not flag or options.get("required") or options.get("action", "store") != "store":
+                return
+            dest = options.get("dest", flag.replace("-", "_"))
+            if isinstance(dest, str) and dest.isidentifier() and not dest.startswith("_") \
+                    and isinstance(options.get("default"), str) \
+                    and options.get("type") in (None, built["str"]):
+                self.defaults[dest] = options["default"]
 
-        def parse_args(self, *_, **__):
-            return SimpleNamespace(params="{}", out="")
+        def parse_args(self, *args, **kwargs):
+            defaults = {} if args or kwargs else self.defaults
+            return SimpleNamespace(**{**defaults, "params": "{}", "out": ""})
 
-        def parse_known_args(self, *_, **__):
-            return self.parse_args(), []
+        def parse_known_args(self, *args, **kwargs):
+            return self.parse_args(*args, **kwargs), []
 
     built = environment["__builtins__"]
     load, plain_len = built["__import__"], built["len"]
@@ -1345,10 +1314,12 @@ def outcome(environment: dict):
     """The body a run leaves behind, found the way the renderer finds it."""
     cq = environment["cq"]
     kinds = (cq.Workplane, cq.Solid)
-    for name in ("result", "assembly", "part", "show_object"):
-        if isinstance(environment.get(name), kinds):
-            return environment[name]
-    for value in reversed(list(environment.values())):
+    named = [environment.get(k) for k in ("result", "assembly", "part", "show_object")]
+    for value in (*named, *reversed(environment.values())):
+        if isinstance(value, Leftover):
+            # This could be the final body. Resolve the loop before falling
+            # back to an earlier, possibly unfinished shape.
+            value._unroll()
         if isinstance(value, kinds):
             return value
     return None
