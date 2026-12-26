@@ -10,6 +10,8 @@ import sys
 from multiprocessing import get_context
 from pathlib import Path
 
+from y4d_spec.graph.graph_engine import extract_bindings, transpile
+
 from .convert import convert
 from .symbolic import Unsupported
 
@@ -18,8 +20,24 @@ from .symbolic import Unsupported
 LIMIT = 90
 
 
-def wired(manifest: str, graph: str) -> str:
-    """The manifest's text with every mode's script followed by its graph."""
+def wired(manifest: str, graph: str, bound: dict | None = None) -> str:
+    """Wire every mode and any text inputs, preserving existing bindings and metadata."""
+    expected = json.loads(manifest)
+    for mode in expected["modes"]:
+        mode["graph_file"] = graph
+    parameters = {p["id"]: p for p in expected.get("parameters", [])}
+    for name, targets in (bound or {}).items():
+        if name not in parameters:
+            raise ValueError(f"unrecognized text parameter {name}")
+        spec = parameters[name]
+        if "binding" in spec:
+            old = spec["binding"]
+            if sorted(old if isinstance(old, list) else [old]) != sorted(targets):
+                raise ValueError(f"parameter {name} already has a different binding")
+        else:
+            spec["binding"] = targets[0] if len(targets) == 1 else targets
+
+    # Preserve the original layout when inserting just a graph after a script.
     already = re.sub(r',?\s*"graph_file":\s*"[^"]*"', "", manifest)
     lines, found = re.subn(
         r'^(\s*)("cq_file":\s*"[^"]*")(,?)[ \t]*$',
@@ -27,14 +45,13 @@ def wired(manifest: str, graph: str) -> str:
     if not found:
         lines = re.sub(r'("cq_file":\s*"[^"]*")', lambda m: f'{m[1]}, "graph_file": "{graph}"',
                        already)
-    before, after = json.loads(manifest), json.loads(lines)
-    for mode in after["modes"]:
-        mode.pop("graph_file", None)
-    for mode in before["modes"]:
-        mode.pop("graph_file", None)
-    if before != after:
-        raise ValueError("the manifest changed in more than its graph")
-    return lines
+    try:
+        if json.loads(lines) == expected:
+            return lines
+    except json.JSONDecodeError:
+        # A graph can precede the script in an existing mode.
+        pass
+    return json.dumps(expected, indent=2, ensure_ascii=False) + "\n"
 
 
 def written(doc: dict) -> str:
@@ -43,23 +60,34 @@ def written(doc: dict) -> str:
 
 def draft(directory: Path) -> tuple[str, str, dict | None]:
     """(the cartridge, "" or why it has no graph, the graph)."""
+    return _prepared(directory)[:3]
+
+
+def _prepared(directory: Path) -> tuple[str, str, dict | None, str | None]:
+    """Verify the graph and its final bindings together before writing either file."""
     def stop(*_):
         raise Unsupported(f"took more than {LIMIT} s")
 
-    signal.signal(signal.SIGALRM, stop)
+    previous = signal.signal(signal.SIGALRM, stop)
     signal.alarm(LIMIT)
     try:
-        doc, needs = convert(directory)
-        why = f"needs {', '.join(sorted(needs))}" if needs else ""
-        return directory.name, why, None if needs else doc
+        bound = {}
+        doc, needs = convert(directory, bound)
+        if needs:
+            return directory.name, f"needs {', '.join(sorted(needs))}", None, None
+        manifest = (directory / "project.json").read_text(encoding="utf-8")
+        text = wired(manifest, f"{directory.name}.graph.json", bound)
+        transpile(doc, extract_bindings(json.loads(text).get("parameters", [])))
+        return directory.name, "", doc, text
     except Unsupported as exc:
-        return directory.name, str(exc), None
+        return directory.name, str(exc), None, None
     except RecursionError:
-        return directory.name, "a formula nested too deep", None
+        return directory.name, "a formula nested too deep", None, None
     except Exception as exc:  # noqa: BLE001 - one cartridge must not stop the others
-        return directory.name, f"{type(exc).__name__}: {exc}"[:200], None
+        return directory.name, f"{type(exc).__name__}: {exc}"[:200], None, None
     finally:
         signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -74,9 +102,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     # Threads and the CAD kernel do not survive a fork.
     with get_context("spawn").Pool(args.jobs, maxtasksperchild=40) as pool:
-        rows = list(pool.imap(draft, args.cartridges))
+        rows = list(pool.imap(_prepared, args.cartridges))
     waiting = {}
-    for directory, (slug, why, doc) in zip(args.cartridges, rows, strict=True):
+    for directory, (slug, why, doc, text) in zip(args.cartridges, rows, strict=True):
         if doc is None:
             waiting[slug] = why
             print(f"waiting  {slug}: {why}")
@@ -85,7 +113,6 @@ def main(argv: list[str] | None = None) -> int:
         if args.write:
             name = f"{slug}.graph.json"
             manifest = directory / "project.json"
-            text = wired(manifest.read_text(encoding="utf-8"), name)
             (directory / name).write_text(written(doc), encoding="utf-8")
             manifest.write_text(text, encoding="utf-8")
     print(f"{len(rows) - len(waiting)} drafted, {len(waiting)} waiting")

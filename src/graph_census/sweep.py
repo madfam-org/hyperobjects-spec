@@ -39,6 +39,7 @@ from pathlib import Path
 
 from y4d_spec import geometry
 from y4d_spec.constraint_dialect import broken_constraints, constraint_dialect_notes
+from y4d_spec.graph.graph_engine import MAX_TEXT_LENGTH
 
 GRAPH_SUFFIX = ".graph.json"
 #: Relative tolerance on exact quantities: float noise, not a design tolerance.
@@ -112,6 +113,7 @@ def settings(manifest: dict, mode_id: str, samples: int, seed: str):
     base = {p["id"]: p["default"] for p in manifest.get("parameters") or [] if "default" in p}
     scoped = _scoped(manifest, mode_id)
     seen: set[str] = set()
+    texts: dict[str, tuple[int, random.Random]] = {}
 
     def fresh(label, values):
         key = json.dumps(values, sort_keys=True)
@@ -131,6 +133,17 @@ def settings(manifest: dict, mode_id: str, samples: int, seed: str):
         elif _numeric(p):
             for value in (p["min"], p["max"]):
                 yield from fresh(f"{p['id']}={value}", {**base, p["id"]: value})
+        elif p.get("type") == "text" or isinstance(p.get("default"), str):
+            name = p["id"]
+            limit = p.get("maxlength", MAX_TEXT_LENGTH)
+            if type(limit) is not int or limit < 0:
+                raise ValueError(f"{name} needs a non-negative integer maxlength")
+            limit = min(limit, MAX_TEXT_LENGTH)
+            # A separate stream keeps every existing slider and choice sequence intact.
+            texts[name] = limit, random.Random(f"{seed}/{mode_id}/text/{name}")
+            for example in ("", " ", "A", " A ", "Ñu 7", " Taller 12 ", "W" * limit):
+                value = example[:limit]
+                yield from fresh(f"{name}={value!r}", {**base, name: value})
     rng = random.Random(f"{seed}/{mode_id}")
     for index in range(samples):
         values = dict(base)
@@ -141,6 +154,9 @@ def settings(manifest: dict, mode_id: str, samples: int, seed: str):
                 values[p["id"]] = rng.choice(_choices(p))
             elif _numeric(p):
                 values[p["id"]] = _snap(p, rng.uniform(p["min"], p["max"]))
+        for name, (limit, words) in texts.items():
+            length = words.randint(0, limit)
+            values[name] = "".join(words.choices("ABCxyz 012", k=length))
         yield from fresh(f"random {index + 1}", values)
 
 

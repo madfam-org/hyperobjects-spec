@@ -67,6 +67,12 @@ For an independent second run, use `graph-sweep --seed second <cartridge>`.
 Keep that seed, the directory name and the sample count to reproduce a discrepancy.
 Defaults, presets, slider ends and choices stay the same across seeds.
 
+Free text gets fixed examples including empty and padded strings, plus a separate
+seeded stream for each field. Samples respect `maxlength` up to 64 characters and do
+not change the random sequence for other controls. The converter and the sweep use
+the same sampler. The graph measures `len(title.strip())`. A script that needs
+`len(title)` counts surrounding spaces, so that draft stays on the waiting list.
+
 For a batch, use `graph-sweep --jobs 2 --samples 200 --seed second --log checks.jsonl a b`.
 Each parallel worker checks one cartridge before exiting. The log appends one JSON
 record per completed cartridge, including the seed and requested sample count. Match
