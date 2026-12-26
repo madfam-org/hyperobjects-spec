@@ -12,6 +12,7 @@ from hyperobject_graph.script_node import is_relative_source
 
 from . import merge, standin
 from . import symbols as sym
+from .bounded import Loops
 from .rewrite import rewrite
 from .symbols import Num, Unsupported
 from .write import write
@@ -134,8 +135,10 @@ def convert(directory: Path, extra=()) -> dict:
     tracer = sym.Tracer(len(rows))
     sym.use(tracer)
     readers = {p["id"]: _setting(tracer, p, rows) for p in manifest["parameters"]}
-    code = rewrite(source, script)
+    code = rewrite(source, script, parameters=readers)
     builtins = standin.script_builtins()
+    loops = Loops(manifest["parameters"])
+    builtins.update(_ho_count=loops.count, _ho_table=loops.table)
 
     def run():
         names = {"__builtins__": builtins, "fc": standin.FC, "math": standin.MATH,
@@ -158,6 +161,7 @@ def convert(directory: Path, extra=()) -> dict:
     pattern, refusals = merge.whole(tracer.explore(run))
     if pattern is None:
         raise Unsupported(f"the script refuses every setting: {refusals[0][1]}")
+    refusals.extend(loops.guards())
     doc = write(pattern, refusals, {p["id"]: _declared(p) for p in manifest["parameters"]})
     doc["provenance"] = {
         "authored": "generated", "generator": GENERATOR,
