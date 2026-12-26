@@ -135,3 +135,24 @@ def test_saved_graph_must_match_at_padded_text_even_when_default_matches(tmp_pat
     report = sweep(tmp_path, samples=0)
     assert not report.ok
     assert any(f.params["title"] == " A " for f in report.failures)
+
+
+def test_saved_graph_fits_the_encoded_file_limit_or_stays_waiting(tmp_path, monkeypatch):
+    from graph_convert import cli
+    from y4d_spec.graph import graph_engine
+
+    _script(tmp_path, _LETTERS, [{**_TITLE, "default": "Ñu"}])
+    _, why, doc, _ = _prepared(tmp_path)
+    assert not why
+    compact = json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n"
+    size = len(compact.encode("utf-8"))
+    assert size > len(compact)
+    assert size < len(cli.written(doc).encode("utf-8"))
+    monkeypatch.setattr(graph_engine, "MAX_GRAPH_BYTES", size)
+    _, why, small, _ = _prepared(tmp_path)
+    assert not why and small == doc
+    assert cli.written(doc) == compact
+    monkeypatch.setattr(graph_engine, "MAX_GRAPH_BYTES", size - 1)
+    _, why, small, manifest = _prepared(tmp_path)
+    assert "bytes" in why
+    assert small is manifest is None

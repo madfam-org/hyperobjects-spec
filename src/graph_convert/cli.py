@@ -10,7 +10,7 @@ import sys
 from multiprocessing import get_context
 from pathlib import Path
 
-from y4d_spec.graph.graph_engine import extract_bindings, transpile
+from y4d_spec.graph import graph_engine
 
 from .convert import convert
 from .symbolic import Unsupported
@@ -55,7 +55,13 @@ def wired(manifest: str, graph: str, bound: dict | None = None) -> str:
 
 
 def written(doc: dict) -> str:
-    return json.dumps(doc, indent=1, ensure_ascii=False) + "\n"
+    """Keep the readable layout when it fits the engine's saved-file limit."""
+    text = json.dumps(doc, indent=1, ensure_ascii=False) + "\n"
+    if len(text.encode("utf-8")) > graph_engine.MAX_GRAPH_BYTES:
+        text = json.dumps(doc, separators=(",", ":"), ensure_ascii=False) + "\n"
+        if len(text.encode("utf-8")) > graph_engine.MAX_GRAPH_BYTES:
+            raise Unsupported(f"graph file exceeds {graph_engine.MAX_GRAPH_BYTES} bytes")
+    return text
 
 
 def draft(directory: Path) -> tuple[str, str, dict | None]:
@@ -77,7 +83,9 @@ def _prepared(directory: Path) -> tuple[str, str, dict | None, str | None]:
             return directory.name, f"needs {', '.join(sorted(needs))}", None, None
         manifest = (directory / "project.json").read_text(encoding="utf-8")
         text = wired(manifest, f"{directory.name}.graph.json", bound)
-        transpile(doc, extract_bindings(json.loads(text).get("parameters", [])))
+        written(doc)
+        bindings = graph_engine.extract_bindings(json.loads(text).get("parameters", []))
+        graph_engine.transpile(doc, bindings)
         return directory.name, "", doc, text
     except Unsupported as exc:
         return directory.name, str(exc), None, None

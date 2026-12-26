@@ -41,7 +41,9 @@ The census validates and transpiles solid and soft graphs without a CAD or draft
 kernel. This is a structural check. Compare solids with their scripts using `graph-sweep`.
 For soft patterns use [the soft converter and the drafting kernel](SOFT_GRAPHS.md)
 to check piece geometry, seam allowances, marks, cutting instructions and materials.
-A missing pack keeps the graph out of the native count.
+A missing pack keeps the graph out of the native count. The census also rejects solid
+graphs larger than the renderer's file limit, currently 256 KiB of UTF-8 including
+whitespace. The limit applies to the saved file.
 
 ## 2. The entry gate
 
@@ -65,7 +67,9 @@ skipped. A setting where only one side builds is a failure.
 The default random sequence depends on the cartridge directory name and the mode.
 For an independent second run, use `graph-sweep --seed second <cartridge>`.
 Keep that seed, the directory name and the sample count to reproduce a discrepancy.
-Defaults, presets, slider ends and choices stay the same across seeds.
+Defaults, presets, slider ends and choices stay the same across seeds. Random slider
+values are rounded to a step and then clamped to the manifest's exact endpoints.
+A rounded decimal just beyond a computed bound would otherwise test an illegal value.
 
 Free text gets fixed examples including empty and padded strings, plus a separate
 seeded stream for each field. Samples respect `maxlength` up to 64 characters and do
@@ -106,6 +110,8 @@ Install the `geometry` extra for NumPy and CadQuery. Run `graph-convert <cartrid
 to trace a CadQuery script and report the proposed node count without changing files.
 For a batch, add `--waiting reasons.json` to record which scripts could not be converted
 and why. Check the waiting list even if the process exited successfully.
+The converter tries compact JSON if indentation alone would put a graph over the
+renderer's file limit. If the compact form is too large, the cartridge stays on the list.
 
 Run `graph-convert --write <cartridge>` in a working copy to write the draft to
 `<slug>.graph.json` and point the manifest at it. This can replace an existing graph.

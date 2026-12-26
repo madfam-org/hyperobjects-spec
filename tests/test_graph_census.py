@@ -255,6 +255,16 @@ def test_a_sweep_visits_every_preset_and_every_end_of_every_slider():
         assert (values["bore"] * 2) % 1 == 0
 
 
+def test_rounding_random_settings_stays_inside_the_declared_interval():
+    # A script may enforce the same bounds by arithmetic, before drawing anything.
+    low, high = 12 * 0.8, 12 * 1.2
+    manifest = {"parameters": [
+        {"id": "span", "type": "slider", "min": low, "max": high, "default": 12, "step": 0.1},
+    ]}
+    tried = list(settings(manifest, "cap", 200, "cap/20261225"))
+    assert all(low <= row["span"] <= high for _, row in tried)
+
+
 # ── Same geometry, or not ─────────────────────────────────────────────────────
 
 
@@ -434,3 +444,16 @@ def test_a_mesh_only_the_graph_breaks_fails_the_sweep(tmp_path, monkeypatch, scr
 def test_no_graph_beside_a_script_is_not_a_pass(tmp_path):
     report = sweep(commons(tmp_path, edit=lambda m: m["modes"][0].pop("graph_file")), samples=0)
     assert report.compared == 0 and not report.ok
+
+
+def test_census_obeys_the_saved_solid_graph_byte_limit(tmp_path):
+    from y4d_spec.graph.graph_engine import MAX_GRAPH_BYTES
+
+    folder = commons(tmp_path)
+    graph = folder / "plate.graph.json"
+    graph.write_bytes(graph.read_bytes().ljust(MAX_GRAPH_BYTES, b" "))
+    assert only(tmp_path).status == "native"
+    graph.write_bytes(graph.read_bytes() + b" ")
+    row = only(tmp_path)
+    assert row.status == "broken"
+    assert "bytes" in " ".join(row.modes[0].reasons)
