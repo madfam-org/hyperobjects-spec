@@ -329,9 +329,20 @@ def whole(tree):
     if tree[0] == "leaf":
         return tree[1]
     _, c, yes, no = tree
+    if tree[0] == "guard":
+        yes = sym.TRACER.guards.get((yes, c))
+        if yes is None:
+            return whole(no)
     (one, refused), (two, refused_too) = whole(yes), whole(no)
-    refusals = [(_under(c, r[0]), r[1]) for r in refused]
-    refusals += [(_under(sym.negate(c), r[0]), r[1]) for r in refused_too]
+    # Identical guards on both sides do not depend on this branch. Otherwise
+    # preserve their exact path: sample equivalence can erase an untried combination.
+    if refused == refused_too:
+        refusals = refused
+    else:
+        other = sym.negate(c)
+        refusals = [(c if r is None else sym.both(c, r), why) for r, why in refused]
+        refusals += [(other if r is None else sym.both(other, r), why)
+                     for r, why in refused_too]
     if one is None or two is None:
         return one or two, refusals
     return parts(c, one, two), refusals

@@ -423,6 +423,10 @@ class Text(_Strict):
     def __bool__(self):
         return True
 
+    def __str__(self):
+        # Refusal messages are static. Never embed the address of a symbolic value.
+        return "".join(p if isinstance(p, str) else "…" for p in self.parts)
+
     def value(self):
         return ("text", *self.parts)
 
@@ -592,6 +596,12 @@ def either_of(*thunks):
 
 def not_(value):
     return wrap(sym.negate(value.e)) if isinstance(value, Num) else not value
+
+
+def guard(test, site):
+    if isinstance(test, Num):
+        return sym.TRACER.decide(sym.as_condition(test.e), guard=site)
+    return test
 
 
 def named(name, value):
@@ -788,7 +798,7 @@ def script_builtins() -> dict:
         "str": to_str, "bool": to_bool, "min": _extreme("min"), "max": _extreme("max"),
         "range": counting, "isinstance": is_instance, "any": folded(either_of),
         "all": folded(both_of), "_ho_text": join_text, "_ho_percent": percent,
-        "_ho_ifexp": if_expression,
+        "_ho_ifexp": if_expression, "_ho_guard": guard,
         "_ho_both": if_statement, "_ho_and": both_of, "_ho_or": either_of, "_ho_not": not_,
         "_ho_named": named, "_ho_halve": halve, "_ho_settle": settle,
         "_ho_held": held, "_ho_row": InternalRow,
