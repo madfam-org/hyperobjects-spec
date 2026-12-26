@@ -209,7 +209,7 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
         def __init__(self, origin=(0, 0, 0), xDir=None, normal=(0, 0, 1)):  # noqa: N803
             z = [c.plain(v, "a plane's normal") for v in Vector(normal)]
             if xDir is None:
-                self.frame = _aim(origin, z, workplane=True)
+                self.frame = _aim(origin, z)
                 return
             x = [c.plain(v, "a plane's x direction") for v in Vector(xDir)]
             self.frame = _basis(Frame(c).shift(*Vector(origin)), x, z)
@@ -270,22 +270,26 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
         return (frame.turn("z", swing).turn("y", lean).turn("z", angle)
                 .turn("y", -lean).turn("z", -swing))
 
-    def _aim(origin, direction, workplane=False):
-        """A frame at ``origin`` whose z is ``direction``."""
-        import math
-
-        d = [c.plain(v, "a direction") for v in Vector(direction)]
+    def _aim(origin, direction):
+        """Use the implicit local axes of an OpenCascade primitive or plane."""
+        dx, dy, dz = [c.plain(v, "a direction") for v in Vector(direction)]
         frame = Frame(c).shift(*Vector(origin))
-        length = math.sqrt(sum(v * v for v in d))
-        d = [v / length for v in d]
-        if abs(d[2] - 1) < 1e-12:
-            return frame
-        if abs(d[2] + 1) < 1e-12:
-            return frame.turn("x", 180)
-        if workplane:
-            return _basis(frame, (-d[1], d[0], 0), d)
-        lean = math.degrees(math.acos(max(-1, min(1, d[2]))))
-        return frame.turn("z", math.degrees(math.atan2(d[1], d[0]))).turn("y", lean)
+        ax, ay, az = abs(dx), abs(dy), abs(dz)
+        if not (ax or ay or az):
+            raise Unsupported("a zero direction")
+        if not (ax or ay):
+            return frame if dz > 0 else frame.turn("y", 180)
+
+        # Drop the smallest component, with the same tie order as gp_Ax2.
+        # A different roll about the same normal moves an off-centre box and
+        # puts the seam of a cylinder or torus on the wrong side of a cut.
+        if ay <= ax and ay <= az:
+            x = (-dz, 0, dx) if ax > az else (dz, 0, -dx)
+        elif ax <= az:
+            x = (0, -dz, dy) if ay > az else (0, dz, -dy)
+        else:
+            x = (-dy, dx, 0) if ax > ay else (dy, -dx, 0)
+        return _basis(frame, x, (dx, dy, dz))
 
     def _basis(frame, x, z):
         import numpy as np

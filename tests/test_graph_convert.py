@@ -151,6 +151,56 @@ def test_moved_workplane_point_is_used_by_the_next_drawing(tmp_path, drawing):
         assert compare_solids(source, converted)[1] == []
 
 
+@pytest.mark.geometry
+@pytest.mark.parametrize("direction", [
+    (1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, -1),
+    (1, 1, 0), (1, 2, 3), (2, 3, 1), (3, 1, 2), (-1, 1, -1),
+])
+def test_oriented_box_keeps_the_local_axes_and_anchor(tmp_path, direction):
+    script = f"""import cadquery as cq
+result = cq.Solid.makeBox(2, 3, 5, pnt=(7, -2, 9), dir={direction})
+"""
+    graph = transpile(_draft(tmp_path, script))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    source, converted = (_shape(str(tmp_path / name), {}, "body")
+                         for name in ("main.py", "graph.py"))
+    assert source.isValid() and converted.isValid()
+    assert compare_solids(source, converted)[1] == []
+
+
+@pytest.mark.geometry
+@pytest.mark.parametrize("body", [
+    "cq.Solid.makeCylinder(2, 3, dir=(1, 0, 0))",
+    "cq.Solid.makeCone(3, 2, 1, dir=(0, 1, 0))",
+    "cq.Solid.makeTorus(4, 1, dir=(1, 0, 0))",
+    'cq.Workplane("XY").cylinder(3, 2, direct=(1, 0, 0))',
+])
+def test_directed_primitive_preserves_the_seam(tmp_path, body):
+    graph = transpile(_draft(tmp_path, "import cadquery as cq\nresult = " + body))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    source, converted = (_shape(str(tmp_path / name), {}, "body")
+                         for name in ("main.py", "graph.py"))
+    assert compare_solids(source, converted)[1] == []
+    assert len(source.Vertices()) == len(converted.Vertices())
+    for point in source.Vertices():
+        assert any((point.Center() - vertex.Center()).Length < 1e-10
+                   for vertex in converted.Vertices())
+
+
+@pytest.mark.geometry
+def test_plane_uses_the_implied_or_explicit_x_direction(tmp_path):
+    for x in (None, (0, 1, 0)):
+        script = f"""import cadquery as cq
+plane = cq.Plane((3, 4, 5), xDir={x}, normal=(1, 0, 0))
+result = cq.Workplane(plane).box(2, 4, 6, centered=False)
+"""
+        graph = transpile(_draft(tmp_path, script))
+        (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+        source, converted = (_shape(str(tmp_path / name), {}, "body")
+                             for name in ("main.py", "graph.py"))
+        assert compare_solids(source, converted)[1] == []
+
+
 def _alternating(first, second):
     return f"""import cadquery as cq
 body = cq.Workplane("XY").box(40, 6, 2)
