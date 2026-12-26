@@ -6,7 +6,7 @@
 Every hyperobject in the solid, soft and sheet commons is to have a **configurable graph**:
 a `.graph.json` that declares every parameter a visitor can set, every preset, constraint
 and interface, and that a kernel can render. One format serves all three commons. What
-differs per commons is the **node vocabulary** — the solid kernel's 23 nodes, the soft
+differs per commons is the **node vocabulary** — the solid kernel's 34 nodes, the soft
 kernel's drafting nodes, the sheet kernel's fold nodes — and each kernel supplies its own
 as a **node pack**. This document is the contract between the core and a pack, the
 `script` node every pack can offer, and how a kernel vendors the core.
@@ -80,9 +80,14 @@ solid engine's, so no document passes one validator and fails the other.
 
 ### The expression dialect
 
-Unchanged from format 1.1, and the constraint dialect of every commons: numbers,
-identifiers, `+ - * / %`, comparisons, `&& || !`, `?:`, parentheses; no strings, no calls;
-at most 256 characters and 128 tokens. Values follow JavaScript (strict `==`, truncating
+The constraint dialect of every commons: numbers, identifiers, `+ - * / %`, comparisons,
+`&& || !`, `?:`, parentheses; no strings; at most 256 characters and 128 tokens. A graph
+formula may also call `sqrt sin cos tan asin acos atan atan2 hypot floor ceil round abs exp
+log pow min max` (angles in radians, `round` to the even neighbour); a manifest constraint
+may not. Outside its domain a function is NaN, so the unused side of `?:` may hold one, and
+the node that reads one fails by name. A parameter kind may let its formulas read more
+names (`reads` in the catalogue): the solid `repeat` reads `i`, which counts its copies.
+Values follow JavaScript (strict `==`, truncating
 `%`, both sides of `&& || ?:` evaluated, division by zero an error). The core's parser is a
 port of the solid engine's, held to it by a differential test over every formula in the
 solid commons plus 2,500 generated ones (`tests/test_graph_core_expression.py`), and the

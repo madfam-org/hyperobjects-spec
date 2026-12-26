@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from hyperobject_graph import GraphCoreError, evaluate, expression_names, parse_expression
+from hyperobject_graph.expression import FUNCTIONS
 from y4d_spec.graph import graph_engine as ge
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -27,7 +28,10 @@ HANDWRITTEN = [
     "a / b", "a % b", "a < b ? a : b", "a < b ? a : b < c ? b : c", "a && b || c",
     "a == b", "a === b", "a != b", "a !== b", "a <= b && b >= c", "a > 0 ? 1 : 0",
     "w / 2 - wall", "(a)", "((a + 1) * (b - 1)) / 2", "a ? b ? 1 : 2 : 3", "$x + _y",
+    "max(a, b, c)", "min(1, 2, 3, 4, 5, 6, 7, 8)", "sqrt(abs(a))", "round(2.5) + round(3.5)",
+    "sqrt(0 - 1)", "a > 0 ? sqrt(a) : 0", "atan2(a, b) * hypot(a, b)", "pow(0, 0 - 1)",
     # refusals, which must be refused on both sides
+    "max(a)", "sqrt()", "sqrt(a, b)", "eval(a)", "a, b", "max(a,)", "max(a b)", "sqrt a",
     "", "   ", "a +", "a ? b", "(a", "a)", "min(a, b)", "'x'", "a = b", "a & b", "a | b",
     "1e3", "a ^ b", "a ** b", "a b", "?", ":", "a ? : b", "#",
     "x" * 257, " + ".join(["a"] * 70),
@@ -68,7 +72,11 @@ def _random_formulas(n: int, seed: int = 20261120) -> list[str]:
             return rng.choice(["!", "-", "+"]) + gen(depth - 1)
         if roll < 0.6:
             return f"({gen(depth - 1)})"
-        if roll < 0.7:
+        if roll < 0.66:
+            name = rng.choice(sorted(FUNCTIONS))
+            values = (gen(depth - 1) for _ in range(FUNCTIONS[name][0]))
+            return f"{name}({', '.join(values)})"
+        if roll < 0.74:
             return f"{gen(depth - 1)} ? {gen(depth - 1)} : {gen(depth - 1)}"
         return f"{gen(depth - 1)} {rng.choice(binops)} {gen(depth - 1)}"
 
@@ -79,6 +87,10 @@ def _random_formulas(n: int, seed: int = 20261120) -> list[str]:
         cut = rng.randint(0, max(0, len(f) - 1))
         formulas[i] = f[:cut] + rng.choice(["(", ")", "?", ":", "&", "'", ",", " "]) + f[cut:]
     return formulas
+
+
+def test_core_and_engine_have_the_same_functions():
+    assert FUNCTIONS == ge.EXPR_FUNCTIONS
 
 
 def _engine_tree(source: str):
@@ -113,7 +125,7 @@ def test_core_and_engine_parse_every_formula_identically():
 def _engine_value(tree, env: dict):
     """Run the engine's emitted Python for a tree with its own helpers."""
     scope = {name: f"_v_{name}" for name in ge._expr_names(tree)}
-    code = ge._EXPR_HELPERS + "\n" + "\n".join(
+    code = ge._EXPR_HELPERS + "\n" + ge._CALL_HELPER + "\n" + "\n".join(
         f"{var} = {env[name]!r}" for name, var in scope.items()
     ) + f"\n_out = {ge._emit_expr_tree(tree, scope)}\n"
     namespace: dict = {}
