@@ -18,6 +18,10 @@ class Unsupported(BaseException):  # past a script's own `except Exception`
     """The graph has no way to say this yet. The message names what is missing."""
 
 
+#: Stands in a text for a number it cannot hold. A script may print it; no shape may show it.
+UNWRITTEN = "\ue000"
+
+
 class Unroll(BaseException):
     """A loop this formula counts has to be followed one step at a time.
 
@@ -134,6 +138,8 @@ class Tracer:
             raise Unroll(condition.loops)
         for seen, outcome in self.taken:
             if seen is condition:
+                # A joined branch may have let the other settings back in since.
+                self.mask = self.mask & ((condition.vals != 0) == outcome)
                 return outcome
         at = len(self.taken)
         outcome = self.decisions[at] if at < len(self.decisions) else bool(truth[0])
@@ -203,13 +209,17 @@ class Num:
                 return int(values[0])
 
     def __hash__(self):
-        return hash(("Num", self.e.uid))
+        # A setting that picks an entry of a table is followed value by value.
+        return hash(self.concrete()) if self.is_integer() else hash(("Num", self.e.uid))
 
     def __format__(self, spec):
-        self._refuse("a setting written into text")
+        """A whole number that takes few values is written out, one branch for each."""
+        if self.is_integer() and (self.e.loops or len(np.unique(self.e.vals[self.t.mask])) <= 40):
+            return format(self.concrete(), spec)
+        return UNWRITTEN
 
     def __str__(self):
-        self._refuse("a setting written into text")
+        return format(self, "")
 
     def __repr__(self):
         return f"<Num {self.e.op}#{self.e.uid}>"

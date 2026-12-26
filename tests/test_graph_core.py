@@ -558,6 +558,40 @@ def test_core_refuses_what_the_engine_refuses(mutate, engine_refuses):
     assert core.validate(doc, SOLID_PACK, parameters=manifest["parameters"])
 
 
+def _measured_label(**spec):
+    return {"version": "1.1.0", "parameters": {"title": {"measure": "length", **spec}},
+            "nodes": [{"id": "block", "type": "box",
+                       "params": {"w": {"expr": "title + 1"}, "d": 3, "h": 4}}],
+            "outputs": {"body": "block"}}
+
+
+@pytest.mark.parametrize("default", ["", "  Ñu 7  ", "字" * 64])
+def test_text_length_can_drive_a_dimension(default):
+    doc = _measured_label(default=default)
+    jsonschema.Draft7Validator(SCHEMA).validate(doc)
+    assert core.validate(doc, SOLID_PACK) == []
+    assert core.transpile(doc, SOLID_PACK) == ge.transpile(doc)
+
+
+@pytest.mark.parametrize("bad", [
+    {"default": 42}, {"default": "a" * 65}, {"default": "hello", "measure": "width"},
+    {"default": "hello", "map": {"hello": 1}}, {"default": "hello", "map": None},
+])
+def test_invalid_text_measures_are_rejected(bad):
+    doc = _measured_label(**bad)
+    assert not jsonschema.Draft7Validator(SCHEMA).is_valid(doc)
+    assert "parameters" in codes(core.validate(doc, SOLID_PACK))
+    with pytest.raises(ge.GraphError):
+        ge.transpile(doc)
+
+
+def test_text_measure_default_must_be_printable():
+    doc = _measured_label(default="two\nlines")
+    assert "parameters" in codes(core.validate(doc, SOLID_PACK))
+    with pytest.raises(ge.GraphError):
+        ge.transpile(doc)
+
+
 # ── Vendorability ──────────────────────────────────────────────────────────────
 
 

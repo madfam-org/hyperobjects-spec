@@ -10,6 +10,7 @@ from types import SimpleNamespace
 import numpy as np
 
 from .choices import Choice, Flag, looked_up, negated
+from .library import Typed, extend, outcome, surround
 from .lists import Lists
 from .loops import (
     Leftover,
@@ -31,6 +32,14 @@ class Restart(BaseException):
     """A branch could not be joined, or a loop not kept whole: run the script again."""
 
 
+def _spelled(value: Choice):
+    """The number a word spells: a formula where every word is one, else this run's word."""
+    try:
+        return value.amount()
+    except ValueError:
+        return float(value.word())
+
+
 def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> dict:
     t = tracer
 
@@ -45,16 +54,14 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
         real = float
 
         def __new__(cls, value=0.0):
-            if isinstance(value, Choice):
-                return value.amount()
+            value = _spelled(value) if isinstance(value, Choice) else value
             return value if isinstance(value, Num) else float(value)
 
     class Int(metaclass=_Number):
         real = int
 
         def __new__(cls, value=0, *base):
-            if isinstance(value, Choice):
-                value = value.amount()
+            value = _spelled(value) if isinstance(value, Choice) else value
             if not isinstance(value, Num):
                 return int(value, *base)
             if value.is_integer():
@@ -105,10 +112,12 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
 
     class _Word(type):
         def __instancecheck__(cls, value):
-            return isinstance(value, (str, Choice))
+            return isinstance(value, (str, Choice, Typed))
 
     class Text(metaclass=_Word):
         def __new__(cls, value=""):
+            if isinstance(value, Typed):
+                return value
             if isinstance(value, Num) and value.e.op == "var" \
                     and value.e.args[0] in settings["__flags__"]:
                 return Flag(t, value.e, ["False", "True"])
@@ -138,7 +147,7 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
             t, "sqrt", total(a * a for a in args))
 
     maths.hypot = hypot
-    cadquery = make_cadquery(canvas)
+    cadquery = extend(make_cadquery(canvas), canvas)
 
     def load(name, *_, **__):
         if name in ("math", "cadquery"):
@@ -182,12 +191,14 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
                 enumerate=lambda *a, **k: canvas.loop.numbered(*a, **k),
                 range=counted, round=rounded, bool=Bool, str=Text, print=lambda *a, **k: None,
                 __import__=load, __build_class__=builtins.__build_class__)
-    return {"__builtins__": safe, "__name__": "__cartridge__", "cq": cadquery, "math": maths,
+    return surround({
+            "__builtins__": safe, "__name__": "__cartridge__", "cq": cadquery, "math": maths,
             "target_part": part, "__named__": named, "__try__": attempt,
             "__fork__": branches.fork, "__pick__": branches.pick, "__in__": branches.among,
             "__both__": branches.both, "__either__": branches.either,
             "__not__": branches.negate, "__loop__": canvas.loop,
-            "__item__": branches.item, "__get__": branches.get, "__slice__": slice, **settings}
+            "__item__": branches.item, "__get__": branches.get, "__slice__": slice,
+            **settings}, settings, part)
 
 
 # ── Branches inside a run ─────────────────────────────────────────────────────
@@ -213,6 +224,8 @@ class _Branches:
         return _Fork(self, site, found) if found is not None else _Side(bool(self.truth(test)))
 
     def truth(self, value):
+        if isinstance(value, Typed):
+            return value.truth()
         return value.truth(self.t) if isinstance(value, Many) else value
 
     def pick(self, site, test, yes, no):
@@ -235,6 +248,13 @@ class _Branches:
         out = last = None
         for part in parts:
             value, settled = part(), None
+            if isinstance(value, Typed):
+                if op == "||" and value.instead is None:
+                    rest = parts[parts.index(part) + 1:]
+                    if len(rest) != 1:
+                        raise Unsupported("a text setting among several choices")
+                    return value.or_else(rest[0]())
+                value = value.truth()
             if isinstance(value, Many) and (op == "&&" or not isinstance(
                     value.truth(self.t), Num)):
                 value = value.truth(self.t)
@@ -601,8 +621,18 @@ def settings_of(tracer: Tracer, manifest: dict, samples: list[dict]) -> tuple[di
         if any(isinstance(v, str) for v in values):
             words = [o["value"] if isinstance(o, dict) else o
                      for o in p.get("options") or p.get("enum") or []]
-            if not words or not all(isinstance(w, str) for w in words):
-                raise Unsupported(f"a {p.get('type')} setting with free text")
+            if not words:
+                trim = [float(len(str(v).strip())) for v in values]
+                out[name] = Typed(tracer, name, p["default"], trim)
+                declared[name] = {"default": p["default"], "measure": "length"}
+                continue
+            # An old preset may still give the place of the word in the list; so may a graph.
+            values = [words[int(v)] if isinstance(v, (int, float)) and not isinstance(v, bool)
+                      and 0 <= v < len(words) and v == int(v) and v not in words else v
+                      for v in values]
+            words += [w for w in dict.fromkeys(values) if w not in words]
+            if not all(isinstance(w, str) for w in words):
+                raise Unsupported(f"a {p.get('type')} setting of words and numbers")
             expr = tracer.table.variable(name, [words.index(v) for v in values])
             out[name] = Choice(tracer, expr, words)
             declared[name] = {"default": p["default"], "map": {w: i for i, w in enumerate(words)}}
@@ -626,10 +656,11 @@ def trace_part(code, tracer: Tracer, canvas: Canvas, settings: dict, part: str) 
         environment = _environment(tracer, canvas, settings, part)
         try:
             exec(code, environment)  # noqa: S102 - the commons' own source, with no I/O
-            if environment.get("result") is None:
+            found = outcome(environment)
+            if found is None:
                 errors.append("no result")
                 return None
-            shape = environment["cq"].shape_of(environment["result"])
+            shape = environment["cq"].shape_of(found)
         except RecursionError as exc:
             raise Unsupported("a formula nested too deep") from exc
         except Unsupported:
