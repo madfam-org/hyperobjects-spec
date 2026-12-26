@@ -159,11 +159,18 @@ class Choice:
 class Flag(Choice):
     """What ``str()`` makes of a checkbox: the word False or the word True."""
 
+    def __init__(self, tracer, expr):
+        self.flag = Num(tracer, expr)
+        # Graph equality distinguishes booleans from numbers. A transformed
+        # word or a table lookup uses the numeric position of the word.
+        table = tracer.table
+        position = table.make("if", expr, table.num(1), table.num(0))
+        super().__init__(tracer, position, ["False", "True"])
+
     def __eq__(self, other):
         if other not in self.words:
             return False
-        flag = Num(self.t, self.e)
-        return flag if self.words.index(other) else negated(self.t, flag)
+        return self.flag if self.words.index(other) else negated(self.t, self.flag)
 
     __hash__ = Choice.__hash__
 

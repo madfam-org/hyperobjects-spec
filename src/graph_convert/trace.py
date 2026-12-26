@@ -120,7 +120,7 @@ def _environment(tracer: Tracer, canvas: Canvas, settings: dict, part: str) -> d
                 return value
             if isinstance(value, Num) and value.e.op == "var" \
                     and value.e.args[0] in settings["__flags__"]:
-                return Flag(t, value.e, ["False", "True"])
+                return Flag(t, value.e)
             return value if isinstance(value, Choice) else str(value)
 
     def wrap(name, spelled=None):
