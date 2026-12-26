@@ -184,3 +184,18 @@ def test_strict_reports_unsupported_operations_and_checks_the_next_mode(
     assert first["gaps"] == ["missing operations"] and first["nodes"] == 0
     assert second["same"]
     assert not list(out.glob("*.json"))
+
+
+@pytest.mark.parametrize(("message", "expected"), [
+    (None, {"en": "not possible"}),
+    ("Use a wider card", {"en": "Use a wider card"}),
+    ({"text": "Width {1} is too small", "values": [var("width")]},
+     {"en": "Width {1} is too small", "values": [{"expr": "width"}]}),
+    ({"en": "Too small", "es": "Muy pequeño"}, {"en": "Too small", "es": "Muy pequeño"}),
+])
+def test_require_messages_keep_the_language_key_read_by_the_sheet_runner(message, expected):
+    """Require reads the English entry after filling placeholders. Plain labels stay plain."""
+    writer = emit.Emit(None)
+    writer.node("require", {"when": False, "message": message}, {"sheet": "card"})
+    assert writer.nodes[0]["params"]["message"] == expected
+    assert writer.value("Card") == "Card"

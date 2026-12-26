@@ -83,6 +83,13 @@ class Emit:
         elif kind not in _NO_WORK:
             params = self.tabled(params, _LISTS)
         given = {key: self.value(value, key) for key, value in params.items()}
+        if kind == "require":
+            # Pliego reads the English entry after filling the message's placeholders.
+            message = given.get("message", "not possible")
+            if isinstance(message, str):
+                given["message"] = {"en": message}
+            elif isinstance(message, dict) and "text" in message:
+                given["message"] = {"en" if k == "text" else k: v for k, v in message.items()}
         said = LABELS[kind]
         words = {"en": said[0], "es": said[1]}
         if isinstance(label, dict) and {"en", "es"} <= set(label) and "values" not in label:
