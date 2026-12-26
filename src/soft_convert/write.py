@@ -269,7 +269,10 @@ class Writer:
     def part(self, part: merge.Part, condition: Expr | None, owner: str) -> str:
         slots, params, inputs = Slots(self), {}, {}
         for name, value in part.values.items():
-            params[name] = slots.any(name, value)
+            if part.op in ("internal_row", "notch_row") and name == "index":
+                inputs["unknown"] = self.number_node(value)
+            else:
+                params[name] = slots.any(name, value)
         if condition is not None:
             params["when"] = slots.number(condition)
         label = part.values.get("name") or part.values.get("label") or part.values.get("edge")

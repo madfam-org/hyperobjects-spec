@@ -121,6 +121,13 @@ class Tracer:
         found.free = frozenset({self.unknowns})
         return found
 
+    def row_index(self) -> Expr:
+        # A solved curve in one branch must not renumber the rows that follow it.
+        self.rows += 1
+        found = self.make("unknown", -self.rows, kind="i")
+        found.free = frozenset({-self.rows})
+        return found
+
     def vals(self, e: Expr, env=None, cache=None):
         """The value at every sample; ``env`` gives the unknowns their trial values."""
         if not e.free:
@@ -196,6 +203,7 @@ class Tracer:
 
     # ── Branches ─────────────────────────────────────────────────────────────
     def begin(self, decisions):
+        self.rows = 0
         self.decisions = list(decisions)
         self.taken: list[tuple[Expr, bool]] = []
         self.mask = np.ones(self.samples, dtype=bool)
@@ -213,11 +221,12 @@ class Tracer:
         self.mask = self.mask & ((values != 0) == outcome)
         return outcome
 
-    def settled(self, condition: Expr):
-        """True or False when every sample here agrees, else None."""
+    def settled(self, condition: Expr, *, all_samples=False):
+        """Branch coverage alone cannot establish a constant in an independent expression."""
         if condition.free:
             return None
-        truth = self.vals(condition)[self.mask] != 0
+        values = self.vals(condition)
+        truth = (values if all_samples else values[self.mask]) != 0
         return True if truth.all() else False if not truth.any() else None
 
     def explore(self, run):

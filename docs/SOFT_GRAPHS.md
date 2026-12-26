@@ -14,7 +14,7 @@ soft kernel: a graph becomes a program with the same contract as a cartridge scr
 | What | Nodes |
 |---|---|
 | Curves | `line`, `polyline`, `bezier`, `curve_through` |
-| A piece | `edge`, `notch`, `internal`, `trace`, `grainline`, `cut`, `piece` |
+| A piece | `edge`, `notch`, `notch_row`, `internal`, `internal_row`, `trace`, `grainline`, `cut`, `piece` |
 | A pattern | `seam`, `material`, `notes`, `pattern` |
 | Numbers | `value`, `measure_length`, `measure_area`, `measure_point` |
 | Searches | `unknown` + `solve` (halving), `unknown_N` + `settle` + `settled` (refining) |
@@ -30,6 +30,22 @@ Two rules go beyond the core's:
   graph covers settings that change how many pieces, edges or holes there are.
 
 A graph's outputs are its pieces, by name, and `"pattern"`.
+
+### Repeated markings
+
+An `internal_row` draws one internal mark per integer in `range(first, stop)`. Its
+`unknown` input names the loop index. A mark can use that index in its label, points
+and `keep` condition. Each index gets its own evaluation. A false `keep` skips just that
+mark, while a false `when` skips the whole row.
+
+A `notch_row` tests `while` at each index starting at `first`. It stops at the first false
+value. This preserves a match notch just inside a pattern repeat without adding one
+on the end of the seam. The total limits per piece still apply after expansion.
+A piece can contain at most 400 internal marks and 96 notches.
+
+The converter recognizes independent range loops, simple list comprehensions and
+helpers that return a sequence of match notches. It leaves a loop sequential when
+the next mark depends on the previous one or the script reads the list back.
 
 ## The converter
 
@@ -64,11 +80,13 @@ writes graphs, and an unproven graph is not to be published.
 ### Recheck a saved pattern
 
 `--check-saved` reads the actual `main.graph.json` named by the modes. It never converts
-the script again. Keep the graph and its source fixed across runs and use different
-seeds. Each result records the seed, sample count and the SHA-256 of the graph bytes.
+the script again. The graph must name the same script as its oracle, and the bytes of
+every listed source must still match its recorded digest. Keep both files fixed across
+runs and use different seeds. Each comparison records the seed, sample count and the
+SHA-256 of the graph and script bytes.
 
 ```bash
-soft-convert path/to/soft-hyperobjects patch-pocket --check-saved --random 30 --seed 20261225 --report first.jsonl
+soft-convert path/to/soft-hyperobjects patch-pocket --check-saved --random 200 --seed 20261225 --report first.jsonl
 soft-convert path/to/soft-hyperobjects patch-pocket --check-saved --random 200 --seed 4242 --report second.jsonl
 ```
 

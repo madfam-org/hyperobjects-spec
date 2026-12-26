@@ -8,6 +8,8 @@ import random
 import sys
 from pathlib import Path
 
+from hyperobject_graph.script_node import is_relative_source
+
 from . import merge, standin
 from . import symbols as sym
 from .rewrite import rewrite
@@ -99,16 +101,35 @@ def _declared(parameter):
     return {"default": parameter["default"]}
 
 
+def script_name(manifest: dict) -> str:
+    """Every mode must use the same local pattern script."""
+    sources = {m.get("script_file") for m in manifest["modes"]}
+    if len(sources) != 1:
+        raise Unsupported("modes with scripts of their own")
+    name = sources.pop()
+    if not is_relative_source(name):
+        raise Unsupported("the script must be inside the cartridge")
+    return name
+
+
+def read_local(directory: Path, name: str) -> bytes:
+    """Keep all reads inside the cartridge, including links to other files."""
+    if not is_relative_source(name):
+        raise Unsupported("a source must be inside the cartridge")
+    path = (directory / name).resolve()
+    if not path.is_relative_to(directory.resolve()):
+        raise Unsupported("a source must be inside the cartridge")
+    return path.read_bytes()
+
+
 def convert(directory: Path, extra=()) -> dict:
     """The graph document. Raises ``Unsupported`` with what stands in the way."""
     directory = Path(directory)
     sys.setrecursionlimit(max(sys.getrecursionlimit(), 40_000))  # a long sum is a deep one
-    manifest = json.loads((directory / "project.json").read_text(encoding="utf-8"))
-    sources = {m.get("script_file") for m in manifest["modes"]}
-    if len(sources) != 1:
-        raise Unsupported("modes with scripts of their own")
-    script = sources.pop()
-    source = (directory / script).read_text(encoding="utf-8")
+    manifest = json.loads(read_local(directory, "project.json"))
+    script = script_name(manifest)
+    raw = read_local(directory, script)
+    source = raw.decode("utf-8")
     rows = _samples(manifest, extra)
     tracer = sym.Tracer(len(rows))
     sym.use(tracer)
@@ -141,6 +162,6 @@ def convert(directory: Path, extra=()) -> dict:
     doc["provenance"] = {
         "authored": "generated", "generator": GENERATOR,
         "sources": [{"path": script, "role": "oracle",
-                     "sha256": hashlib.sha256(source.encode()).hexdigest()}],
+                     "sha256": hashlib.sha256(raw).hexdigest()}],
     }
     return doc

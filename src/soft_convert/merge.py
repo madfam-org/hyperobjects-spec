@@ -29,6 +29,10 @@ class Part:
 
     def key(self):
         v = self.values
+        if self.op == "internal_row":
+            return self.op, v["index"].uid, v["label"], v["kind"]
+        if self.op == "notch_row":
+            return self.op, v["index"].uid, v["label"], v["edge"]
         names = {"edge": ("name",), "piece": ("name",), "notch": ("edge", "label"),
                  "internal": ("label", "kind"), "trace": ("count",),
                  "seam": ("side_a", "side_b")}.get(self.op, ())
@@ -136,6 +140,13 @@ def _trace(points) -> Part | None:
 
 
 def _internal(i) -> Part:
+    if isinstance(i, standin.InternalRow):
+        body = _internal(i.mark)
+        if body.lists["trace"]:
+            raise Unsupported("a repeated internal tracing a curve")
+        return Part("internal_row", {
+            **body.values, "first": i.first, "stop": i.stop, "index": i.index, "keep": i.keep,
+        })
     points = [_place(q) for q in i.points]
     trace = _trace(points)
     return Part("internal", {"label": words(i.label), "kind": words(i.kind),
@@ -151,6 +162,18 @@ def _at(piece, notch) -> Expr:
     return expr_of(1.0 - notch.t)
 
 
+def _notch(piece, notch) -> Part:
+    if isinstance(notch, standin.NotchRow):
+        if id(notch) not in piece.given:
+            raise Unsupported("a row of notches added after drawing")
+        n = notch.mark
+        return Part("notch_row", {"edge": words(n.edge), "at": expr_of(n.t),
+                                  "label": words(n.label), "index": notch.index,
+                                  "first": notch.first, "while": notch.condition})
+    return Part("notch", {"edge": words(notch.edge), "at": _at(piece, notch),
+                          "label": words(notch.label)})
+
+
 def _piece(p) -> Part:
     grain = [] if p.grainline is None else [Part("grainline", {
         "start": _place(p.grainline.start), "end": _place(p.grainline.end)})]
@@ -162,8 +185,7 @@ def _piece(p) -> Part:
          "seam_allowance": expr_of(p.seam_allowance),
          "allowances": tuple((None, words(k), expr_of(v)) for k, v in p.allowances.items())},
         {"edge": _always(_edge(e) for e in p.drawn),
-         "notch": _always(Part("notch", {"edge": words(n.edge), "at": _at(p, n),
-                                         "label": words(n.label)}) for n in p.notches),
+         "notch": _always(_notch(p, n) for n in p.notches),
          "internal": _always(_internal(i) for i in p.internals),
          "grainline": _always(grain), "cut": _always([cut])},
     )

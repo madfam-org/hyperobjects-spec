@@ -13,7 +13,9 @@ from collections import Counter
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
-from .convert import convert
+from hyperobject_graph import source_digest_problems
+
+from .convert import convert, read_local, script_name
 from .prove import RANDOM, SEED, prove
 from .symbols import Unsupported
 
@@ -30,15 +32,23 @@ def _late(*_):
 
 def _saved(directory: Path, row: dict) -> dict:
     """Check the graph the modes actually name. Never replace it with a fresh conversion."""
-    manifest = json.loads((directory / "project.json").read_bytes())
+    manifest = json.loads(read_local(directory, "project.json"))
     modes = manifest.get("modes") or []
     if not modes or any(m.get("graph_file") != GRAPH for m in modes):
         raise Unsupported(f"each mode must name {GRAPH}")
-    if len({m.get("script_file") for m in modes}) != 1:
-        raise Unsupported("modes with scripts of their own")
-    raw = (directory / GRAPH).read_bytes()
+    script = script_name(manifest)
+    raw = read_local(directory, GRAPH)
     row["sha256"] = hashlib.sha256(raw).hexdigest()
-    return json.loads(raw)
+    doc = json.loads(raw)
+    sources = doc.get("provenance", {}).get("sources", [])
+    oracles = [s for s in sources if s.get("role") == "oracle"]
+    if len(oracles) != 1 or oracles[0].get("path") != script:
+        raise Unsupported(f"the graph must name {script} as its oracle")
+    problems = source_digest_problems(doc, lambda path: read_local(directory, path))
+    if problems:
+        raise Unsupported(str(problems[0]))
+    row["source_sha256"] = oracles[0]["sha256"]
+    return doc
 
 
 def _row(job) -> dict:

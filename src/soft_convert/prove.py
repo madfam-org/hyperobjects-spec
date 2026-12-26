@@ -20,7 +20,7 @@ import hyperobject_graph as core
 from commons_sandbox import build_sandbox_builtins
 from fc_spec.soft_pack import SOFT_PACK
 
-from .convert import ends, settings
+from .convert import ends, read_local, script_name, settings
 
 #: Millimetres. Both sides do the same arithmetic in a slightly different order.
 TOLERANCE = 1e-9
@@ -140,7 +140,7 @@ def prove(directory: Path, doc: dict, count: int = RANDOM, seed: int = SEED) -> 
 
 def _prove(directory: Path, doc: dict, count: int, seed: int, fc) -> Verdict:
     verdict = Verdict()
-    manifest = json.loads((directory / "project.json").read_text(encoding="utf-8"))
+    manifest = json.loads(read_local(directory, "project.json"))
     verdict.problems = [str(p) for p in core.validate(doc, SOFT_PACK)][:5]
     if verdict.problems:
         return verdict
@@ -154,8 +154,8 @@ def _prove(directory: Path, doc: dict, count: int, seed: int, fc) -> Verdict:
         missing = [p for p in mode.get("pieces") or [] if p not in doc["outputs"]]
         if missing:
             verdict.problems.append(f"mode {mode['id']} does not output {', '.join(missing)}")
-    script_name = manifest["modes"][0]["script_file"]
-    script = compile((directory / script_name).read_text(encoding="utf-8"), script_name, "exec")
+    name = script_name(manifest)
+    script = compile(read_local(directory, name).decode("utf-8"), name, "exec")
 
     seen = {}
     for name, values in [("nothing set", {}), *settings(manifest, count, seed)]:

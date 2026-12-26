@@ -274,6 +274,14 @@ class Notch(_Strict):
         self.edge, self.t, self.label = edge, t, label
 
 
+class NotchRow(_Strict):
+    def __init__(self, first, make):
+        self.first = sym.expr_of(first)
+        self.index = sym.TRACER.row_index()
+        condition, self.mark = make(Num(self.index))
+        self.condition = sym.expr_of(condition)
+
+
 class Grainline(_Strict):
     def __init__(self, start, end):
         self.start, self.end = start, end
@@ -288,6 +296,16 @@ class CutSpec(_Strict):
 class Internal(_Strict):
     def __init__(self, label, points, kind="marking"):
         self.label, self.points, self.kind = label, points, kind
+
+
+class InternalRow(_Strict):
+    """One marking described in terms of a loop index, with an exclusive stop."""
+
+    def __init__(self, first, stop, make):
+        self.first, self.stop = sym.expr_of(first), sym.expr_of(stop)
+        self.index = sym.TRACER.row_index()
+        self.mark, keep = make(Num(self.index))
+        self.keep = sym.expr_of(keep)
 
 
 class Piece(_Strict):
@@ -507,7 +525,9 @@ def if_expression(test, yes, no):
     if not isinstance(test, Num):
         return yes() if test else no()
     condition = sym.as_condition(test.e)
-    settled = sym.TRACER.settled(condition)
+    # A long run of channels may have only one sampled pocket choice. The
+    # expression still needs both choices when the pocket switch is flipped.
+    settled = sym.TRACER.settled(condition, all_samples=True)
     if settled is not None:
         return yes() if settled else no()
     try:
@@ -542,7 +562,7 @@ def _joined(stop_at, join, thunks):
             raise
         last = i == len(thunks) - 1
         if isinstance(value, Num) and (value.e.kind == "b"):
-            settled = sym.TRACER.settled(value.e)
+            settled = sym.TRACER.settled(value.e, all_samples=True)
             if settled is None:
                 held = value.e if held is None else join(held, value.e)
                 continue
@@ -768,5 +788,6 @@ def script_builtins() -> dict:
         "_ho_ifexp": if_expression,
         "_ho_both": if_statement, "_ho_and": both_of, "_ho_or": either_of, "_ho_not": not_,
         "_ho_named": named, "_ho_halve": halve, "_ho_settle": settle,
-        "_ho_held": held,
+        "_ho_held": held, "_ho_row": InternalRow,
+        "_ho_notches": NotchRow,
     }

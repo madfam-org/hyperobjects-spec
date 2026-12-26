@@ -49,9 +49,10 @@ def test_each_habit_has_its_node(graph):
     assert found.count("solve") == 1  # forty turns of a loop are one node
     assert found.count("piece") == 1  # both tips are one piece
     assert {"curve_through", "polyline", "measure_length", "measure_area"} <= set(found)
-    holes = [n for n in graph["nodes"] if n["id"].startswith("strap_hole")]
-    assert len(holes) == 6
-    assert all("when" in n["params"] for n in holes)
+    holes = [n for n in graph["nodes"] if n["type"] == "internal_row"]
+    assert len(holes) == 1
+    end = holes[0]["params"]["stop"]["expr"]
+    assert next(d["expr"] for d in graph["derived"] if d["id"] == end) == "(holes - holes % 1)"
     pattern = graph["nodes"][-1]
     assert pattern["params"]["refuse"][0][1].startswith("a strap is at least twice")
 
@@ -148,6 +149,7 @@ def test_recheck_compares_the_saved_bytes_without_rewriting(graph, tmp_path):
     row = json.loads(report.read_text())
     assert row["status"] == "equal" and row["seed"] == 20261225 and row["settings"] > 2
     assert row["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert row["source_sha256"] == hashlib.sha256((home / "main.py").read_bytes()).hexdigest()
     with pytest.raises(SystemExit):
         main([*args[:-1], str(path)])
     wrong = json.loads(path.read_text())
@@ -162,6 +164,45 @@ def test_recheck_compares_the_saved_bytes_without_rewriting(graph, tmp_path):
     assert json.loads(report.read_text())["status"] == "refused"
 
 
+def test_recheck_requires_the_named_oracle_and_its_exact_bytes(tmp_path):
+    home = tmp_path / "strap"
+    shutil.copytree(STRAP, home)
+    source = home / "main.py"
+    source.write_bytes(source.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+    doc = convert(home)
+    oracle, = doc["provenance"]["sources"]
+    digest = hashlib.sha256(source.read_bytes()).hexdigest()
+    assert oracle["sha256"] == digest
+    path = home / "main.graph.json"
+    report = tmp_path / "report.jsonl"
+    args = [str(tmp_path), "--check-saved", "--jobs", "1", "--report", str(report)]
+    path.write_text(dump(doc))
+    source.write_bytes(source.read_bytes() + b"\n")
+    assert main(args) == 1
+    row = json.loads(report.read_text())
+    assert row["status"] == "refused" and "changed" in row["why"]
+    oracle["role"] = "reference"
+    path.write_text(dump(doc))
+    assert main(args) == 1
+    assert "oracle" in json.loads(report.read_text())["why"]
+
+
+def test_refuse_an_oracle_outside_the_cartridge(tmp_path):
+    home = tmp_path / "strap"
+    shutil.copytree(STRAP, home)
+    source = home / "main.py"
+    source.rename(tmp_path / "external.py")
+    source.symlink_to(tmp_path / "external.py")
+    with pytest.raises(Unsupported, match="inside"):
+        convert(home)
+    manifest = json.loads((home / "project.json").read_text())
+    for mode in manifest["modes"]:
+        mode["script_file"] = "../external.py"
+    (home / "project.json").write_text(json.dumps(manifest))
+    with pytest.raises(Unsupported, match="inside"):
+        convert(home)
+
+
 @pytest.mark.parametrize("options", [
     ["--no-proof", "--check-saved"], ["--check-saved", "--out", "out"],
     ["--random", "-1"], ["--jobs", "0"], ["--limit", "-1"], ["missing", "strap"],
@@ -171,3 +212,111 @@ def test_the_command_refuses_ambiguous_or_incomplete_checks(tmp_path, options):
     with pytest.raises(SystemExit) as error:
         main([str(tmp_path), *options])
     assert error.value.code == 2
+
+
+def row_script(tmp_path, body: str) -> Path:
+    directory = tmp_path / "strap"
+    shutil.copytree(STRAP, directory)
+    path = directory / "main.py"
+    source = path.read_text()
+    start = source.index("    marks = [")
+    end = source.index("    marks.append", start)
+    path.write_text(source[:start] + "    marks = []\n" + body + source[end:])
+    return directory
+
+
+def test_repeat_marks_keep_the_index_and_the_exclusive_end(tmp_path):
+    directory = row_script(tmp_path, """
+    for k in range(1, holes + 1):
+        distance = k * 25.0
+        marks.append(fc.Internal(f"hole {k}", [fc.P(length - distance, width / 2.0)],
+                                 kind="drill"))
+""")
+    doc = convert(directory)
+    rows = [n for n in doc["nodes"] if n["type"] == "internal_row"]
+    assert len(rows) == 1
+    assert rows[0]["params"]["first"] == 1
+    assert core.validate(doc, SOFT_PACK) == []
+    compile(core.transpile(doc, SOFT_PACK), "rows", "exec")
+    pytest.importorskip("fc", reason="the proof needs the private fc kernel")
+    assert prove(directory, doc, 40, seed=42).equal
+
+
+def test_a_loop_that_reads_its_previous_value_stays_sequential(tmp_path):
+    directory = row_script(tmp_path, """
+    position = length
+    for k in range(holes):
+        position = position - 25.0
+        marks.append(fc.Internal(f"hole {k}", [fc.P(position, width / 2.0)], kind="drill"))
+""")
+    doc = convert(directory)
+    assert all(n["type"] != "internal_row" for n in doc["nodes"])
+    pytest.importorskip("fc", reason="the proof needs the private fc kernel")
+    assert prove(directory, doc).equal
+
+
+@pytest.mark.parametrize("loop", [
+    """
+    for k in range(holes):
+        x = length - 20 - 10 * k
+        if x > 40:
+            marks.append(fc.Internal(f"hole {k}", [fc.P(x, width / 2)]))
+""", """
+    marks = [fc.Internal(f"hole {k}", [fc.P(length - 20 - 10 * k, width / 2)])
+             for k in range(holes) if length - 20 - 10 * k > 40]
+""",
+])
+def test_a_filtered_row_decides_at_each_index(tmp_path, loop):
+    directory = row_script(tmp_path, loop)
+    doc = convert(directory)
+    rows = [n for n in doc["nodes"] if n["type"] == "internal_row"]
+    assert len(rows) == 1 and "keep" in rows[0]["params"]
+    pytest.importorskip("fc", reason="the proof needs the private fc kernel")
+    assert prove(directory, doc, 40, seed=314).equal
+
+
+def test_a_collection_that_is_read_back_stays_sequential(tmp_path):
+    directory = row_script(tmp_path, """
+    for k in range(holes):
+        marks.append(fc.Internal(f"hole {k}", [fc.P(length - 20 - 10 * k, width / 2)]))
+    marks = marks[:2]
+""")
+    assert "internal_row" not in kinds(convert(directory))
+
+
+def test_match_notches_stop_at_the_strict_boundary(tmp_path):
+    directory = tmp_path / "strap"
+    shutil.copytree(STRAP, directory)
+    script = directory / "main.py"
+    body = """
+def matches():
+    row = [fc.Notch("top", 0.5, "centre")]
+    k = 1
+    while k * 25.0 < length - 10.0:
+        row.append(fc.Notch("top", k * 25.0 / length, f"match {k}"))
+        k += 1
+    return row
+
+
+"""
+    source = script.read_text().replace("def build():", body + "def build():")
+    source = source.replace('notches=[fc.Notch("top", 0.5, "centre")]', 'notches=[*matches()]')
+    script.write_text(source)
+    doc = convert(directory)
+    assert kinds(doc).count("notch_row") == 1
+    pytest.importorskip("fc", reason="the proof needs the private fc kernel")
+    assert prove(directory, doc, 40, seed=45).equal
+
+
+def test_an_independent_choice_survives_a_branch_with_only_one_sample(monkeypatch):
+    from soft_convert import standin, symbols
+
+    tracer = symbols.Tracer(2)
+    monkeypatch.setattr(symbols, "TRACER", tracer, raising=False)
+    pocket = tracer.variable("pocket", [1, 0], "b")
+    assert tracer.decide(tracer.variable("long", [1, 0], "b"))
+    assert tracer.settled(pocket) is True
+    assert tracer.settled(pocket, all_samples=True) is None
+    note = standin.if_expression(symbols.Num(pocket), lambda: "drawn", lambda: "omitted")
+    assert isinstance(note, standin.Text)
+    assert "omitted" in repr(note.value())

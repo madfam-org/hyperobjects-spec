@@ -85,8 +85,15 @@ NODES: dict[str, NodeSpec] = {
     # The parts of a piece
     "edge": _node("edge", _sockets(curve=CURVES), name=("text", "edge")),
     "notch": _node("notch", edge=("text", ""), at=("number", 0.5), label=("text", "")),
+    "notch_row": _node("notch", {"unknown": SocketSpec("number")},
+                       edge=("text", ""), at=("number", 0.5), label=("text", ""),
+                       first=("number", 0), **{"while": ("number", 0)}),
     "internal": _node("internal", {"trace": SocketSpec("trace", required=False)},
                       label=("text", ""), points=("points", []), kind=("text", "marking")),
+    "internal_row": _node("internal", {"unknown": SocketSpec("number")},
+                          first=("number", 0), stop=("number", 1), keep=("number", 1),
+                          label=("text", ""),
+                          points=("points", []), kind=("text", "marking")),
     "trace": _node("trace", {"edge": SocketSpec("edge")}, start=("number", 0),
                    end=("number", 1), count=("number", 13), offset=("number", 0),
                    flatness=("number", 0.2)),
@@ -139,7 +146,7 @@ TAKEN = ("low", "high", "middle", "last")
 RESERVED = frozenset({
     "fc", "math", "result", "pattern", "pattern_set", "PARAM", "NODES", "MADE", "ALONG",
     "abs", "all", "any", "bool", "dict", "float", "format", "int", "len", "max", "min",
-    "pow", "range", "round", "str", "zip", "NameError", "ValueError",
+    "pow", "range", "round", "str", "zip", "isinstance", "list", "NameError", "ValueError",
 })
 SCRIPT_CONTRACT = ScriptContract(
     languages={"fc": (".py",)}, outputs=("pattern",), part_parameter="target_piece",
@@ -181,6 +188,50 @@ def _points(*points):
 
 def _present(*made):
     return [m for m in made if m is not None]
+
+
+def _marks(limit, *made):
+    """Rows fill a single place in the piece in the order they were drawn."""
+    marks = []
+    for mark in _present(*made):
+        marks.extend(mark if isinstance(mark, list) else [mark])
+        if len(marks) > limit:
+            raise ValueError("a piece exceeds its marking or notch budget")
+    return marks
+
+
+def _notches(unknown, moving, first, matches, make):
+    if int(first) != first:
+        raise ValueError("a notch row needs a whole first index")
+    out = []
+    for index in range(int(first), int(first) + 97):
+        for node in moving:
+            MADE.pop(node, None)
+        MADE[unknown] = index
+        if not matches():
+            break
+        if len(out) >= 96:
+            raise ValueError("a notch row exceeds 96 notches")
+        out.append(make())
+    for node in moving:
+        MADE.pop(node, None)
+    return out
+
+
+def _row(unknown, moving, first, stop, make):
+    if int(first) != first or int(stop) != stop or stop - first > 400:
+        raise ValueError("an internal row needs whole bounds and at most 400 marks")
+    out = []
+    for index in range(int(first), int(stop)):
+        for node in moving:
+            MADE.pop(node, None)
+        MADE[unknown] = index
+        mark = make()
+        if mark is not None:
+            out.append(mark)
+    for node in moving:
+        MADE.pop(node, None)
+    return out
 
 
 def _only(*made):
@@ -462,13 +513,21 @@ def _program_of(w: _Writer, kind: str, moving: list[str]) -> str:
                 f"bulge={w.number('bulge')}, side={w.number('side')})]")
     if kind == "edge":
         return f"_edge({w.text(v('name'))}, {w.made('curve')})"
-    if kind == "notch":
-        return f"fc.Notch({w.text(v('edge'))}, {w.number('at')}, {w.text(v('label'))})"
-    if kind == "internal":
+    if kind in ("notch", "notch_row"):
+        mark = f"fc.Notch({w.text(v('edge'))}, {w.number('at')}, {w.text(v('label'))})"
+        if kind == "notch_row":
+            return (f"_notches({w.inputs['unknown']!r}, {moving!r}, {w.number('first')}, "
+                    f"lambda: {w.number('while')}, lambda: {mark})")
+        return mark
+    if kind in ("internal", "internal_row"):
         points = w.points(v("points"))
         if "trace" in w.inputs:
             points = f"{points} + (_use({w.inputs['trace']!r}) or [])"
-        return f"fc.Internal({w.text(v('label'))}, {points}, kind={w.text(v('kind'))})"
+        mark = f"fc.Internal({w.text(v('label'))}, {points}, kind={w.text(v('kind'))})"
+        if kind == "internal_row":
+            return (f"_row({w.inputs['unknown']!r}, {moving!r}, {w.number('first')}, "
+                    f"{w.number('stop')}, lambda: {mark} if {w.number('keep')} else None)")
+        return mark
     if kind == "trace":
         return (f"_trace(_use({w.inputs['edge']!r}), {w.number('start')}, {w.number('end')}, "
                 f"{w.number('count')}, {w.number('offset')}, {w.number('flatness')})")
@@ -483,9 +542,9 @@ def _program_of(w: _Writer, kind: str, moving: list[str]) -> str:
         return (f"fc.Piece({w.text(v('name'))}, _present({w.made('edge')}), "
                 f"seam_allowance={w.number('seam_allowance')}, "
                 f"allowances={w.allowances(v('allowances'))}, "
-                f"notches=_present({w.made('notch')}), "
+                f"notches=_marks({NOTCHES}, {w.made('notch')}), "
                 f"grainline=_only({w.made('grainline')}), "
-                f"internals=_present({w.made('internal')}), cut=_only({w.made('cut')}), "
+                f"internals=_marks({INTERNALS}, {w.made('internal')}), cut=_only({w.made('cut')}), "
                 f"label={w.text(v('label'))} or None)")
     if kind == "seam":
         return (f"({w.pairs(v('side_a'))}, {w.pairs(v('side_b'))}, "
@@ -563,7 +622,7 @@ def transpile(pack_doc: dict, bindings: dict, source_name: str = "graph") -> str
             raise SoftGraphError(
                 f"{source_name}: output '{part}' is not one of the pattern's pieces")
 
-    lines = [f'"""Written from {source_name} by the soft node pack. Edit the graph."""',
+    lines = [repr(f"Written from {source_name} by the soft node pack. Edit the graph."),
              _PRELUDE]
     for name, spec in (pack_doc.get("parameters") or {}).items():
         read = f"PARAM(lambda: {name}, {spec['default']!r})"
@@ -581,6 +640,9 @@ def transpile(pack_doc: dict, bindings: dict, source_name: str = "graph") -> str
         spec = NODES[node["type"]]
         writer = _Writer(node, bindings, spec)
         owned = [n for s, n in writer.inputs.items() if s.split("_")[0] == "unknown"]
+        if node["type"] in ("internal_row", "notch_row") and any(
+                nodes[n]["type"] != "unknown" for n in owned):
+            writer.fail("a row needs an unknown for its index")
         moving = sorted({m for u in owned for m in _downstream(nodes, u)} - {node_id})
         made = _program_of(writer, node["type"], moving)
         if "when" in spec.params and ("when" in writer.params or (node_id, "when") in bindings):

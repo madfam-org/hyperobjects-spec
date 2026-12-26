@@ -13,7 +13,21 @@ Where to continue if the work stops. How it works is in [SOFT_GRAPHS.md](SOFT_GR
   not establish agreement with a script. Rerun the saved graph against the kernel on
   independent settings before publishing it.
 
-## What is left
+## Independent checks on the first batch
+
+The first review held back 12 of the 454 graphs. A second check of the 442 remaining
+files, using seed `4242` and 200 random settings each, exposed 12 more differences.
+Most involved how many marks a pattern draws. The converter now retains the index,
+spacing and choice of each mark for the repeat forms described in
+[Repeated markings](SOFT_GRAPHS.md#repeated-markings).
+
+Run [the saved pattern check](SOFT_GRAPHS.md#recheck-a-saved-pattern) on **each**
+candidate with at least two independent seeds and 200 random settings per seed.
+When a failure guides a repair, include fresh seeds after the repair. Keep the
+script, graph and manifest unchanged between checks. Count only identical files
+that pass all comparisons and land in the commons.
+
+## Limits recorded during the first conversion
 
 62 cartridges convert and match, but offer a setting that changes nothing. See the list
 below. The other 22:

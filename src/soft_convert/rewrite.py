@@ -123,6 +123,167 @@ def _unshared(statement):
     return statement
 
 
+def _piece_inputs(tree, name):
+    return {k.value for call in ast.walk(tree)
+            if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+            and isinstance(call.func.value, ast.Name) and call.func.value.id == "fc"
+            and call.func.attr == "Piece"
+            for k in call.keywords if k.arg == name}
+
+
+def _sinks(tree: ast.Module):
+    """Lists consumed as-is by a Piece, directly or through a single helper."""
+    direct = _piece_inputs(tree, "internals")
+    safe = direct.copy()
+    for function in tree.body:
+        if not isinstance(function, ast.FunctionDef) or function.decorator_list:
+            continue
+        for i, arg in enumerate([*function.args.posonlyargs, *function.args.args]):
+            uses = {n for n in ast.walk(function) if isinstance(n, ast.Name) and n.id == arg.arg}
+            if uses and uses <= direct:
+                for call in ast.walk(tree):
+                    if (isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
+                            and call.func.id == function.name and i < len(call.args)
+                            and not any(isinstance(a, ast.Starred) for a in call.args)):
+                        safe.add(call.args[i])
+    return safe
+
+
+def _notch_loops(tree):
+    """A helper may return a row of match notches when its callers only draw them.
+
+    Keep the exact comparison in the source, including strict inequality and
+    rounding. Only a unit increment of a single counter is supported.
+    """
+    sinks = _piece_inputs(tree, "notches")
+    calls = sinks | {v.value for s in sinks if isinstance(s, (ast.List, ast.Tuple))
+                     for v in s.elts if isinstance(v, ast.Starred)}
+    helpers = {c.func for c in calls if isinstance(c, ast.Call)}
+    for fn in tree.body:
+        if not isinstance(fn, ast.FunctionDef) or fn.decorator_list or len(fn.body) < 4:
+            continue
+        init, start, loop, end = fn.body[-4:]
+        if not (isinstance(loop, ast.While) and not loop.orelse and len(loop.body) == 2
+                and isinstance(end, ast.Return) and isinstance(end.value, ast.Name)
+                and isinstance(start, ast.Assign) and len(start.targets) == 1
+                and isinstance(start.targets[0], ast.Name) and isinstance(start.value, ast.Constant)
+                and type(start.value.value) is int and isinstance(init, ast.Assign)
+                and len(init.targets) == 1 and isinstance(init.targets[0], ast.Name)
+                and init.targets[0].id == end.value.id and isinstance(init.value, ast.List)):
+            continue
+        append, step = loop.body
+        index = start.targets[0].id
+        if not (isinstance(step, ast.AugAssign) and isinstance(step.target, ast.Name)
+                and step.target.id == index and isinstance(step.op, ast.Add)
+                and isinstance(step.value, ast.Constant) and step.value.value == 1
+                and isinstance(append, ast.Expr) and isinstance(append.value, ast.Call)):
+            continue
+        call = append.value
+        if not (isinstance(call.func, ast.Attribute) and call.func.attr == "append"
+                and isinstance(call.func.value, ast.Name) and call.func.value.id == end.value.id
+                and not call.keywords and len(call.args) == 1):
+            continue
+        mark = call.args[0]
+        if not (isinstance(mark, ast.Call) and isinstance(mark.func, ast.Attribute)
+                and isinstance(mark.func.value, ast.Name) and mark.func.value.id == "fc"
+                and mark.func.attr == "Notch"):
+            continue
+        if any((isinstance(n, ast.Call) and n is not mark)
+               or (isinstance(n, ast.Name) and n.id == end.value.id)
+               or isinstance(n, ast.NamedExpr)
+               for expr in (loop.test, mark) for n in ast.walk(expr)):
+            continue
+        uses = {n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == fn.name}
+        if uses and uses <= helpers:
+            loop._notches = call, index, mark
+
+
+def _row(loop: ast.For, after: list[ast.stmt], sinks, *, comprehension=False):
+    """Recognise one independent drawing operation per index.
+
+    Keep Python's ordinary loop for carried state, an escaping index, or a
+    collection that the script reads back before handing it to the piece.
+    """
+    it = loop.iter
+    if not (isinstance(it, ast.Call) and isinstance(it.func, ast.Name)
+            and it.func.id == "range" and not it.keywords and len(it.args) in (1, 2)
+            and isinstance(loop.target, ast.Name) and not loop.orelse):
+        return None
+    *before, last = loop.body
+    keep = ast.Constant(1)
+    if isinstance(last, ast.If) and not last.orelse and len(last.body) == 1:
+        keep, last = last.test, last.body[0]
+    if not isinstance(last, ast.Expr) or not isinstance(last.value, ast.Call):
+        return None
+    call = last.value
+    if not (isinstance(call.func, ast.Attribute) and call.func.attr == "append"
+            and isinstance(call.func.value, ast.Name) and len(call.args) == 1
+            and not call.keywords):
+        return None
+    target = call.func.value.id
+    mark = call.args[0]
+    if not (isinstance(mark, ast.Call) and isinstance(mark.func, ast.Attribute)
+            and isinstance(mark.func.value, ast.Name) and mark.func.value.id == "fc"
+            and mark.func.attr == "Internal"):
+        return None
+    local = {loop.target.id}
+    for line in before:
+        if not (isinstance(line, ast.Assign) and len(line.targets) == 1
+                and isinstance(line.targets[0], ast.Name)):
+            return None
+        name = line.targets[0].id
+        if name in local or name == target:
+            return None
+        local.add(name)
+    assigned = {loop.target.id}
+    for expr in [*before, keep, mark]:
+        for n in ast.walk(expr):
+            if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load):
+                if n.id == target or n.id in local - assigned:
+                    return None
+            if isinstance(n, ast.Call) and not (
+                isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name)
+                and (n.func.value.id == "math"
+                     or n.func.value.id == "fc" and n.func.attr in {"Internal", "P"})
+            ):
+                return None
+        if isinstance(expr, ast.Assign):
+            assigned.add(expr.targets[0].id)
+    later = [n for s in after for n in ast.walk(s)]
+    safe = sinks | {n.value for n in later if isinstance(n, ast.Attribute) and n.attr == "append"}
+    for n in later:
+        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load):
+            if (not comprehension and n.id in local) or (n.id == target and n not in safe):
+                return None
+    return call, before, ast.Tuple([mark, keep], ast.Load()), [ast.Constant(0), *it.args][-2:]
+
+
+def _comprehension(statement, after, sinks):
+    """Try the same row check for an assignment with one range comprehension."""
+    if not (isinstance(statement, ast.Assign) and len(statement.targets) == 1
+            and isinstance(statement.targets[0], ast.Name)
+            and isinstance(statement.value, ast.ListComp) and len(statement.value.generators) == 1):
+        return None
+    seq = statement.value
+    gen = seq.generators[0]
+    name = statement.targets[0].id
+    if gen.is_async or len(gen.ifs) > 1 or any(
+        isinstance(n, ast.Name) and n.id == name for n in ast.walk(seq)
+    ):
+        return None
+    append = ast.Attribute(ast.Name(name, ast.Load()), "append", ast.Load())
+    body = [ast.Expr(ast.Call(append, [seq.elt], []))]
+    if gen.ifs:
+        body = [ast.If(gen.ifs[0], body, [])]
+    loop = ast.For(gen.target, gen.iter, body, [])
+    row = _row(loop, after, sinks, comprehension=True)
+    if row is None:
+        return None
+    loop._row = row
+    statement.value = ast.List([], ast.Load())
+    return loop
+
+
 class _Rewrite(ast.NodeTransformer):
     def __init__(self):
         self.count = 0
@@ -184,7 +345,24 @@ class _Rewrite(ast.NodeTransformer):
             node.value = _call("_ho_named", ast.Constant(node.targets[0].id), node.value)
         return node
 
+    def visit_While(self, node):
+        if not hasattr(node, "_notches"):
+            return self.generic_visit(node)
+        call, index, mark = node._notches
+        args = ast.arguments([], [ast.arg(index)], None, [], [], None, [])
+        call.args = [_call("_ho_notches", ast.Name(index, ast.Load()),
+                           ast.Lambda(args, ast.Tuple([node.test, mark], ast.Load())))]
+        return self.visit(ast.Expr(call))
+
     def visit_For(self, node):
+        if hasattr(node, "_row"):
+            call, initial, mark, bounds = node._row
+            name = self.fresh("mark")
+            maker = ast.FunctionDef(
+                name, ast.arguments([], [ast.arg(node.target.id)], None, [], [], None, []),
+                [*initial, ast.Return(mark)], [], None)
+            call.args = [_call("_ho_row", *bounds, ast.Name(name, ast.Load()))]
+            return self.all([maker, ast.Expr(call)])
         found = _halving(node)
         if found is None:
             names = _settling(node)
@@ -267,9 +445,32 @@ class _Rewrite(ast.NodeTransformer):
         ]
 
 
+def _mark_rows(statements, sinks, tail=()):
+    body = []
+    for i, statement in enumerate(statements):
+        body.append(statement)
+        after = [*statements[i + 1:], *tail]
+        if isinstance(statement, ast.For):
+            row = _row(statement, after, sinks)
+            if row is not None:
+                statement._row = row
+        elif isinstance(statement, ast.If):
+            statement.body = _mark_rows(statement.body, sinks, after)
+            statement.orelse = _mark_rows(statement.orelse, sinks, after)
+        elif (extra := _comprehension(statement, after, sinks)) is not None:
+            body.append(extra)
+    return body
+
+
 def rewrite(source: str, name: str):
     """The compiled script, ready for the stand-in's names."""
-    tree = _Rewrite().visit(ast.parse(source))
+    tree = ast.parse(source)
+    _notch_loops(tree)
+    sinks = _sinks(tree)
+    for owner in ast.walk(tree):
+        if isinstance(owner, (ast.FunctionDef, ast.Module)):
+            owner.body = _mark_rows(owner.body, sinks)
+    tree = _Rewrite().visit(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.FunctionDef) and not hasattr(node, "type_params"):
             node.type_params = []

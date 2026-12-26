@@ -70,6 +70,52 @@ def test_the_core_guards_the_soft_sockets():
     assert {"socket-type", "cycle"} == {p.code for p in core.validate(doc, SOFT_PACK)}
 
 
+def test_a_name_with_quotes_or_a_newline_is_only_a_label():
+    source = 'piece "test"\na second line with \'quotes\''
+    compile(core.transpile(SQUARE, SOFT_PACK, source_name=source), "quoted", "exec")
+
+
+def _repeated_mark(count):
+    doc = edited("square", inputs={"internal_1": "row"})
+    doc["nodes"][:0] = [
+        {"id": "i", "type": "unknown", "params": {}, "inputs": {}},
+        {"id": "row", "type": "internal_row", "inputs": {"unknown": "i", "n1": "i"},
+         "params": {"stop": count, "label": "mark", "points": [[{"input": "n1"}, 1]]}},
+    ]
+    return doc
+
+
+def test_an_index_must_be_a_local_unknown():
+    doc = _repeated_mark(3)
+    doc["nodes"][1]["inputs"]["unknown"] = "around"
+    with pytest.raises(SoftGraphError, match="unknown for its index"):
+        core.transpile(doc, SOFT_PACK)
+
+
+@pytest.mark.parametrize("count", [401, 0.5])
+def test_rows_do_not_evade_the_piece_budget(count):
+    doc = _repeated_mark(count)
+    assert core.validate(doc, SOFT_PACK) == []
+    program = core.transpile(doc, SOFT_PACK)
+    fc = pytest.importorskip("fc", reason="rendering needs the private fc kernel")
+    with pytest.raises(ValueError, match="whole bounds and at most 400"):
+        exec(program, {"fc": fc})  # noqa: S102 - the constant fixture above
+
+
+def test_an_unbounded_match_run_stops_before_adding_a_97th_notch():
+    doc = edited("square", inputs={"notch_1": "row"})
+    doc["nodes"][:0] = [
+        {"id": "i", "type": "unknown", "params": {}, "inputs": {}},
+        {"id": "row", "type": "notch_row", "inputs": {"unknown": "i"},
+         "params": {"while": 1, "edge": "edge", "label": "match"}},
+    ]
+    assert core.validate(doc, SOFT_PACK) == []
+    program = core.transpile(doc, SOFT_PACK)
+    fc = pytest.importorskip("fc", reason="rendering needs the private fc kernel")
+    with pytest.raises(ValueError, match="exceeds 96"):
+        exec(program, {"fc": fc})  # noqa: S102 - the constant fixture above
+
+
 @pytest.mark.parametrize(("doc", "why"), [
     (edited("square", params={"seam_allowance": 10}), "connected and never read"),
     (edited("square", params={"label": ["words"]}), "not text"),
