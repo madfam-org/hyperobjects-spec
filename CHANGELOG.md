@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Solid graph source names
+
+- The vendored Yantra4D engine escapes backslashes and nonprinting characters in
+  the file name shown in the script header. This keeps the header on one line.
+  Printable names with spaces or accented letters retain their spelling.
+- The engine digest and graph lock follow the new platform bytes. All 15 fixture
+  programs retain their digests. Consuming projects keep their current release pins.
+
 ### Counting native graphs: `graph-census` and `graph-sweep`
 
 - **`graph-census <commons>…`** gives every hyperobject one status: `native`, `partial`,

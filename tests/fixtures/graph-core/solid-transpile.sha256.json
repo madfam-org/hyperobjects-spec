@@ -1,6 +1,6 @@
 {
   "_comment": "sha256 of the CadQuery script the vendored solid engine emits for each solid-commons graph with its manifest's bindings. Moves only on a re-vendor; see tests/fixtures/graph-core/NOTICE.md.",
-  "engine_sha256": "311b7a9d39761e802caff75a3781d010563b26477378c5839b685c407f5b848a",
+  "engine_sha256": "22e2346bd7d1621679d0dd7d886f6a95b41fa888e6b500da36e0a926f8eee8b5",
   "programs": {
     "ab-drive/ab-drive.graph.json": "94ca5e9d3ef10912fc357b564d239d1710f6958f7dc028c16f65cfae6147a449",
     "ab-front-idler/front-idler.graph.json": "9808070dcfefdb7b44fb1b7180b4e8e870f54285c2769a546a0d66f20b12879c",
