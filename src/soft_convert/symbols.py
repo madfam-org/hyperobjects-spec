@@ -85,6 +85,8 @@ class Tracer:
         self.unknowns = 0
         #: Truth at every sample -> the shortest condition with it (see ``merge``).
         self.conditions: dict[bytes, Expr] = {}
+        #: A count-dependent comparison may never have split the first trace.
+        self.comparisons: dict[tuple, Expr] = {}
         #: The true branch observed at the same raise site with the same expression.
         self.guards: dict[tuple[str, Expr], tuple] = {}
         self.begin([])
@@ -211,7 +213,14 @@ class Tracer:
         self.reached: set[tuple[str, Expr]] = set()
         self.mask = np.ones(self.samples, dtype=bool)
 
+    def _observe(self, condition):
+        if condition.op in _NEGATED:
+            # The two complementary comparisons partition a finite grid alike.
+            key = (min(condition.op, _NEGATED[condition.op]), *condition.args)
+            self.comparisons.setdefault(key, condition)
+
     def decide(self, condition: Expr, *, guard: str | None = None) -> bool:
+        self._observe(condition)
         values = self.vals(condition)
         if guard is not None:
             self.reached.add((guard, condition))
@@ -234,6 +243,7 @@ class Tracer:
         """Branch coverage alone cannot establish a constant in an independent expression."""
         if condition.free:
             return None
+        self._observe(condition)
         values = self.vals(condition)
         truth = (values if all_samples else values[self.mask]) != 0
         return True if truth.all() else False if not truth.any() else None

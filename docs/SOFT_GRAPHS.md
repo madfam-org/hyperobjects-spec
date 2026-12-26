@@ -58,11 +58,21 @@ the next mark depends on the previous one or the script reads the list back.
 
 When a loop draws several marks per turn, two consecutive turns can look identical
 to the converter if the sample misses a count between them. For a simple numeric
-`range(stop)`, the converter now checks the discrete slider combinations used by
-the stop expression. It adds a setting for each missed count and traces the script
-once more, keeping the original samples. This extra search is bounded to 300,000
-combinations per cartridge and 400 extra rows. It skips complex expressions,
-measured values and larger grids. Always rerun the independent saved-file checks.
+`range(stop)`, the converter checks the discrete slider combinations used by the
+stop expression. It adds a setting for each missed count.
+
+Seeing a count once may still miss marks that depend on spacing. For example,
+three copies might fit at one pitch but overlap at another. After checking the
+counts, the converter looks for arithmetic comparisons that use the exact count
+expression and at least one other slider. For each such comparison it looks for
+both outcomes at each reachable count. This also covers a loop whose traced stop
+selects between the count and zero.
+
+The converter keeps the original samples and traces the script once more with
+the extra settings. Both checks share a budget of 300,000 combinations per
+cartridge and 400 extra rows. They skip complex expressions, measured values
+and larger grids. Each comparison is checked separately, so this does not test
+every combination of conditions. Always rerun the independent saved-file checks.
 
 ## The converter
 

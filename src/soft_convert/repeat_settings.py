@@ -1,8 +1,9 @@
 """Keep reachable intermediate lengths distinct when a marking loop is unrolled.
 
 A long list is traced on a finite set of settings. If it has lengths 4 and 6
-but never 5 there, the guards for entries 5 and 6 look interchangeable. Search
-only the numeric sliders used by the stop expression for missing examples.
+but never 5 there, the guards for entries 5 and 6 look interchangeable. Even
+when 5 occurs, a spacing test might have been true every time at that count.
+Search only numeric sliders used by the stop and a related comparison.
 These rows guide conversion. The independent saved-file proof is unchanged.
 """
 
@@ -28,14 +29,15 @@ _ARITHMETIC = {
 }
 
 
-def _terms(stop):
+def _terms(stop, *, comparison=False):
     """Collect a small arithmetic DAG without walking shared terms repeatedly."""
     nodes, stack = {}, [stop]
     while stack:
         term = stack.pop()
         if term.uid in nodes:
             continue
-        if term.op not in _ARITHMETIC or len(nodes) >= _MAX_NODES:
+        if len(nodes) >= _MAX_NODES or (
+                term.op not in _ARITHMETIC and not (comparison and term is stop)):
             return []
         nodes[term.uid] = term
         stack.extend(a for a in term.args if isinstance(a, Expr))
@@ -43,7 +45,46 @@ def _terms(stop):
     return [nodes[k] for k in sorted(nodes)]
 
 
-def _values(terms, columns, size):
+def _variables(terms):
+    return {e.args[0] for e in terms if e.op == "var"}
+
+
+def _probes(stops, conditions):
+    """Keep the original count search first, then cross each count with one test."""
+    counts = {}
+    for stop in stops:
+        conditional = stop.op == "if"
+        if conditional:
+            # range(count if fits else 0) also needs the count *before* the test.
+            _, yes, no = stop.args
+            if no.op == "num" and no.args[0] == 0:
+                stop = yes
+            elif yes.op == "num" and yes.args[0] == 0:
+                stop = no
+            else:
+                continue
+        terms = _terms(stop)
+        if not conditional:
+            yield stop, terms
+        if names := _variables(terms):
+            counts[stop] = names
+
+    if not counts:
+        return
+    for test in conditions:
+        left, right = test.args
+        if (left in counts and right.op == "num") or (right in counts and left.op == "num"):
+            # A range exit already depends only on its count.
+            continue
+        terms = _terms(test, comparison=True)
+        names = _variables(terms)
+        for count in terms:
+            # Require the exact interned expression, not just a shared slider.
+            if count in counts and names - counts[count]:
+                yield count, terms
+
+
+def _values(terms, columns, size, count):
     """Evaluate the same operators on a separate tracer, preserving the active trace."""
     tracer = Tracer(size)
     rebuilt = {}
@@ -55,7 +96,9 @@ def _values(terms, columns, size):
             args = (rebuilt[a.uid] if isinstance(a, Expr) else a for a in node.args)
             item = tracer.make(node.op, *args, kind=node.kind)
         rebuilt[node.uid] = item
-    return tracer.vals(rebuilt[terms[-1].uid])
+    # The second column records the condition's outcome. For a count-only
+    # probe it repeats the first and gives exactly the old partition.
+    return np.column_stack((tracer.vals(rebuilt[count.uid]), tracer.vals(rebuilt[terms[-1].uid])))
 
 
 def _grid(parameters, budget):
@@ -104,11 +147,10 @@ class Repeats:
 
     def examples(self, tracer, parameters):
         defaults = {p["id"]: p["default"] for p in parameters}
-        extra = []
+        extra, added = [], set()
         remaining = _GRID_LIMIT
-        for stop in self.stops.values():
-            terms = _terms(stop)
-            names = {e.args[0] for e in terms if e.op == "var"}
+        for stop, terms in _probes(self.stops.values(), tracer.comparisons.values()):
+            names = _variables(terms)
             axes = [p for p in parameters if p["id"] in names]
             if not names or len(axes) != len(names):
                 continue
@@ -117,17 +159,22 @@ class Repeats:
                 continue
             total, rows = grid
             remaining -= total
-            seen = set(tracer.vals(stop))
+            seen = set(zip(tracer.vals(stop), tracer.vals(terms[-1]), strict=True))
             keys = [p["id"] for p in axes]
             while batch := list(itertools.islice(rows, _BATCH)):
                 columns = dict(zip(keys, zip(*batch, strict=True), strict=True))
-                values = _values(terms, columns, len(batch))
-                levels, indices = np.unique(values, return_index=True)
-                for level, i in zip(levels, indices, strict=True):
-                    if level in seen or not 0 <= level <= 400 or level % 1:
+                values = _values(terms, columns, len(batch), stop)
+                levels, indices = np.unique(values, axis=0, return_index=True)
+                for (level, outcome), i in zip(levels, indices, strict=True):
+                    if (level, outcome) in seen or not 0 <= level <= 400 or level % 1:
                         continue
-                    seen.add(level)
-                    extra.append({**defaults, **dict(zip(keys, batch[i], strict=True))})
+                    seen.add((level, outcome))
+                    sampled = dict(zip(keys, batch[i], strict=True))
+                    changes = tuple((k, v) for k, v in sampled.items() if defaults[k] != v)
+                    if terms[-1] is not stop and changes in added:
+                        continue
+                    added.add(changes)
+                    extra.append({**defaults, **sampled})
                     if len(extra) >= _MAX_ROWS:
                         return extra
         return extra
