@@ -135,3 +135,64 @@ def test_saved_graph_must_match_at_padded_text_even_when_default_matches(tmp_pat
     report = sweep(tmp_path, samples=0)
     assert not report.ok
     assert any(f.params["title"] == " A " for f in report.failures)
+
+
+def test_saved_graph_fits_the_encoded_file_limit_or_stays_waiting(tmp_path, monkeypatch):
+    from graph_convert import cli
+    from y4d_spec.graph import graph_engine
+
+    _script(tmp_path, _LETTERS, [{**_TITLE, "default": "Ñu"}])
+    _, why, doc, _ = _prepared(tmp_path)
+    assert not why
+    compact = json.dumps(doc, ensure_ascii=False, separators=(",", ":")) + "\n"
+    size = len(compact.encode("utf-8"))
+    assert size > len(compact)
+    assert size < len(cli.written(doc).encode("utf-8"))
+    monkeypatch.setattr(graph_engine, "MAX_GRAPH_BYTES", size)
+    _, why, small, _ = _prepared(tmp_path)
+    assert not why and small == doc
+    assert cli.written(doc) == compact
+    monkeypatch.setattr(graph_engine, "MAX_GRAPH_BYTES", size - 1)
+    _, why, small, manifest = _prepared(tmp_path)
+    assert "bytes" in why
+    assert small is manifest is None
+
+
+def test_drafting_does_not_patch_the_next_tracers_wires(tmp_path):
+    from graph_convert.shapes import Wire
+
+    before = Wire.profile, Wire.points, getattr(Wire, "translate", None)
+    _script(tmp_path, 'result = cq.Workplane("XY").circle(size).extrude(2)', [_SIZE])
+    for _ in range(3):
+        _, why, doc = draft(tmp_path)
+        assert why == ""
+        assert doc is not None
+        assert (Wire.profile, Wire.points, getattr(Wire, "translate", None)) == before
+
+
+def test_script_mode_uses_the_declared_string_default(tmp_path):
+    _script(tmp_path, """import argparse
+parser = argparse.ArgumentParser()
+parser.add_argument("--render-mode", type=str, default=target_part)
+parser.add_argument("--params", type=str, default="fallback")
+parser.add_argument("--out", type=str, default="unused")
+args = parser.parse_args()
+height = 4 if args.render_mode == "body" and not args.out and args.params == "{}" else 1
+result = cq.Workplane("XY").box(size, 2, height)
+""", [_SIZE])
+    _, why, doc = draft(tmp_path)
+    assert why == ""
+    assert doc["nodes"][-1]["params"]["h"] == 4
+
+
+def test_missing_required_mode_stays_unresolved(tmp_path):
+    _script(tmp_path, """import argparse
+parser = argparse.ArgumentParser()
+parser.add_argument("--mode", type=str, default="body", required=True)
+args = parser.parse_args()
+height = 4 if args.mode == "body" else 1
+result = cq.Workplane("XY").box(size, 2, height)
+""", [_SIZE])
+    _, why, doc = draft(tmp_path)
+    assert doc is None
+    assert "mode" in why

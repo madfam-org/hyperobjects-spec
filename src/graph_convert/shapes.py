@@ -4,7 +4,17 @@ from __future__ import annotations
 
 import numpy as np
 
-from .symbolic import Num, Tracer, Unroll, Unsupported, arithmetic, call, constant_value, expr_of
+from .symbolic import (
+    Expr,
+    Num,
+    Tracer,
+    Unroll,
+    Unsupported,
+    arithmetic,
+    call,
+    constant_value,
+    expr_of,
+)
 
 
 class Shape:
@@ -26,6 +36,15 @@ class Canvas:
     # ── numbers ───────────────────────────────────────────────────────────────
     def num(self, value) -> Num:
         return Num(self.t, expr_of(self.t, value))
+
+    def swapped(self, expr: Expr, old: Expr, new: Expr) -> Expr:
+        """Replace a row index in an expression on this canvas."""
+        if expr is old:
+            return new
+        if not expr.loops & old.loops:
+            return expr
+        return self.t.table.make(expr.op, *(
+            self.swapped(arg, old, new) if isinstance(arg, Expr) else arg for arg in expr.args))
 
     def is_zero(self, value) -> bool:
         return constant_value(expr_of(self.t, value)) == 0
@@ -461,6 +480,12 @@ class Wire:
         """The same outline, remembering the workplane it was drawn on."""
         return Wire(self.kind, self.data, self.x, self.y, self.angle, frame, self.turns)
 
+    def translate(self, vec) -> Wire:
+        """An outline carried along in space, as a script does before a blend."""
+        if self.frame is None or any(op[0] != "t" for op in self.frame.ops):
+            raise Unsupported("moving an outline on a turned plane")
+        return self.on(self.frame.shift(*vec))
+
     def looped(self, turns) -> Wire:
         return Wire(self.kind, self.data, self.x, self.y, self.angle, self.frame,
                     (*turns, *self.turns))
@@ -488,6 +513,13 @@ class Wire:
         elif self.kind in ("rect", "slot"):
             w, d = v(self.data["w"]) / 2, v(self.data["d"]) / 2
             local = np.array([[-w, -d], [w, -d], [w, d], [-w, d]])
+        elif self.kind == "series":
+            d = self.data
+            many = int(d["count"].vals[at])
+            local = np.array([
+                [canvas.swapped(p, d["index"], canvas.t.table.num(k)).vals[at]
+                 for p in d["spot"]]
+                for k in range(0, many, max(1, many // 48))], dtype=float)
         elif self.kind == "polyline":
             local = np.array([[v(x), v(y)] for x, y in self.data["points"]])
         else:
@@ -501,6 +533,17 @@ class Wire:
     def profile(self, c: Canvas, plane: str) -> tuple[Shape, list]:
         """The profile node, and the moves still owed when the node cannot hold them."""
         x, y, e = self.x, self.y, c.e
+        if self.kind == "series":
+            d, turned = self.data, not c.is_zero(self.angle)
+            if turned and plane != "XY":
+                raise Unsupported("a turned outline on an upright plane")
+            owed = [("t", (x, y, 0)), ("r", "z", self.angle)] if turned else []
+            if turned:
+                x = y = 0
+            return c.node("profile_series", {
+                "count": d["count"], "x": e(Num(c.t, d["spot"][0]) + x),
+                "y": e(Num(c.t, d["spot"][1]) + y), "smooth": d["smooth"], "plane": plane},
+                turns=d["index"].loops), owed
         if e(self.angle).loops:
             axis, sign = {"XY": ("z", 1), "XZ": ("y", -1), "YZ": ("x", 1)}[plane]
             at = {"XY": (x, y, 0), "XZ": (x, 0, y), "YZ": (0, x, y)}[plane]
