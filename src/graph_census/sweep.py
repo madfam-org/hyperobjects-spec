@@ -43,6 +43,8 @@ from y4d_spec.constraint_dialect import broken_constraints, constraint_dialect_n
 GRAPH_SUFFIX = ".graph.json"
 #: Relative tolerance on exact quantities: float noise, not a design tolerance.
 EXACT_TOL = 1e-6
+#: The fallback for failed Boolean subtraction only covers floating-point noise.
+BOUNDARY_ROUNDOFF = 1e-12
 #: Facet counts for an OpenSCAD oracle.
 COARSE, FINE = 64, 128
 
@@ -171,6 +173,9 @@ def compare_solids(script_side, graph_side) -> tuple[float, list[str]]:
         "bounding box": max(abs(getattr(a, k) - getattr(b, k)) for k in
                             ("xmin", "xmax", "ymin", "ymax", "zmin", "zmax")) / size,
     }
+    invalid = [name for name, gap in gaps.items() if not math.isfinite(gap)]
+    if invalid:
+        return 0.0, [f"non-finite {name}" for name in invalid]
     problems = [f"{name} differs by {gap:.2e}" for name, gap in gaps.items() if gap > EXACT_TOL]
     na, nb = len(script_side.Solids()), len(graph_side.Solids())
     if na != nb:
@@ -178,13 +183,16 @@ def compare_solids(script_side, graph_side) -> tuple[float, list[str]]:
     if not problems:
         only = sum(abs(x.cut(y).Volume()) for x, y in
                    ((script_side, graph_side), (graph_side, script_side)))
+        if not math.isfinite(only):
+            return max(gaps.values()), ["non-finite one-sided volume"]
         gaps["one-sided volume"] = only / max(abs(va), 1e-9)
         if gaps["one-sided volume"] > EXACT_TOL:
             # Two equal solids 1e-13 apart can defeat the kernel's subtraction, which then
-            # returns a whole body. If every face, edge and corner has its equal on the
-            # other side, the boundary is the same and so is the solid.
+            # returns a whole body. Use a tighter limit for matching boundaries.
+            # A shift tiny against the diagonal can still move a thin plate by a
+            # significant fraction of its thickness.
             apart = _unmatched(script_side, graph_side) / size
-            if apart > EXACT_TOL:
+            if apart > BOUNDARY_ROUNDOFF:
                 problems.append(f"{only:.4g} mm3 belongs to one side only")
             else:
                 gaps["one-sided volume"] = apart
@@ -203,7 +211,7 @@ def _unmatched(a, b) -> float:
                            (lambda s: s.Vertices(), lambda _: 0.0)):
         ours, theirs = (np.array([[measure(p), *p.Center().toTuple()] for p in parts(s)])
                         for s in (a, b))
-        if len(ours) != len(theirs):
+        if len(ours) != len(theirs) or not np.isfinite(ours).all() or not np.isfinite(theirs).all():
             return math.inf
         if not len(ours):
             continue

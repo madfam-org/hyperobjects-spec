@@ -347,6 +347,46 @@ def test_sweep_rejects_invalid_counts(tmp_path, option):
     assert error.value.code == 2
 
 
+@pytest.mark.geometry
+def test_thin_plate_shift_cannot_be_excused_as_boundary_roundoff():
+    import cadquery as cq
+
+    from graph_census.sweep import compare_solids
+
+    plate = cq.Workplane("XY").box(100, 100, 1).val()
+    moved = plate.translate((0, 0, 0.00005))
+    gap, problems = compare_solids(plate, moved)
+    assert gap == pytest.approx(0.0001)
+    assert any("belongs to one side only" in reason for reason in problems)
+
+
+@pytest.mark.geometry
+def test_whole_body_subtraction_artifact_allows_only_roundoff(monkeypatch):
+    import cadquery as cq
+
+    from graph_census.sweep import compare_solids
+
+    plate = cq.Workplane("XY").box(100, 100, 1).val()
+    monkeypatch.setattr(cq.Shape, "cut", lambda shape, other: shape)
+    gap, problems = compare_solids(plate, plate.translate((0, 0, 1e-13)))
+    assert gap < 1e-12 and not problems
+
+
+@pytest.mark.geometry
+def test_invalid_boolean_volume_fails_a_sweep(monkeypatch):
+    import cadquery as cq
+
+    from graph_census.sweep import compare_solids
+
+    class InvalidCut:
+        def Volume(self):
+            return float("nan")
+
+    plate = cq.Workplane("XY").box(100, 100, 1).val()
+    monkeypatch.setattr(cq.Shape, "cut", lambda shape, other: InvalidCut())
+    assert compare_solids(plate, plate)[1]
+
+
 def test_the_same_plate_is_the_same_everywhere(tmp_path):
     pytest.importorskip("cadquery")
     report = sweep(commons(tmp_path), samples=3)
