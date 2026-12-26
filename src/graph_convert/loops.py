@@ -13,6 +13,7 @@ import zlib
 
 import numpy as np
 
+from .choices import negated
 from .shapes import Canvas, Shape
 from .symbolic import Expr, Num, Tracer, Unroll, arithmetic, call, constant_value, expr_of, negative
 
@@ -27,20 +28,57 @@ class Each:
         self.count, self.index, self.value = count, index, value
 
 
+class When:
+    """One value that is only there where ``condition`` holds. ``site`` is what decided it."""
+
+    def __init__(self, condition: Expr, site, value):
+        self.condition, self.site, self.value = condition, site, value
+
+
 def unfolded(items):
-    """(value, the loops it stands in from the outermost) for each item of a list."""
+    """(value, what it stands in from the outermost) for each item of a list.
+
+    That is a tuple of ``(count, counter)`` for each loop, and of ``(condition, site)`` with
+    the site a whole number for each branch.
+    """
     for item in items.items if isinstance(items, Many) else items:
         turns = []
-        while isinstance(item, Each):
-            turns.append((item.count, item.index))
+        while isinstance(item, (Each, When)):
+            turns.append((item.count, item.index) if isinstance(item, Each)
+                         else (item.condition, item.site))
             item = item.value
         yield item, tuple(turns)
 
 
+def is_loop(turn) -> bool:
+    return isinstance(turn[1], Expr)
+
+
 def folded(value, turns):
-    for count, index in reversed(turns):
-        value = Each(count, index, value)
+    for turn in reversed(turns):
+        value = Each(*turn, value) if is_loop(turn) else When(*turn, value)
     return value
+
+
+def unrolled(turns):
+    """The error that asks for these loops and branches to be followed one by one."""
+    return Unroll((name for turn in turns if is_loop(turn) for name in turn[1].loops),
+                  (turn[1] for turn in turns if not is_loop(turn)))
+
+
+def either_list(condition, site, yes, no):
+    """One list for both sides of a branch: what they share, then what each has besides."""
+    a = yes.items if isinstance(yes, Many) else yes
+    b = no.items if isinstance(no, Many) else no
+    same = 0
+    while same < min(len(a), len(b)) and a[same] is b[same]:
+        same += 1
+    out = list(a[:same])
+    if len(a) > same:
+        out += [When(condition.e, site, v) for v in a[same:]]
+    if len(b) > same:
+        out += [When(negated(condition.t, condition).e, site, v) for v in b[same:]]
+    return Many(out) if len(out) > same or isinstance(yes, Many) else out
 
 
 class Many:
@@ -71,7 +109,45 @@ class Many:
         return self
 
     def _unroll(self, *_, **__):
-        raise Unroll(name for _, turns in unfolded(self) for _, i in turns for name in i.loops)
+        raise unrolled([turn for _, turns in unfolded(self) for turn in turns])
+
+    def length(self, tracer):
+        """How many items there are, as a formula."""
+        total, table = 0, tracer.table
+        for _, turns in unfolded(self):
+            size = table.num(1)
+            for turn in reversed(turns):
+                if is_loop(turn):
+                    if size.loops & turn[1].loops:
+                        self._unroll()
+                    many = Num(tracer, turn[0])
+                    if (turn[0].vals < 0).any():
+                        many = call(tracer, "max", many, 0)
+                    size = expr_of(tracer, arithmetic(tracer, "*", many, Num(tracer, size)))
+                else:
+                    size = table.make("if", turn[0], size, table.num(0))
+            total = arithmetic(tracer, "+", total, Num(tracer, size))
+        return total
+
+    def truth(self, tracer):
+        """Whether there is any item at all: a formula where that depends on a setting."""
+        some = None
+        for _, turns in unfolded(self):
+            here, never = None, False
+            for at, sure in turns:
+                if isinstance(sure, Expr):
+                    at = tracer.table.make(">=", at, tracer.table.num(1))
+                if at.loops:
+                    self._unroll()
+                never = never or tracer.certain(at) is False
+                if tracer.certain(at) is None:
+                    here = at if here is None else tracer.table.make("&&", here, at)
+            if never:
+                continue
+            if here is None:
+                return True
+            some = here if some is None else tracer.table.make("||", some, here)
+        return False if some is None else Num(tracer, some)
 
     __iter__ = __len__ = __getitem__ = __contains__ = __bool__ = __eq__ = _unroll
     __hash__ = None
@@ -140,7 +216,7 @@ def copied(value):
 class Step:
     """One pass through a loop's body, for a single value."""
 
-    whole = False
+    whole, condition = False, None
 
     def __init__(self, value):
         self.value = value
@@ -162,7 +238,7 @@ class WholeStep(Step):
 
     def __init__(self, loops, site, turns, value, running, known=None):
         super().__init__(value)
-        self.l, self.site, self.turns, self.running = loops, site, turns, running
+        self.l, self.site, self.turns, self.running = loops, site, turns, running or ()
         #: How each running total grows, once the first pass has shown it.
         self.known, self.markers = known, {}
         self.grown: dict = {}
@@ -215,6 +291,8 @@ class WholeStep(Step):
         before, after = self.kept["before"], self.kept["after"]
         for name, marker in self.markers.items():
             self.grown[name] = self._growth(marker, after.get(name))
+        for name in self.running:
+            self._handed_on(before.get(name), after.get(name))
         if self.again:
             joined = before
         else:
@@ -224,6 +302,23 @@ class WholeStep(Step):
         self.kept["joined"] = joined
         for count, _ in self.turns:
             t.mask = t.mask | (self.outer & (count.vals < 1))
+
+    def _handed_on(self, a, b):
+        """A point, a list or a table that the next pass reads must not have changed."""
+        cq = self.l.cq
+        if isinstance(a, (*_NUMBERS, cq.Workplane, cq.Solid, Leftover, type(None))):
+            return
+        if isinstance(a, (list, tuple, dict)) and type(a) is type(b) and len(a) == len(b):
+            pairs = zip(a.values(), b.values(), strict=True) if isinstance(a, dict) \
+                else zip(a, b, strict=True)
+            if all(p is q or (isinstance(p, _NUMBERS) and isinstance(q, _NUMBERS) and expr_of(
+                    self.l.t, p) is expr_of(self.l.t, q)) for p, q in pairs):
+                return
+        if isinstance(a, Many) and isinstance(b, Many) and len(a.items) == len(b.items) \
+                and all(p is q for p, q in zip(a.items, b.items, strict=True)):
+            return
+        if a is not b and not (isinstance(a, str) and a == b):
+            self.fail()
 
     def _growth(self, marker, last):
         """What a running total gains each time round, or None when it is set afresh."""
@@ -269,13 +364,16 @@ class WholeStep(Step):
                 self.fail()
             if len(new) == len(old):
                 return a
-            if self.may_be_empty() or any(self._marked(_loops_of(v)) for v in new[len(old):]):
+            if any(self._marked(_loops_of(v)) for v in new[len(old):]):
                 self.fail()
             return Many([*old, *(folded(v, self.turns) for v in new[len(old):])])
-        if isinstance(b, own.cq.Workplane) and (a is None or isinstance(a, own.cq.Workplane)):
-            return self._workplane(a, b)
-        if isinstance(b, own.cq.Solid) and (a is None or isinstance(a, own.cq.Solid)):
-            return own.cq.Solid(self._shape(a and a.shape, b.shape))
+        try:
+            if isinstance(b, own.cq.Workplane) and (a is None or isinstance(a, own.cq.Workplane)):
+                return self._workplane(a, b)
+            if isinstance(b, own.cq.Solid) and (a is None or isinstance(a, own.cq.Solid)):
+                return own.cq.Solid(self._shape(a and a.shape, b.shape))
+        except Unroll:  # which only matters if the script goes on to use it
+            return Leftover(self.counters)
         if type(a) is type(b) and isinstance(a, tuple) and len(a) == len(b):
             return tuple(self._join(name, p, q) for p, q in zip(a, b, strict=True))
         if type(a) is type(b) and isinstance(a, (str, bool)) and a == b:
@@ -295,7 +393,7 @@ class WholeStep(Step):
                                               zip(a.wires, b.wires, strict=False)):
             self.fail()
         if fresh:
-            if a.solid is not b.solid or self.may_be_empty():
+            if a.solid is not b.solid:
                 self.fail()
             out = a._next()
             out.wires = [*a.wires, *(w.looped(self.turns) for w in fresh)]
@@ -306,10 +404,9 @@ class WholeStep(Step):
             return self._framed(a._next()._hold(self._shape(a.stack[0], b.stack[0])), a, b)
         if len(b.stack) > len(a.stack) and all(p is q for p, q in
                                                zip(a.stack, b.stack, strict=False)):
-            if self.may_be_empty():
-                self.fail()
             out = a._next()
-            out.stack = [*a.stack, *(self.repeated(s) for s in b.stack[len(a.stack):])]
+            out.stack = [*a.stack, *(self._sometimes(self.repeated(s))
+                                     for s in b.stack[len(a.stack):])]
             out.solid = out.stack[0]
             return self._framed(out, a, b)
         return self.fail()
@@ -332,16 +429,24 @@ class WholeStep(Step):
     def _shape(self, a, b):
         own = self.l
         joined = self._peel(a, b)
+        if a is None:
+            return self._sometimes(joined)
         if joined is not a and self.may_be_empty():
-            if a is None:
-                self.fail()
-            some = None
-            for count, _ in self.turns:
-                if (count.vals[self.outer] < 1).any():
-                    one = own.t.table.make(">=", count, own.t.table.num(1))
-                    some = one if some is None else own.t.table.make("&&", some, one)
-            joined = own.c.node("select", {"when": some}, {"if_true": joined, "if_false": a})
+            joined = own.c.node("select", {"when": self._some()},
+                                {"if_true": joined, "if_false": a})
         return joined
+
+    def _some(self) -> Expr:
+        """That there is a first pass at all."""
+        some, table = None, self.l.t.table
+        for count, _ in self.turns:
+            if (count.vals[self.outer] < 1).any():
+                one = table.make(">=", count, table.num(1))
+                some = one if some is None else table.make("&&", some, one)
+        return some
+
+    def _sometimes(self, shape):
+        return self.l.c.maybe(shape, self._some()) if self.may_be_empty() else shape
 
     def _peel(self, a, b):
         own = self.l
@@ -409,13 +514,24 @@ class Loops:
     def spread(self, site, count) -> list:
         """The counters 0, 1, 2 … as (value, the loops it stands in)."""
         found = self.counted(site, count)
+        if found is None and isinstance(count, Num) and not count.e.loops \
+                and site not in self.t.unjoined:
+            values = count.e.vals[self.t.mask]
+            if values.min() < values.max() <= 40:
+                table = self.t.table
+                return [(i, () if i < values.min() else (
+                    (table.make(">", count.e, table.num(i)), site),))
+                        for i in range(int(values.max()))]
         if found is None:
             steps = count.concrete() if isinstance(count, Num) else int(count)
             return [(i, ()) for i in range(steps)]
         return [(Num(self.t, found[1]), (found,))]
 
     def steps(self, site, items, running=()):
-        """The passes a ``for`` makes over ``items``, whole ones wherever that is possible."""
+        """The passes a ``for`` makes over ``items``, whole ones wherever that is possible.
+
+        ``running`` names its running totals; None means a list, whose length has to be known.
+        """
         if isinstance(items, Range):
             found = self.counted(site, items.count())
             if found is not None:
@@ -423,18 +539,83 @@ class Loops:
                     self.t, "*", Num(self.t, found[1]), items.step))
                 yield from self._whole(site, (found,), value, running)
                 return
-            items = items.plain()
+            yield from self._apart(site, items) if running is not None else map(
+                Step, items.plain())
+            return
         if isinstance(items, Many):
             for value, turns in unfolded(items):
                 if not turns:
                     yield Step(value)
                     continue
-                if site in self.t.unrolled:
-                    raise Unroll(name for _, i in turns for name in i.loops)
-                yield from self._whole(site, turns, value, running)
+                loops = [turn for turn in turns if is_loop(turn)]
+                if loops and (site in self.t.unrolled or len(loops) < len(turns)):
+                    raise unrolled(turns)
+                if loops:
+                    yield from self._whole(site, turns, value, running)
+                    continue
+                test = self.all_of(turns)
+                if self.t.certain(test.e) is False:
+                    continue
+                if self.t.certain(test.e) or site in self.t.unjoined:
+                    if test:
+                        yield Step(value)
+                    continue
+                yield self.perhaps(site, test, value)
             return
         for item in items:
             yield Step(item)
+
+    def all_of(self, turns) -> Num:
+        """That every one of the branches an item stands in was taken."""
+        out = None
+        for when, _ in turns:
+            out = when if out is None else self.t.table.make("&&", out, when)
+        return Num(self.t, out)
+
+    def only(self, site, test, make):
+        """One item of a filtered list, or none: a list of what there is."""
+        test = test()
+        if isinstance(test, Many):
+            test = test.truth(self.t)
+        if not isinstance(test, Num) or site in self.t.unjoined \
+                or self.t.certain(test.e) is not None:
+            return [make()] if test else []
+        outer = self.t.mask
+        self.t.mask = outer & (test.e.vals != 0)
+        made = make()
+        self.t.mask = self.t.mask | (outer & (test.e.vals == 0))
+        return [When(test.e, site, made)]
+
+    def numbered(self, items, start=0):
+        """``enumerate``: an item's place is the number of items there are before it."""
+        if not isinstance(items, Many):
+            return enumerate(items, start)
+        out, place = [], start
+        for item in items.items:
+            value, turns = next(unfolded([item]))
+            if any(is_loop(turn) for turn in turns):
+                items._unroll()
+            out.append(folded((place, value), turns))
+            place = place + Many([item]).length(self.t)
+        return Many(out)
+
+    def _apart(self, site, items: Range):
+        """One pass after another. Those that only some settings reach are joined in."""
+        count = expr_of(self.t, items.count())
+        values = count.vals[self.t.mask]
+        if count.loops or site in self.t.unjoined or not len(values) \
+                or values.max() == values.min() or values.max() > 40:
+            yield from map(Step, items.plain())
+            return
+        for at in range(int(values.max())):
+            value = arithmetic(self.t, "+", items.start, arithmetic(self.t, "*", at, items.step))
+            known = constant_value(expr_of(self.t, value))
+            value = value if known is None else int(known)
+            if at < values.min():
+                yield Step(value)
+            else:
+                yield self.perhaps(site, Num(self.t, self.t.table.make(
+                    ">", count, self.t.table.num(at))), value)
 
     def _whole(self, site, turns, value, running):
         step = WholeStep(self, site, turns, value, running)
@@ -447,20 +628,19 @@ class Loops:
         return items.plain() if isinstance(items, Range) else items
 
     def listed(self, site, items, make, nested):
-        """A list comprehension. ``make`` gives a list of none or one for each value."""
+        """A list comprehension. ``make`` gives a list of what each value adds."""
         out, many = [], False
-        for step in self.steps(site, items):
-            made = make(step.value)
+        for step in self.steps(site, items, running=None):
+            made = [x for part in make(step.value) for x in part]
             if nested:
-                made = [x for part in made for x in
-                        (part.items if isinstance(part, Many) else part)]
-            many = many or any(isinstance(x, Each) for x in made)
+                made = [folded(x, turns) for part, turns in unfolded(made)
+                        for x in (part.items if isinstance(part, Many) else part)]
             step.leave()
             if step.whole:
-                if step.may_be_empty():
-                    step.fail()
-                many = True
                 made = [folded(x, step.turns) for x in made]
+            elif step.condition is not None:
+                made = [When(step.condition, site, x) for x in made]
+            many = many or any(isinstance(x, (Each, When)) for x in made)
             out += made
         return Many(out) if many else out
 
@@ -579,7 +759,7 @@ class Loops:
             if spin is not None or not fixed(sizes):
                 stop()
             return c.node(shape.type, p, {"shape": inner}), None, at
-        if shape.type in ("union", "cut", "intersect", "select"):
+        if shape.type in ("union", "group", "cut", "intersect", "select"):
             if shape.type == "select" and not fixed([p["when"]]):
                 stop()
             names = list(shape.inputs)
@@ -672,14 +852,22 @@ class Loops:
     def repeat(self, shape: Shape, count: Expr, i: Expr) -> Shape:  # noqa: C901
         """``shape`` once for every ``i``, joined."""
         c = self.c
+        if (count.vals[self.t.mask] < 1).any():
+            some = self.t.table.make(">=", count, self.t.table.num(1))
+            outer, self.t.mask = self.t.mask, self.t.mask & (some.vals != 0)
+            made = self.repeat(shape, count, i)
+            self.t.mask = outer
+            return c.maybe(made, some)
         if not shape.loops & i.loops:
             return shape
-        if shape.type == "union":
+        if shape.type == "maybe" and not shape.params["when"].loops & i.loops:
+            return c.maybe(self.repeat(shape.inputs["shape"], count, i), shape.params["when"])
+        if shape.type in ("union", "group"):
             a, b = shape.inputs["a"], shape.inputs["b"]
             try:
                 placed = self.place(shape, i)
             except Unroll:
-                return c.node("union", {}, {"a": self.repeat(a, count, i),
+                return c.node(shape.type, {}, {"a": self.repeat(a, count, i),
                                             "b": self.repeat(b, count, i)})
         else:
             placed = self.place(shape, i)
@@ -711,6 +899,36 @@ class Loops:
         placed = {k: v.e for k, v in zip("xyz", moving, strict=True)}
         return c.translate(c.node("repeat", {"count": count, **placed, "angle": angle.e,
                                              "axis": axis}, {"shape": inner}, i.loops), *still)
+
+    def apart(self, shape: Shape, count: Expr, i: Expr) -> Shape:
+        """``shape`` once for every ``i``, each a body of its own."""
+        made = self.repeat(shape, count, i)
+        return self._unjoined(made, i) if shape.loops & i.loops else made
+
+    def _unjoined(self, shape: Shape, i: Expr) -> Shape:
+        p, inner = shape.params, dict(shape.inputs)
+        if shape.type in ("translate", "rotate", "maybe"):
+            return self.c.node(shape.type, p, {"shape": self._unjoined(inner["shape"], i)},
+                               shape.turns)
+        if shape.type == "group":
+            return self.c.node("group", {}, {k: self._unjoined(v, i) for k, v in inner.items()})
+        if shape.type == "union":  # its two halves went their own ways
+            raise Unroll(i.loops)
+        if i.loops != shape.turns:
+            return shape
+        still, turn = self.c.e(0), Num(self.t, i)
+        if shape.type == "repeat":
+            placed = p
+        elif shape.type == "pattern_linear":
+            placed = {**{k: (turn * Num(self.t, p[f"d{k}"])).e for k in "xyz"}, "angle": still,
+                      "axis": "z"}
+        elif shape.type == "pattern_polar":
+            placed = {**dict.fromkeys("xyz", still),
+                      "angle": (turn * Num(self.t, p["angle"])).e, "axis": "z"}
+        else:
+            return shape
+        return self.c.node("repeat", {**placed, "count": p["count"], "joined": False}, inner,
+                           shape.turns)
 
     def _rounded(self, inner, spin, angle, i):
         """The thing as it stands before it goes round, or None when it does not go round."""
@@ -747,4 +965,5 @@ def _constant_in(expr):
         yield from _constant_in(expr.args[0])
 
 
-__all__ = ["Each", "Leftover", "Loops", "Many", "Range", "copied", "unfolded"]
+__all__ = ["Each", "Leftover", "Loops", "Many", "Range", "When", "copied", "either_list",
+           "is_loop", "unfolded", "unrolled"]

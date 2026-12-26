@@ -28,6 +28,7 @@ STL also has to pass the keystone's mesh bar wherever its script's STL does.
 from __future__ import annotations
 
 import json
+import math
 import os
 import random
 import subprocess
@@ -179,11 +180,41 @@ def compare_solids(script_side, graph_side) -> tuple[float, list[str]]:
                    ((script_side, graph_side), (graph_side, script_side)))
         gaps["one-sided volume"] = only / max(abs(va), 1e-9)
         if gaps["one-sided volume"] > EXACT_TOL:
-            problems.append(f"{only:.4g} mm3 belongs to one side only")
+            # Two equal solids 1e-13 apart can defeat the kernel's subtraction, which then
+            # returns a whole body. If every face, edge and corner has its equal on the
+            # other side, the boundary is the same and so is the solid.
+            apart = _unmatched(script_side, graph_side) / size
+            if apart > EXACT_TOL:
+                problems.append(f"{only:.4g} mm3 belongs to one side only")
+            else:
+                gaps["one-sided volume"] = apart
     return max(gaps.values()), problems
 
 
 # ── An OpenSCAD oracle ────────────────────────────────────────────────────────
+
+def _unmatched(a, b) -> float:
+    """How far the worst face, edge or corner of ``a`` is from the one of ``b`` most like it."""
+    import numpy as np
+
+    worst = 0.0
+    for parts, measure in ((lambda s: s.Faces(), lambda f: math.sqrt(abs(f.Area()))),
+                           (lambda s: s.Edges(), lambda e: e.Length()),
+                           (lambda s: s.Vertices(), lambda _: 0.0)):
+        ours, theirs = (np.array([[measure(p), *p.Center().toTuple()] for p in parts(s)])
+                        for s in (a, b))
+        if len(ours) != len(theirs):
+            return math.inf
+        if not len(ours):
+            continue
+        left = np.ones(len(theirs), bool)
+        for row in ours:
+            gaps = np.where(left, np.abs(theirs - row).max(axis=1), np.inf)
+            best = int(gaps.argmin())
+            left[best] = False
+            worst = max(worst, float(gaps[best]))
+    return worst
+
 
 def _openscad(source: Path, values: dict, render_mode: int, out: Path, libraries: list[Path]):
     """The mesh OpenSCAD makes of ``source``."""

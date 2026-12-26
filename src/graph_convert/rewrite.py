@@ -26,7 +26,7 @@ def _lambda(body):
 
 
 def _ends(body):
-    return bool(body) and isinstance(body[-1], (ast.Return, ast.Raise, ast.Continue))
+    return bool(body) and isinstance(body[-1], (ast.Return, ast.Raise, ast.Continue, ast.Break))
 
 
 def _changed(statements) -> set[str]:
@@ -61,17 +61,89 @@ def _escapes(statements, raising=True) -> bool:
     return False
 
 
-def _running(statements) -> list[str]:
-    """Names given a new value worked out from the old one: ``x += 1``, ``x = 2 * x``."""
-    names = set()
-    for node in (n for s in statements for n in ast.walk(s)):
-        if isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name):
-            names.add(node.target.id)
-        elif isinstance(node, ast.Assign):
-            bound = {n.id for t in node.targets for n in ast.walk(t) if isinstance(n, ast.Name)}
-            read = {n.id for n in ast.walk(node.value) if isinstance(n, ast.Name)}
-            names |= bound & read
-    return sorted(names)
+def _reads(node) -> set[str]:
+    """Names an expression reads. Growing a list, ``x.append(…)``, does not read it."""
+    if node is None:
+        return set()
+    own, names, grown = set(), set(), set()
+    for part in ast.walk(node):
+        if isinstance(part, ast.comprehension):
+            own |= {n.id for n in ast.walk(part.target) if isinstance(n, ast.Name)}
+        elif isinstance(part, ast.arg):
+            own.add(part.arg)
+        elif isinstance(part, ast.Call) and isinstance(part.func, ast.Attribute) \
+                and part.func.attr in ("append", "extend") \
+                and isinstance(part.func.value, ast.Name):
+            grown.add(id(part.func.value))
+    for part in ast.walk(node):
+        if isinstance(part, ast.Name) and isinstance(part.ctx, ast.Load) \
+                and id(part) not in grown:
+            names.add(part.id)
+    return names - own
+
+
+def _exposed(statements, bound: frozenset) -> tuple[set[str], frozenset | None]:
+    """(names read before the statements set them, names set by the end of them).
+
+    The second is None when the end is never reached.
+    """
+    seen: set[str] = set()
+
+    def read(*nodes):
+        for node in nodes:
+            seen.update(_reads(node) - bound)
+
+    def inside(body, known):
+        found, after = _exposed(body, known)
+        seen.update(found)
+        return after
+
+    for node in statements:
+        if isinstance(node, ast.If):
+            read(node.test)
+            ends = [inside(side, bound) for side in (node.body, node.orelse)]
+            ends = [end for end in ends if end is not None]
+            if not ends:
+                return seen, None
+            bound = frozenset.intersection(*ends)
+        elif isinstance(node, (ast.For, ast.While)):
+            read(getattr(node, "iter", None), getattr(node, "test", None))
+            target = _changed([ast.Assign([node.target], ast.Constant(None))]) \
+                if isinstance(node, ast.For) else set()
+            inside(node.body, bound | target)
+            inside(node.orelse, bound)
+        elif isinstance(node, ast.Try):
+            after = inside(node.body, bound)
+            for handler in node.handlers:
+                inside(handler.body, bound)
+            inside(node.orelse, after or bound)
+            inside(node.finalbody, bound)
+            if not node.handlers and after:
+                bound = after
+        elif isinstance(node, ast.With):
+            read(*(item.context_expr for item in node.items))
+            bound = inside(node.body, bound) or bound
+        elif isinstance(node, (ast.Return, ast.Raise, ast.Break, ast.Continue)):
+            read(*ast.iter_child_nodes(node))
+            return seen, None
+        elif isinstance(node, ast.FunctionDef):
+            own = {a.arg for a in ast.walk(node) if isinstance(a, ast.arg)}
+            inside(node.body, bound | own)
+            bound |= {node.name}
+        else:
+            read(node)
+            if isinstance(node, ast.AugAssign):
+                read(ast.Name(node.target.id, ast.Load())
+                     if isinstance(node.target, ast.Name) else node.target)
+            bound |= {n.id for n in ast.walk(node)
+                      if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+    return seen, bound
+
+
+def _running(target, statements) -> list[str]:
+    """Names one pass hands on to the next: set in a pass, and read before that."""
+    own = frozenset(_changed([ast.Assign([target], ast.Constant(None))]))
+    return sorted(_exposed(statements, own)[0] & _changed(statements))
 
 
 def _method(owner, name, *args):
@@ -143,18 +215,48 @@ class Rewriter(ast.NodeTransformer):
         return _call("__both__", *(_lambda(ast.Compare(a, [op], [b])) for a, op, b in
                                    zip(sides, node.ops, sides[1:], strict=False)))
 
+    # ── tables ────────────────────────────────────────────────────────────────
+    def visit_Subscript(self, node):  # noqa: N802
+        self.generic_visit(node)
+        if not isinstance(node.ctx, ast.Load) or isinstance(node.slice, ast.Tuple):
+            return node
+        at = node.slice
+        if isinstance(at, ast.Slice):
+            at = _call("__slice__", *(v or ast.Constant(None)
+                                      for v in (at.lower, at.upper, at.step)))
+        return _call("__item__", node.value, at)
+
+    def visit_Call(self, node):  # noqa: N802
+        self.generic_visit(node)
+        if isinstance(node.func, ast.Attribute) and node.func.attr == "get" \
+                and len(node.args) in (1, 2) and not node.keywords:
+            return _call("__get__", node.func.value, *node.args)
+        return node
+
     # ── branches ──────────────────────────────────────────────────────────────
     def visit_FunctionDef(self, node):  # noqa: N802
         outer, self.function = self.function, node.name
-        node.body = _tidy(node.body, loop=False)
+        node.body = _tidy(node.body, loop="")
         self.generic_visit(node)
         self.function = outer
         return node
 
     def visit_For(self, node):  # noqa: N802
-        node.body = _tidy(node.body, loop=True)
+        self.count += 1
+        going = f"going_on_{self.count}"
+        if node.orelse:  # it runs unless the loop was broken off
+            return self._for(node)
+        node.body, before = _tidy(node.body, loop=going), []
+        if any(isinstance(n, ast.Name) and n.id == going
+               for s in node.body for n in ast.walk(s)):
+            before = [ast.Assign([ast.Name(going, ast.Store())], ast.Constant(True))]
+            node.body = [ast.If(ast.Name(going, ast.Load()), node.body, [])]
+        made = self._for(node)
+        return [*before, made] if before else made
+
+    def _for(self, node):
         apart = bool(node.orelse) or _escapes(node.body, raising=False)
-        running = _running(node.body)
+        running = _running(node.target, node.body)
         names = sorted(_changed([ast.Assign([node.target], ast.Constant(None)), *node.body]))
         self.generic_visit(node)
         if apart:
@@ -177,8 +279,15 @@ class Rewriter(ast.NodeTransformer):
         out = node.elt
         for depth, part in enumerate(reversed(node.generators)):
             self.count += 1
-            made = ast.ListComp(out, [ast.comprehension(part.target, ast.List(
-                [ast.Name("__value__", ast.Load())], ast.Load()), part.ifs, 0)])
+            made = ast.List([out], ast.Load())
+            if part.ifs:
+                test = part.ifs[0] if len(part.ifs) == 1 else _call(
+                    "__both__", *map(_lambda, part.ifs))
+                made = _method("__loop__", "only", ast.Constant(self.count), _lambda(test),
+                               _lambda(out))
+                self.count += 1
+            made = ast.ListComp(made, [ast.comprehension(part.target, ast.List(
+                [ast.Name("__value__", ast.Load())], ast.Load()), [], 0)])
             make = ast.Lambda(ast.arguments([], [ast.arg("__value__")], None, [], [], None, []),
                               made)
             out = _method("__loop__", "listed", ast.Constant(self.count), part.iter, make,
@@ -216,18 +325,25 @@ class Rewriter(ast.NodeTransformer):
 
 
 def _tidy(body, loop):
-    """Put what follows ``if c: return x`` in its ``else``, so both sides end alike."""
+    """Put what follows ``if c: return x`` in its ``else``, so both sides end alike.
+
+    In a loop the same goes for ``continue`` and ``break``. ``loop`` names the flag that a
+    ``break`` turns off; the passes after it then do nothing.
+    """
     out = list(body)
     for at, statement in enumerate(out):
         if isinstance(statement, ast.If):
             leaves = _ends(statement.body) and not isinstance(statement.body[-1], ast.Raise)
-            if leaves and not statement.orelse and at + 1 < len(out):
-                skip = isinstance(statement.body[-1], ast.Continue)
-                if skip != loop:
+            stops = leaves and isinstance(statement.body[-1], ast.Break)
+            if leaves and (stops or (not statement.orelse and at + 1 < len(out))):
+                skip = stops or isinstance(statement.body[-1], ast.Continue)
+                if skip != bool(loop):
                     continue
-                statement.orelse = _tidy(out[at + 1:], loop)
+                statement.orelse = _tidy([*statement.orelse, *out[at + 1:]], loop)
                 if skip:
-                    statement.body[-1] = ast.Pass()
+                    statement.body[-1] = ast.Assign(
+                        [ast.Name(loop, ast.Store())], ast.Constant(False)) if stops \
+                        else ast.Pass()
                 statement.body = _tidy(statement.body, loop)
                 return out[:at + 1]
             statement.body = _tidy(statement.body, loop)

@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
-from .loops import Many, unfolded
+from .loops import Leftover, Many, is_loop, unfolded, unrolled
 from .shapes import Canvas, Frame, Shape, Wire, named_frame, nested
-from .symbolic import Num, Unroll, Unsupported, call, constant_value
+from .symbolic import Num, Unsupported, call, constant_value
 
 _FACES = {">Z": ((), 2, 1), "<Z": ((("r", "x", 180),), 2, 0),
           ">X": ((("p", "YZ"),), 0, 1), "<X": ((("r", "z", 180), ("p", "YZ")), 0, 0),
@@ -157,7 +157,7 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
         def makeCompound(shapes):  # noqa: N802
             shape = None
             for item, turns in unfolded(shapes):
-                shape = c.union(shape, _again(_shape(item), turns))
+                shape = c.group(shape, _again(_shape(item), turns, joined=False))
             if shape is None:
                 raise Unsupported("an empty compound")
             return Solid(shape)
@@ -240,16 +240,19 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
                 return item.solid
             shape = None
             for s in shapes:
-                shape = c.union(shape, s)
+                shape = c.group(shape, s)
             return shape
         if isinstance(item, Solid):
             return item.shape
+        if isinstance(item, (Leftover, Many)):
+            item._unroll()
         raise Unsupported(f"a {type(item).__name__} used as a shape")
 
-    def _again(shape, turns):
+    def _again(shape, turns, joined=True):
         """``shape`` once for every pass of the loops it stands in."""
-        for count, index in reversed(turns):
-            shape = c.loop.repeat(shape, count, index)
+        for turn in reversed(turns):
+            again = c.loop.repeat if joined else c.loop.apart
+            shape = again(shape, *turn) if is_loop(turn) else c.maybe(shape, turn[0])
         return shape
 
     def _along(frame, direction, angle):
@@ -432,7 +435,8 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
                 if centerOption == "ProjectedOrigin":
                     spot = list(Vector(origin)) if origin is not None else self._origin()
                 elif centerOption == "CenterOfBoundBox":
-                    spot = [sum(c.reach(shape, k)[1:], c.reach(shape, k)[0]) / 2 for k in range(3)]
+                    spot = [0 if k == axis else sum(c.face(shape, axis, end, k)) / 2
+                            for k in range(3)]
                 else:
                     raise Unsupported("a workplane at a face's centre of mass")
                 spot[axis] = at
@@ -569,7 +573,7 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
         def _base(self):
             spots = [s for s in self.stack if isinstance(s, tuple)]
             if spots and spots[0].turns:
-                raise Unroll(name for _, i in spots[0].turns for name in i.loops)
+                raise unrolled(spots[0].turns)
             return (c.num(spots[0][0]), c.num(spots[0][1])) if spots and not self.pen \
                 else (c.num(0), c.num(0))
 
@@ -666,9 +670,9 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
             return nested(c, self.wires)
 
         def _apart(self):
-            loops = [name for w in self.wires for _, i in w.turns for name in i.loops]
-            if loops:
-                raise Unroll(loops)
+            turns = [turn for w in self.wires for turn in w.turns]
+            if turns:
+                raise unrolled(turns)
 
         def _sweep(self, build):
             """Each body with its holes taken out, then placed in the world."""
@@ -867,7 +871,7 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
         # ── joining ───────────────────────────────────────────────────────────
         def union(self, toUnion=None, clean=True, glue=False, tol=None):  # noqa: N803
             if toUnion is None:
-                return self._with(_shape(self))
+                return self.combine()
             return self._with(c.union(_shape(self), _shape(toUnion)))
 
         __or__ = __add__ = union
@@ -875,10 +879,12 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
         def add(self, obj):
             shapes = obj if isinstance(obj, (list, tuple, Many)) else [obj]
             stack = [s for s in self.stack if isinstance(s, Shape)]
-            out = self._next(picked=None, stack=[
-                *stack, *(_again(_shape(s), turns) for s, turns in unfolded(shapes))])
-            out.solid = out.stack[0]
-            return out
+            # CadQuery's add mutates this workplane. Assign a fresh stack so a parent
+            # created by _next keeps its own copy when the chain branches.
+            stack.extend(_again(_shape(s), turns, joined=False) for s, turns in unfolded(shapes))
+            self.stack, self.picked = stack, None
+            self.solid = stack[0] if stack else None
+            return self
 
         def newObject(self, objs):  # noqa: N802
             found = list(unfolded(objs))
@@ -886,13 +892,17 @@ def make_cadquery(canvas: Canvas) -> SimpleNamespace:  # noqa: C901 - one stand-
                 return self._next(path=found[0][0], stack=[], picked=None, wires=[])
             if not found or not all(isinstance(o, (Solid, Workplane)) for o, _ in found):
                 raise Unsupported("newObject with something other than solids")
-            out = self._next(stack=[_again(_shape(o), turns) for o, turns in found],
+            out = self._next(stack=[_again(_shape(o), turns, joined=False) for o, turns in found],
                              picked=None, wires=[])
             out.solid = out.stack[0]
             return out
 
         def combine(self, *_, **__):
-            return self._with(_shape(self))
+            shape = None
+            for s in self.stack if isinstance(self.stack, list) else ():
+                if isinstance(s, Shape):
+                    shape = c.union(shape, s)
+            return self._with(c.joined(_shape(self) if shape is None else shape))
 
         def cut(self, toCut, clean=True, tol=None):  # noqa: N803
             base = self.solid if self.solid is not None else _shape(self)

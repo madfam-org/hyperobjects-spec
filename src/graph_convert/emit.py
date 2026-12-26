@@ -13,6 +13,7 @@ from .symbolic import COMPARISONS, Expr, Unsupported
 _BINDING = {"?": 0, "||": 1, "&&": 2, "==": 3, "!=": 3, "<": 4, "<=": 4, ">": 4, ">=": 4,
             "+": 5, "-": 5, "*": 6, "/": 6, "%": 6, "neg": 7, "!": 7, "leaf": 9}
 MAX_TEXT = 160
+MAX_NAMED = 256
 MAX_SIZE = 45
 
 
@@ -27,10 +28,19 @@ def literal(value: float):
     return int(value) if value == int(value) and abs(value) < 1e9 else value
 
 
-class Formulas:
-    """Formulas as text, with the ones worth a name declared as derived values."""
+class Crowded(Exception):
+    """More named values than a graph may declare."""
 
-    def __init__(self, reserved):
+
+class Formulas:
+    """Formulas as text, with the ones worth a name declared as derived values.
+
+    ``thrift`` is how reluctant it is to name one: at 0 every value the script names keeps
+    its name, and above that only values used often enough, or too long to write out.
+    """
+
+    def __init__(self, reserved, thrift: int = 0):
+        self.thrift = thrift
         self.used = Counter()
         self.taken = set(reserved)
         self.names: dict[int, str] = {}
@@ -74,13 +84,19 @@ class Formulas:
             if len(body) > 250:
                 raise Unsupported("a formula in a loop that is too long")
             return f"({body})" if level < at else body
-        named = expr.hint is not None or (self.used[expr.uid] > 2 and expr.size > 5)
+        used = self.used[expr.uid]
+        if self.thrift:
+            named = used > self.thrift and expr.size > 2 + 2 * self.thrift
+        else:
+            named = expr.hint is not None or (used > 2 and expr.size > 5)
         level, body = self._body(expr)
         if named or len(body) > MAX_TEXT or expr.size > MAX_SIZE:
             if not (len(body) > MAX_TEXT and op in COMPARISONS and not named):
                 name = self.claim(expr.hint or "step")
                 self.names[expr.uid] = name
                 self.derived.append({"id": name, "expr": body})
+                if len(self.derived) > MAX_NAMED:
+                    raise Crowded
                 return name
         return f"({body})" if level < at else body
 
@@ -170,7 +186,8 @@ def _own_outlines(nodes: list[Shape]) -> list[Shape]:
     return out
 
 
-#: Settings a node may leave out, because the engine fills them in the same way.
+#: Settings an outline or a move may leave out, because the engine fills them in the same
+#: way. No other node may: a repeat with no x steps along x, a mirror with no plane has YZ.
 _ASSUMED = {"x": 0, "y": 0, "z": 0, "plane": "XY"}
 
 
@@ -204,11 +221,20 @@ def _name_nodes(nodes: list[Shape], outputs: dict[str, Shape], formulas: Formula
     return names, wanted
 
 
-def document(outputs: dict[str, Shape], declared: dict, title: str, reserved, labels) -> dict:
+def document(outputs: dict[str, Shape], declared: dict, title: str, reserved, labels) -> tuple:
     nodes = _own_outlines(order(list(outputs.values())))
     if len(nodes) > 500:
         raise Unsupported(f"more than 500 nodes ({len(nodes)})")
-    formulas = Formulas([*reserved, *declared])
+    for thrift in range(5):
+        try:
+            return _document(nodes, outputs, declared, title,
+                             Formulas([*reserved, *declared], thrift), labels)
+        except Crowded:
+            continue
+    raise Unsupported(f"more than {MAX_NAMED} named values")
+
+
+def _document(nodes, outputs, declared, title, formulas: Formulas, labels) -> tuple:
 
     def each(value):
         if isinstance(value, Expr):
@@ -243,13 +269,12 @@ def document(outputs: dict[str, Shape], declared: dict, title: str, reserved, la
         entry = {"id": names[node.uid], "type": node.type}
         if node.inputs:
             entry["inputs"] = {k: names[v.uid] for k, v in node.inputs.items()}
-        values = {k: v for k, v in values.items() if k not in _ASSUMED or v != _ASSUMED[k]}
+        if node.type == "translate" or node.type.startswith("profile_"):
+            values = {k: v for k, v in values.items() if k not in _ASSUMED or v != _ASSUMED[k]}
         if values:
             entry["params"] = values
         entry["meta"] = {"label": labels(node, *wanted[node.uid], node.uid in ends)}
         out.append(entry)
-    if len(formulas.derived) > 256:
-        raise Unsupported(f"more than 256 named values ({len(formulas.derived)})")
     return {
         "version": "1.1.0", "units": "mm",
         "meta": {"title": title},
