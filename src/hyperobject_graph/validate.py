@@ -401,12 +401,11 @@ def validate(
             table = None
         default = spec["default"]
         if "measure" in spec:
-            # A text setting, read as the number of its letters: its default is any text.
-            if spec["measure"] != "length" or table is not None or not isinstance(default, str) \
-                    or len(default) > MAX_TEXT_LENGTH:
+            if (spec["measure"] != "length" or "map" in spec or not isinstance(default, str)
+                    or len(default) > MAX_TEXT_LENGTH or not default.isprintable()):
                 problems.append(Problem(
-                    "parameters", loc, "'measure' is \"length\", with a text of at most "
-                                       f"{MAX_TEXT_LENGTH} letters as default and no 'map'"))
+                    "parameters", loc, "'measure' must be 'length', with no 'map' and a "
+                                       f"default up to {MAX_TEXT_LENGTH} printable characters"))
         elif isinstance(default, bool) or (
             isinstance(default, (int, float)) and math.isfinite(default)
         ):

@@ -47,12 +47,17 @@ validator is `hyperobject_graph.validate`.
 | `nodes` | 1.0 | `[{id, type, params, inputs, meta}]`; `inputs` maps a socket to a node id |
 | `outputs` | 1.0 | part id → node id |
 | `meta` | 1.0 | free-form; a node's `meta.label` is its i18n label |
-| `parameters` | 1.1 | the expression scope: id → `{default, map?}` |
+| `parameters` | 1.1 | the expression scope: id → `{default, map?, measure?}` |
 | `derived` | 1.1 | ordered `[{id, expr}]` |
 | `kernel` | 1.2 | `solid`, `soft` or `sheet`; required in 1.2 |
 | `declarations` | 1.2 | parameters, groups, presets, constraints, interfaces (§5) |
 | `licence` | 1.2 | `{spdx, notice?}` |
 | `provenance` | 1.2 | `{authored, generator?, sources: [{path, sha256, role}]}` |
+
+A text parameter with `"measure": "length"` supplies the number of characters left after
+trimming whitespace at both ends. Its default must contain at most 64 printable characters
+and it cannot have a `map`. To draw the text itself, bind the same parameter to a text
+input in the manifest. Expressions only receive the length.
 
 ### Validation
 
