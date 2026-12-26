@@ -13,6 +13,7 @@ from hyperobject_graph.script_node import is_relative_source
 from . import merge, standin
 from . import symbols as sym
 from .bounded import Loops
+from .repeat_settings import Repeats
 from .rewrite import rewrite
 from .symbols import Num, Unsupported
 from .write import write
@@ -130,13 +131,25 @@ def convert(directory: Path, extra=()) -> dict:
     manifest = json.loads(read_local(directory, "project.json"))
     script = script_name(manifest)
     raw = read_local(directory, script)
-    source = raw.decode("utf-8")
     rows = _samples(manifest, extra)
+    repeats = Repeats()
+    doc, tracer = _trace(manifest, script, raw, rows, repeats)
+    missing = repeats.examples(tracer, manifest["parameters"])
+    if missing:
+        # Keep every original sample, including explicit counterexamples.
+        doc, _ = _trace(manifest, script, raw, rows + missing, None)
+    return doc
+
+
+def _trace(manifest, script, raw, rows, repeats):
+    source = raw.decode("utf-8")
     tracer = sym.Tracer(len(rows))
     sym.use(tracer)
     readers = {p["id"]: _setting(tracer, p, rows) for p in manifest["parameters"]}
     code = rewrite(source, script, parameters=readers)
     builtins = standin.script_builtins()
+    if repeats is not None:
+        builtins["range"] = repeats.counting
     loops = Loops(manifest["parameters"])
     builtins.update(_ho_count=loops.count, _ho_table=loops.table)
 
@@ -168,4 +181,4 @@ def convert(directory: Path, extra=()) -> dict:
         "sources": [{"path": script, "role": "oracle",
                      "sha256": hashlib.sha256(raw).hexdigest()}],
     }
-    return doc
+    return doc, tracer
