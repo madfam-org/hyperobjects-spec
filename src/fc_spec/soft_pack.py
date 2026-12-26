@@ -616,11 +616,20 @@ def transpile(pack_doc: dict, bindings: dict, source_name: str = "graph") -> str
         raise SoftGraphError(
             f"{source_name}: a soft graph has one 'pattern' node, and its '{PATTERN_OUTPUT}' "
             f"output names it")
-    collected = set((nodes[ends[0]].get("inputs") or {}).values())
-    for part, node_id in outputs.items():
-        if part != PATTERN_OUTPUT and node_id not in collected:
+    # The pattern is evaluated as a whole. Comparing its pieces at runtime
+    # cannot detect an invented output alias or two names swapped in the file.
+    expected = {PATTERN_OUTPUT: ends[0]}
+    for socket, node_id in (nodes[ends[0]].get("inputs") or {}).items():
+        if not socket.startswith("piece_"):
+            continue
+        name = (nodes[node_id].get("params") or {}).get("name", "piece")
+        if not isinstance(name, str) or name in expected:
             raise SoftGraphError(
-                f"{source_name}: output '{part}' is not one of the pattern's pieces")
+                f"{source_name}: each output piece needs a distinct, fixed name")
+        expected[name] = node_id
+    if outputs != expected:
+        raise SoftGraphError(
+            f"{source_name}: each piece must be output once under its own name")
 
     lines = [repr(f"Written from {source_name} by the soft node pack. Edit the graph."),
              _PRELUDE]

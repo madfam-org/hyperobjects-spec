@@ -29,7 +29,7 @@ Two rules go beyond the core's:
 - **`when`** on a node that makes something: where it is zero, that thing is absent. One
   graph covers settings that change how many pieces, edges or holes there are.
 
-A graph's outputs are its pieces, by name, and `"pattern"`.
+A graph's outputs are its pieces, each once under its own fixed name, and `"pattern"`.
 
 ### Repeated markings
 
@@ -81,9 +81,10 @@ writes graphs, and an unproven graph is not to be published.
 
 `--check-saved` reads the actual `main.graph.json` named by the modes. It never converts
 the script again. The graph must name the same script as its oracle, and the bytes of
-every listed source must still match its recorded digest. Keep both files fixed across
-runs and use different seeds. Each comparison records the seed, sample count and the
-SHA-256 of the graph and script bytes.
+every listed source must still match its recorded digest. The comparison applies the
+parameter bindings in `project.json` and rejects non-finite measurements. Keep all
+three files fixed across runs and use different seeds. Each comparison records the
+seed, sample count and the SHA-256 of the graph, script and manifest bytes.
 
 ```bash
 soft-convert path/to/soft-hyperobjects patch-pocket --check-saved --random 200 --seed 20261225 --report first.jsonl

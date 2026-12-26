@@ -123,6 +123,8 @@ def test_an_unbounded_match_run_stops_before_adding_a_97th_notch():
      "not an operand"),
     (edited("square", params={"seam_allowance": {"input": "n2"}}), "not connected"),
     ({**SQUARE, "outputs": {"square": "square"}}, "'pattern'"),
+    ({**SQUARE, "outputs": {"other": "square", "pattern": "all"}}, "piece"),
+    ({**SQUARE, "outputs": {"pattern": "all"}}, "piece"),
 ])
 def test_what_the_pack_refuses(doc, why):
     with pytest.raises(SoftGraphError, match=why):

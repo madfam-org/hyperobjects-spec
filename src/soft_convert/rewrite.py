@@ -198,7 +198,29 @@ def _notch_loops(tree):
             loop._notches = call, index, mark
 
 
-def _row(loop: ast.For, after: list[ast.stmt], sinks, *, comprehension=False):
+def _local_list(earlier, target, comprehension):
+    """Only collapse a list we know is local and that no alias can observe."""
+    # A comprehension constructs a new list. An append loop needs an earlier
+    # ordinary list literal. In either case an older closure can read the name.
+    owned = comprehension
+    for statement in earlier:
+        declaration = None
+        if (isinstance(statement, ast.Assign) and len(statement.targets) == 1
+                and isinstance(statement.value, ast.List)):
+            declaration = statement.targets[0]
+        appends = {n.func.value for n in ast.walk(statement)
+                   if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)
+                   and n.func.attr == "append"}
+        for node in ast.walk(statement):
+            if isinstance(node, ast.Name) and node.id == target:
+                if node is declaration:
+                    owned = True
+                elif node not in appends:
+                    return False
+    return owned
+
+
+def _row(loop: ast.For, after: list[ast.stmt], sinks, earlier, *, comprehension=False):
     """Recognise one independent drawing operation per index.
 
     Keep Python's ordinary loop for carried state, an escaping index, or a
@@ -221,6 +243,8 @@ def _row(loop: ast.For, after: list[ast.stmt], sinks, *, comprehension=False):
             and not call.keywords):
         return None
     target = call.func.value.id
+    if not _local_list(earlier, target, comprehension):
+        return None
     mark = call.args[0]
     if not (isinstance(mark, ast.Call) and isinstance(mark.func, ast.Attribute)
             and isinstance(mark.func.value, ast.Name) and mark.func.value.id == "fc"
@@ -258,7 +282,7 @@ def _row(loop: ast.For, after: list[ast.stmt], sinks, *, comprehension=False):
     return call, before, ast.Tuple([mark, keep], ast.Load()), [ast.Constant(0), *it.args][-2:]
 
 
-def _comprehension(statement, after, sinks):
+def _comprehension(statement, after, sinks, earlier):
     """Try the same row check for an assignment with one range comprehension."""
     if not (isinstance(statement, ast.Assign) and len(statement.targets) == 1
             and isinstance(statement.targets[0], ast.Name)
@@ -276,7 +300,7 @@ def _comprehension(statement, after, sinks):
     if gen.ifs:
         body = [ast.If(gen.ifs[0], body, [])]
     loop = ast.For(gen.target, gen.iter, body, [])
-    row = _row(loop, after, sinks, comprehension=True)
+    row = _row(loop, after, sinks, earlier, comprehension=True)
     if row is None:
         return None
     loop._row = row
@@ -445,19 +469,21 @@ class _Rewrite(ast.NodeTransformer):
         ]
 
 
-def _mark_rows(statements, sinks, tail=()):
+def _mark_rows(statements, sinks, tail=(), prefix=()):
     body = []
     for i, statement in enumerate(statements):
         body.append(statement)
         after = [*statements[i + 1:], *tail]
+        earlier = [*prefix, *statements[:i]]
         if isinstance(statement, ast.For):
-            row = _row(statement, after, sinks)
+            row = _row(statement, after, sinks, earlier)
             if row is not None:
                 statement._row = row
         elif isinstance(statement, ast.If):
-            statement.body = _mark_rows(statement.body, sinks, after)
-            statement.orelse = _mark_rows(statement.orelse, sinks, after)
-        elif (extra := _comprehension(statement, after, sinks)) is not None:
+            earlier.append(statement.test)
+            statement.body = _mark_rows(statement.body, sinks, after, earlier)
+            statement.orelse = _mark_rows(statement.orelse, sinks, after, earlier)
+        elif (extra := _comprehension(statement, after, sinks, earlier)) is not None:
             body.append(extra)
     return body
 

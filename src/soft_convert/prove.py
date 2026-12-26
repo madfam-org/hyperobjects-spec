@@ -18,7 +18,7 @@ from pathlib import Path
 
 import hyperobject_graph as core
 from commons_sandbox import build_sandbox_builtins
-from fc_spec.soft_pack import SOFT_PACK
+from fc_spec.soft_pack import PATTERN_OUTPUT, SOFT_PACK
 
 from .convert import ends, read_local, script_name, settings
 
@@ -101,6 +101,8 @@ def difference(a, b, where="") -> str | None:
     elif type(a) is not type(b):
         return f"{where}: {type(a).__name__} {a!r} against {type(b).__name__} {b!r}"[:200]
     elif isinstance(a, float):
+        if not (math.isfinite(a) and math.isfinite(b)):
+            return f"{where}: non-finite measurement {a!r} against {b!r}"
         same = a == b or abs(a - b) <= TOLERANCE * max(1.0, abs(a) * 1e-3)
         return None if same else f"{where}: {a!r} against {b!r}"
     else:
@@ -132,30 +134,42 @@ def _flattened_once(fc):
 
 
 def prove(directory: Path, doc: dict, count: int = RANDOM, seed: int = SEED) -> Verdict:
+    directory = Path(directory)
+    manifest = json.loads(read_local(directory, "project.json"))
+    source = read_local(directory, script_name(manifest))
+    return compare(manifest, source, doc, count, seed)
+
+
+def compare(manifest: dict, source: bytes, doc: dict, count: int, seed: int) -> Verdict:
+    """Compare one fixed set of inputs, even if the checkout changes mid-run."""
     import fc  # the private kernel: a proof needs it, the converter does not
 
     with _flattened_once(fc):
-        return _prove(Path(directory), doc, count, seed, fc)
+        return _prove(manifest, source, doc, count, seed, fc)
 
 
-def _prove(directory: Path, doc: dict, count: int, seed: int, fc) -> Verdict:
+def _prove(manifest: dict, source: bytes, doc: dict, count: int, seed: int, fc) -> Verdict:
     verdict = Verdict()
-    manifest = json.loads(read_local(directory, "project.json"))
-    verdict.problems = [str(p) for p in core.validate(doc, SOFT_PACK)][:5]
+    parameters = manifest.get("parameters") or []
+    verdict.problems = [
+        str(p) for p in core.validate(doc, SOFT_PACK, parameters=parameters)
+    ][:5]
     if verdict.problems:
         return verdict
     try:
-        program = core.transpile(doc, SOFT_PACK, source_name="main.graph.json")
+        program = core.transpile(
+            doc, SOFT_PACK, parameters=parameters, source_name="main.graph.json")
         graph = compile(program, "main.graph.json", "exec")
     except Exception as exc:  # noqa: BLE001 - a graph that does not load is not a graph
         verdict.problems = [f"{type(exc).__name__}: {exc}"]
         return verdict
+    pieces = set(doc["outputs"]) - {PATTERN_OUTPUT}
     for mode in manifest["modes"]:
-        missing = [p for p in mode.get("pieces") or [] if p not in doc["outputs"]]
+        missing = [p for p in mode.get("pieces") or [] if p not in pieces]
         if missing:
             verdict.problems.append(f"mode {mode['id']} does not output {', '.join(missing)}")
     name = script_name(manifest)
-    script = compile(read_local(directory, name).decode("utf-8"), name, "exec")
+    script = compile(source.decode("utf-8"), name, "exec")
 
     seen = {}
     for name, values in [("nothing set", {}), *settings(manifest, count, seed)]:

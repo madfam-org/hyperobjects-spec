@@ -202,6 +202,10 @@ def _classify_mode(directory, manifest, mode, kernel, pack, listings, loaded) ->
     row.nodes = len(nodes)
     parts = [p for p in mode.get(_PART_KEYS[kernel]) or [] if isinstance(p, str)]
     outputs = graph.doc.get("outputs") or {}
+    if kernel == "soft":
+        from fc_spec.soft_pack import PATTERN_OUTPUT
+
+        outputs = {name: node for name, node in outputs.items() if name != PATTERN_OUTPUT}
     missing = [p for p in parts if p not in outputs]
     if missing:
         row.reasons.append(f"does not output {', '.join(missing)}")

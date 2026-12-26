@@ -72,6 +72,42 @@ def test_the_census_counts_it_native(graph, tmp_path):
     assert (row.status, row.reasons, row.modes[0].reasons) == ("native", [], [])
 
 
+def test_a_second_label_cannot_invent_a_piece(graph, tmp_path):
+    home = tmp_path / STRAP.name
+    shutil.copytree(STRAP, home)
+    manifest = json.loads((home / "project.json").read_bytes())
+    manifest["modes"][0]["pieces"].append("other")
+    (home / "project.json").write_text(json.dumps(manifest))
+    wrong = json.loads(dump(graph))
+    wrong["outputs"]["other"] = wrong["outputs"]["strap"]
+    (home / "main.graph.json").write_text(dump(wrong))
+    (row,) = census(tmp_path)
+    assert row.status == "broken"
+    pytest.importorskip("fc", reason="the proof needs the private fc kernel")
+    assert not prove(home, wrong).equal
+
+
+def test_the_complete_pattern_is_not_a_piece(graph, tmp_path):
+    home = tmp_path / STRAP.name
+    shutil.copytree(STRAP, home)
+    manifest = json.loads((home / "project.json").read_bytes())
+    manifest["modes"][0]["pieces"] = ["pattern"]
+    manifest["pieces"][0]["id"] = "pattern"
+    (home / "project.json").write_text(json.dumps(manifest))
+    (home / "main.graph.json").write_text(dump(graph))
+    (row,) = census(tmp_path)
+    assert row.status == "partial"
+    pytest.importorskip("fc", reason="the proof needs the private fc kernel")
+    assert not prove(home, graph).equal
+
+
+@pytest.mark.parametrize("value", [float("inf"), -float("inf"), float("nan")])
+def test_the_proof_never_accepts_nonfinite_measurements(value):
+    assert difference(value, 4.0)
+    assert difference(4.0, value)
+    assert difference(value, value)
+
+
 @pytest.mark.parametrize(("change", "why"), [
     ("import os\n", "ImportError|refuses every setting"),
     ("fc.to_svg(result)\n", "fc.to_svg"),
@@ -150,6 +186,8 @@ def test_recheck_compares_the_saved_bytes_without_rewriting(graph, tmp_path):
     assert row["status"] == "equal" and row["seed"] == 20261225 and row["settings"] > 2
     assert row["sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
     assert row["source_sha256"] == hashlib.sha256((home / "main.py").read_bytes()).hexdigest()
+    manifest_digest = hashlib.sha256((home / "project.json").read_bytes()).hexdigest()
+    assert row["manifest_sha256"] == manifest_digest
     with pytest.raises(SystemExit):
         main([*args[:-1], str(path)])
     wrong = json.loads(path.read_text())
@@ -162,6 +200,45 @@ def test_recheck_compares_the_saved_bytes_without_rewriting(graph, tmp_path):
     path.unlink()
     assert main(args) == 1
     assert json.loads(report.read_text())["status"] == "refused"
+
+
+def test_proof_compares_the_program_with_its_actual_bindings(graph, tmp_path):
+    pytest.importorskip("fc", reason="the proof needs the private fc kernel")
+    home = tmp_path / "strap"
+    shutil.copytree(STRAP, home)
+    path = home / "project.json"
+    manifest = json.loads(path.read_bytes())
+    width = next(p for p in manifest["parameters"] if p["id"] == "width")
+    notch = next(n for n in graph["nodes"] if n["type"] == "notch")
+    width["binding"] = f"{notch['id']}.at"
+    path.write_text(json.dumps(manifest))
+    assert not prove(home, graph, count=0).equal
+    width["binding"] = "missing.at"
+    path.write_text(json.dumps(manifest))
+    verdict = prove(home, graph, count=0)
+    assert not verdict.equal and verdict.problems
+
+
+def test_recheck_proves_the_same_bytes_it_hashed(graph, tmp_path, monkeypatch):
+    pytest.importorskip("fc", reason="the proof needs the private fc kernel")
+    from soft_convert.cli import _row
+
+    home = tmp_path / "strap"
+    shutil.copytree(STRAP, home)
+    (home / "main.graph.json").write_text(dump(graph))
+    reads = []
+    original = Path.read_bytes
+
+    def read_once(path):
+        if path.parent == home:
+            assert path.name not in reads
+            reads.append(path.name)
+        return original(path)
+
+    monkeypatch.setattr(Path, "read_bytes", read_once)
+    row = _row((home, None, 0, 61, 30, True, True))
+    assert row["status"] == "equal", row["why"]
+    assert sorted(reads) == ["main.graph.json", "main.py", "project.json"]
 
 
 def test_recheck_requires_the_named_oracle_and_its_exact_bytes(tmp_path):
@@ -282,6 +359,26 @@ def test_a_collection_that_is_read_back_stays_sequential(tmp_path):
     marks = marks[:2]
 """)
     assert "internal_row" not in kinds(convert(directory))
+
+
+@pytest.mark.parametrize(("capture", "count"), [
+    ("captured = marks", "len(captured)"),
+    ("def captured():\n        return len(marks)", "captured()"),
+    ("captured = []\n    marks = captured", "len(captured)"),
+    ("captured = marks = []", "len(captured)"),
+])
+def test_a_list_that_escaped_before_the_loop_stays_sequential(tmp_path, capture, count):
+    directory = row_script(tmp_path, f"""
+    {capture}
+    if holes >= 0:
+        for k in range(holes):
+            marks.append(fc.Internal(f"hole {{k}}", [fc.P(length - 20 - 10 * k, width / 2)]))
+    marks.append(fc.Internal("count", [fc.P({count} + 2.0, 10.0)]))
+""")
+    graph = convert(directory)
+    assert "internal_row" not in kinds(graph)
+    pytest.importorskip("fc", reason="the proof needs the private fc kernel")
+    assert prove(directory, graph, count=3, seed=61).equal
 
 
 def test_match_notches_stop_at_the_strict_boundary(tmp_path):

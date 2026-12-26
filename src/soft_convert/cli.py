@@ -16,7 +16,7 @@ from pathlib import Path
 from hyperobject_graph import source_digest_problems
 
 from .convert import convert, read_local, script_name
-from .prove import RANDOM, SEED, prove
+from .prove import RANDOM, SEED, compare, prove
 from .symbols import Unsupported
 
 GRAPH = "main.graph.json"
@@ -30,9 +30,11 @@ def _late(*_):
     raise _TooSlow
 
 
-def _saved(directory: Path, row: dict) -> dict:
+def _saved(directory: Path, row: dict) -> tuple[dict, bytes, dict]:
     """Check the graph the modes actually name. Never replace it with a fresh conversion."""
-    manifest = json.loads(read_local(directory, "project.json"))
+    manifest_bytes = read_local(directory, "project.json")
+    row["manifest_sha256"] = hashlib.sha256(manifest_bytes).hexdigest()
+    manifest = json.loads(manifest_bytes)
     modes = manifest.get("modes") or []
     if not modes or any(m.get("graph_file") != GRAPH for m in modes):
         raise Unsupported(f"each mode must name {GRAPH}")
@@ -44,11 +46,13 @@ def _saved(directory: Path, row: dict) -> dict:
     oracles = [s for s in sources if s.get("role") == "oracle"]
     if len(oracles) != 1 or oracles[0].get("path") != script:
         raise Unsupported(f"the graph must name {script} as its oracle")
-    problems = source_digest_problems(doc, lambda path: read_local(directory, path))
+    source = read_local(directory, script)
+    problems = source_digest_problems(
+        doc, lambda path: source if path == script else read_local(directory, path))
     if problems:
         raise Unsupported(str(problems[0]))
     row["source_sha256"] = oracles[0]["sha256"]
-    return doc
+    return manifest, source, doc
 
 
 def _row(job) -> dict:
@@ -62,11 +66,15 @@ def _row(job) -> dict:
         # A setting the proof finds wrong joins the samples, and the script is read again.
         wrong: list[dict] = []
         for _ in range(1 if saved else 3):
-            doc = _saved(directory, row) if saved else convert(directory, wrong)
+            if saved:
+                manifest, source, doc = _saved(directory, row)
+            else:
+                doc = convert(directory, wrong)
             row.update(nodes=len(doc["nodes"]), status="checking" if proving else "written")
             if not proving:
                 break
-            verdict = prove(directory, doc, count, seed)
+            verdict = (compare(manifest, source, doc, count, seed) if saved
+                       else prove(directory, doc, count, seed))
             row.update(settings=verdict.settings, refused=verdict.refused, idle=verdict.idle)
             if verdict.equal:
                 row.update(status="equal", why="")
