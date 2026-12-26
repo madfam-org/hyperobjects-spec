@@ -314,6 +314,87 @@ result = (cq.Workplane("XY").polyline([(-10, 0), (10, 0), (gap / 2, 8), (-gap / 
         assert compare_solids(source, converted)[1] == []
 
 
+_SPACING = [
+    {"id": "span", "type": "slider", "default": 240, "min": 80, "max": 400, "step": 5},
+    {"id": "pitch", "type": "slider", "default": 20, "min": 8, "max": 60, "step": 0.5},
+]
+_SPACED = """import cadquery as cq
+span = max(80, min(span, 400))
+pitch = max(8, min(pitch, 60))
+bar = cq.Workplane("XY").box(12, span, 2, centered=(True, True, False))
+cutters = []
+for j in range(int(span / pitch) + 1):
+    y = -span / 2 + pitch * j
+    if abs(y) > span / 2 - 2:
+        continue
+    for x in (-3, 3):
+        cutters.append(cq.Solid.makeCylinder(1, 4, cq.Vector(x, y, -1), cq.Vector(0, 0, 1)))
+if cutters:
+    bar = bar.cut(cq.Workplane(obj=cq.Compound.makeCompound(cutters)))
+result = bar
+"""
+
+
+@pytest.mark.parametrize("xs", [(-3,), (-3, 3), (-5, -2, 2, 5)])
+def test_spaced_cutters_keep_every_position_in_order(tmp_path, xs):
+    doc = _draft(tmp_path, _SPACED.replace("(-3, 3)", repr(xs)), _SPACING)
+    row, = [n["params"] for n in doc["nodes"] if n["type"] == "repeat"]
+    # The common shift may sit on either side of the repeat.
+    shift, = [n["params"] for n in doc["nodes"]
+              if n["type"] == "translate" and "y" in n["params"]]
+    assert row["joined"] is False
+
+    for span, pitch in ((80, 60), (80, 40), (80, 39.5), (80, 39), (390, 10.5), (400, 8)):
+        env = {"span": span, "pitch": pitch}
+
+        def read(value, scope=env):
+            return evaluate(parse_expression(value), scope) if isinstance(value, dict) else value
+
+        for item in doc.get("derived", []):
+            env[item["id"]] = evaluate(parse_expression(item["expr"]), env)
+        expected = []
+        for j in range(int(span / pitch) + 1):
+            y = -span / 2 + pitch * j
+            if abs(y) <= span / 2 - 2:
+                expected.extend((x, y) for x in xs)
+        assert read(row["count"]) == len(expected)
+        dx, dy = read(shift.get("x", 0)), read(shift["y"])
+        points = []
+        for i in range(len(expected)):
+            env["i"] = i
+            points.append((dx + read(row["x"]), dy + read(row["y"])))
+        assert points == expected
+
+
+@pytest.mark.parametrize(("find", "replace"), [
+    ("abs(y) >", "abs(y) >="),
+    ("span / 2 - 2", "span / 2 - 5"),
+    ("span / 2 - 2", "span / 2 - 1e-20"),
+    ("max(8, min(pitch, 60))", "pitch"),
+    ("min(span, 400)", "min(span, 900)"),
+    ("(-3, 3)", "(-4, -2, 0, 2, 4)"),
+    ("makeCylinder(1,", "makeCylinder(1 + x / 10,"),
+    ("cq.Vector(x, y, -1)", "cq.Vector(x, 2 * y, -1)"),
+])
+def test_spaced_cutters_require_explicit_bounds_and_the_exact_guard(tmp_path, find, replace):
+    params = [{**_SPACING[0], "default": 100, "max": 110}, {**_SPACING[1], "min": 15}]
+    doc = _draft(tmp_path, _SPACED.replace(find, replace), params)
+    assert not any(n["type"] == "repeat" for n in doc["nodes"])
+
+
+@pytest.mark.geometry
+def test_spaced_cutters_keep_the_last_pair_at_the_exact_clearance(tmp_path):
+    graph = transpile(_draft(tmp_path, _SPACED, _SPACING))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    for span, pitch, pairs in ((100, 24.5, 4), (100, 25, 3), (140, 10, 13)):
+        source, converted = (_shape(str(tmp_path / path), {"span": span, "pitch": pitch}, "body")
+                             for path in ("main.py", "graph.py"))
+        for body in (source, converted):
+            assert body.isValid() and len(body.Solids()) == 1
+            assert len(body.Faces()) == 6 + 2 * pairs
+        assert compare_solids(source, converted)[1] == []
+
+
 def test_checkbox_text_length_keeps_the_input_boolean(tmp_path):
     script = ('import cadquery as cq\n'
               'result = cq.Workplane("XY").box(len(str(checked)), 2, 3)')

@@ -13,6 +13,8 @@ import zlib
 
 import numpy as np
 
+from y4d_spec.graph.graph_engine import MAX_PATTERN_COUNT
+
 from .choices import negated
 from .shapes import Canvas, Shape
 from .symbolic import (
@@ -38,6 +40,10 @@ class Each:
 
     def __init__(self, count: Expr, index: Expr, value):
         self.count, self.index, self.value = count, index, value
+
+
+class SpacedSolids(Each):
+    """A nonempty row of placed solids that a compound can take as a repeat."""
 
 
 class When:
@@ -534,6 +540,56 @@ def _loops_of(value) -> frozenset:
 
 # ── Rows, rings and repeats ───────────────────────────────────────────────────
 
+def _matches(expr: Expr, form) -> bool:
+    """Match an expression by its operators, constants and shared subexpressions."""
+    if isinstance(form, Expr):
+        return expr is form
+    if not isinstance(form, tuple):
+        return constant_value(expr) == form
+    op, *args = form
+    return (expr.op == op and len(expr.args) == len(args)
+            and all(_matches(a, b) for a, b in zip(expr.args, args, strict=True)))
+
+
+def _positive_bounds(term: Expr):
+    """Positive limits written in the script, independent of the sampled settings."""
+    if term.op == "num" and term.args[0] > 0:
+        return term.args[0], term.args[0]
+    if (term.op == "max" and len(term.args) == 2 and term.args[1].op == "min"
+            and len(term.args[1].args) == 2):
+        low = constant_value(term.args[0])
+        high = constant_value(term.args[1].args[1])
+        if low is not None and high is not None and 0 < low <= high:
+            return low, high
+    return None
+
+
+def _last_position(count: Expr, index: Expr, keep: Expr, width: int):
+    """For a row centered on zero, prove that only its endpoints can be omitted."""
+    if count.loops or count.op != "+" or constant_value(count.args[1]) != 1:
+        return None
+    last = count.args[0]
+    if last.op != "floor" or last.args[0].op != "/":
+        return None
+    span, pitch = last.args[0].args
+    lengths, steps = _positive_bounds(span), _positive_bounds(pitch)
+    if not lengths or not steps or keep.op != "<=" or keep.args[1].op != "-":
+        return None
+    margin = constant_value(keep.args[1].args[1])
+    shortest, longest = lengths
+    small, large = steps
+    # The margin must survive subtraction at the largest span. Leave a
+    # factor of two for rounding: position one always fits, and every
+    # interior position clears both ends by at least one pitch.
+    if (margin is None or not math.ulp(longest) < margin <= min(small, shortest - large) / 2
+            or width * longest / small > MAX_PATTERN_COUNT):
+        return None
+    position = ("+", ("/", ("neg", span), 2), ("*", pitch, index))
+    if _matches(keep, ("<=", ("abs", position), ("-", ("/", span, 2), margin))):
+        return last
+    return None
+
+
 class Loops:
     def __init__(self, tracer: Tracer, canvas: Canvas, cadquery):
         self.t, self.c, self.cq = tracer, canvas, cadquery
@@ -679,6 +735,41 @@ class Loops:
         """A loop that can end early is counted out."""
         return items.plain() if isinstance(items, Range) else items
 
+    def _spaced(self, values, turns):
+        """Keep a row of identical solids with a clearance at each end as a repeat."""
+        if len(turns) != 1 or not is_loop(turns[0]) or not all(
+                isinstance(v, When) and v.condition is values[0].condition
+                and type(v.value) is self.cq.Solid for v in values):
+            return None
+        (count, old), = turns
+        keep = values[0].condition
+        last = _last_position(count, old, keep, len(values))
+        if last is None:
+            return None
+        position = keep.args[0].args[0]
+        shapes = [v.value.shape for v in values]
+        if not all(s.type == "translate" and s.inputs["shape"] is shapes[0].inputs["shape"]
+                   and position in s.params.values()
+                   and all(p is position or not p.loops for p in s.params.values())
+                   for s in shapes):
+            return None
+        base = shapes[0].inputs["shape"]
+        if base.loops:
+            return None
+
+        # Evaluate the source's exact comparison at the last position. Move
+        # index zero to position one and interleave the centers in source order.
+        table = self.t.table
+        one = table.num(1)
+        limit = table.make("if", self.c.swapped(keep, old, last), last, table.make("-", last, one))
+        index = self.index(self.t.sites[old.args[0]], limit)
+        start = table.make("+", index, one)
+        centers = [tuple(Num(self.t, self.c.swapped(s.params[k], old, start))
+                         for k in "xyz") for s in shapes]
+        row, = self.collected(centers, ((limit, index),))
+        placed = self.c.translate(base, *row.value)
+        return [SpacedSolids(row.count, row.index, self.cq.Solid(placed))]
+
     def collected(self, values, turns):
         """Keep several points added by one pass in the order the script visits them.
 
@@ -687,6 +778,10 @@ class Loops:
         can name both the pass (quotient) and the vertex within it (remainder).
         """
         width = len(values)
+        if width and isinstance(values[0], When):
+            spaced = self._spaced(values, turns)
+            if spaced is not None:
+                return spaced
         if width < 2 or len(turns) != 1 or not is_loop(turns[0]) or not all(
                 type(v) in (tuple, list) and type(v) is type(values[0])
                 and len(v) in (2, 3) and len(v) == len(values[0])
