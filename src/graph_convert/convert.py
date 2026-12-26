@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from functools import cache
 from pathlib import Path
 
 from graph_census.sweep import settings as sweep_settings
@@ -17,11 +18,80 @@ from .trace import compile_script, settings_of, trace_part
 from .words import Labels, part_names
 
 SAMPLES = 400
+_PAIR_BUDGET = 16_384
+_EXTRA_SETTINGS = 16
+
+
+def _hard(manifest):
+    return {**manifest, "constraints": [
+        c for c in manifest.get("constraints") or [] if c.get("severity", "error") == "error"]}
+
+
+def _pair_probe(manifest, samples, extra):
+    """Look for an allowed combination that would change the selected limit."""
+    # A rejected pair needs only the first failing rule, which can save
+    # checking many other conditions on every combination.
+    checks = [{**manifest, "constraints": [rule]} for rule in _hard(manifest)["constraints"]]
+    modes = {mode["id"] for mode in manifest["modes"]}
+    params = {p["id"]: p for p in manifest.get("parameters") or [] if "default" in p}
+    defaults = {name: p["default"] for name, p in params.items()}
+    remaining = _PAIR_BUDGET
+
+    def distinct(indices, names):
+        # Other sliders can vary without changing anything on this side.
+        seen = set()
+        for i in indices:
+            point = tuple(samples[i][name] for name in names)
+            if point not in seen:
+                seen.add(point)
+                yield i
+
+    def share_mode(names):
+        common = modes.copy()
+        for name in names:
+            p = params[name]
+            common.intersection_update(p.get("modes") or p.get("visible_in_modes") or modes)
+        return bool(common)
+
+    @cache
+    def keep_limit(low, high, a, b):
+        nonlocal remaining
+        controls = a | b
+        if not controls <= params.keys():
+            return True
+        if not share_mode(controls):
+            return False
+
+        # Start at opposite ends, then try smaller crossings. The largest
+        # crossing can be forbidden even when a smaller one is possible.
+        ascending = list(distinct(high.vals.argsort(kind="stable"), b))
+        for i in distinct((-low.vals).argsort(kind="stable"), a):
+            if low.vals[i] <= high.vals[ascending[0]]:
+                break
+            for j in ascending:
+                if low.vals[i] <= high.vals[j]:
+                    break
+                if not remaining:
+                    return True  # Retain the formula when the budget runs out.
+                remaining -= 1
+                pair = {**{n: samples[i][n] for n in a}, **{n: samples[j][n] for n in b}}
+                for base in (defaults, samples[i], samples[j]):
+                    values = {**base, **pair}
+                    if any(broken_constraints(test, values) for test in checks):
+                        continue
+                    changed = {n for n in defaults if values.get(n) != defaults[n]}
+                    if not share_mode(controls | changed):
+                        continue
+                    if extra is not None and len(extra) < _EXTRA_SETTINGS and values not in extra:
+                        extra.append(values)
+                    return True
+        return False
+
+    return keep_limit
 
 
 def samples_of(manifest: dict) -> list[dict]:
-    hard = {**manifest, "constraints": [
-        c for c in manifest.get("constraints") or [] if c.get("severity", "error") == "error"]}
+    hard = _hard(manifest)
     out = []
     for mode in manifest["modes"]:
         out += [v for _, v in sweep_settings(manifest, mode["id"], SAMPLES, "convert")
@@ -42,10 +112,21 @@ def convert(directory: Path, bound: dict | None = None) -> tuple[dict, set[str]]
         raise Unsupported("no setting the cartridge accepts")
     title = f"{(manifest.get('project') or {}).get('name') or directory.name}"
     code, expand = {}, set()
+    initial_samples = len(samples)
+    extra = []
     for attempt in range(2):
-        tracer = Tracer(len(samples))
-        tracer.unrolled.update(expand)
-        outputs, declared = _trace(directory, manifest, samples, tracer, code)
+        # A limit on an outside radius can reveal the same limit on an
+        # inside radius, where both sides also depend on the wall thickness.
+        # Trace once more with the allowed settings before simplifying it.
+        for _ in range(2):
+            probe = _pair_probe(manifest, samples, extra)
+            tracer = Tracer(len(samples), probe, initial_samples)
+            tracer.unrolled.update(expand)
+            outputs, declared = _trace(directory, manifest, samples, tracer, code)
+            if not extra:
+                break
+            samples = samples + extra
+            extra = None
         try:
             labels = Labels(part_names(manifest))
             doc, functions, words = document(outputs, declared, title, RESERVED, labels)
