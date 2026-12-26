@@ -157,8 +157,9 @@ Without `--strict`, a draft can contain gaps.
 The second command only reads saved files. A missing mode, reported gap, graph-core
 error, or mismatch in script, manifest, defaults or declared sheet IDs fails the check.
 It transpiles each graph once through Pliego's catalogue and compares both snapshots in
-the platform sandbox. Document comparison covers cuts, folds, joins, sequence, controls,
-artwork and metadata except the digest. Simultaneous items compare independently of
+the platform sandbox. The runner stamps the original cartridge slug, mode and active
+parameters on both documents, as it does for a platform render. Comparison covers cuts,
+folds, joins, sequence, controls, artwork and metadata except the digest. Simultaneous items compare independently of
 ordering. Numeric comparisons use the sheet sweep's existing rounding allowance.
 Kernel errors, differing warnings and one-sided refusals fail. Paired model
 `ValueError` refusals are counted separately. A sweep needs a rendered pair.

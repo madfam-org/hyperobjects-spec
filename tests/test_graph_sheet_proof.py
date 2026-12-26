@@ -288,3 +288,26 @@ def test_changed_binding_requires_fresh_proof(
     with pytest.raises(ValueError, match="oracle"):
         proof.check(runtime, cartridge, saved.parent, (17, 23), 2)
     assert not runtime.runner.calls
+
+
+def test_both_programs_receive_the_platforms_cartridge_mode_and_params(
+    proof, runtime, cartridge, saved, monkeypatch,
+):
+    """The Pliego runner stamps the request over any partial metadata a builder supplied."""
+    execute = runtime.runner.execute
+    stamps = []
+
+    def run(path, values, meta, materials):
+        stamps.append(meta)
+        _, rendered = execute(path, values, meta, materials)
+        if Path(path).name == "oracle.py":
+            rendered.doc["pliego:meta"].update(cartridge="built-in", params={"size": 0})
+        rendered.doc["pliego:meta"].update(meta)
+        return None, rendered
+
+    monkeypatch.setattr(runtime.runner, "execute", run)
+    row, = proof.check(runtime, cartridge, saved.parent, (17, 23), 3)
+    assert row["status"] == "equal"
+    assert len(stamps) == 2 * sum(s["settings"] for s in row["sweeps"])
+    for stamp, (_, mode, values) in zip(stamps, runtime.runner.calls, strict=True):
+        assert stamp == {"cartridge": cartridge.name, "mode": mode, "params": values}

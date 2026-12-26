@@ -71,10 +71,13 @@ def _once(svd):
 
 
 def document(run, script: Path, values: dict, mode: str, materials: str,
-             *, sheets: list[str] | None = None) -> tuple:
+             *, sheets: list[str] | None = None, slug: str = "") -> tuple:
     """(document, its faults) of a program at one setting; (None, why) where it refuses."""
+    # Pliego stamps these request fields over any partial metadata from a sheet builder.
+    # Use the original cartridge for both snapshots, including the temporary graph program.
+    meta = {"cartridge": slug or script.parent.name, "mode": mode, "params": values}
     try:
-        _, doc = run.execute(str(script), values, {"mode": mode}, materials)
+        _, doc = run.execute(str(script), values, meta, materials)
     except run.CartridgeError as exc:
         # The graph's require node and the original model signal domain errors this way.
         # Missing stock, policy failures and programming errors cannot count as agreement.
@@ -166,10 +169,13 @@ def sweep(run, script: Path, program: Path, mode: str, settings, materials: str,
           slug: str = "", stop_at: int = 3, *, sheets: list[str] | None = None) -> Verdict:
     """The verdict over many settings: ``settings`` yields (label, parameters)."""
     verdict = Verdict(slug, mode)
+    cartridge = slug or script.parent.name
     for label, values in settings:
         verdict.settings += 1
-        want, want_faults = document(run, script, values, mode, materials, sheets=sheets)
-        got, got_faults = document(run, program, values, mode, materials, sheets=sheets)
+        want, want_faults = document(run, script, values, mode, materials,
+                                     sheets=sheets, slug=cartridge)
+        got, got_faults = document(run, program, values, mode, materials,
+                                   sheets=sheets, slug=cartridge)
         if want is None or got is None:
             if want is None and got is None:
                 verdict.refused += 1
