@@ -302,6 +302,39 @@ def row_script(tmp_path, body: str) -> Path:
     return directory
 
 
+@pytest.mark.parametrize(("fraction", "end"), [
+    ("0.08 + (0.92 - 0.08) * i / 12", 0.92),
+    ("0.35 * i / 12", 0.35),
+    ("0.04 + (0.96 - 0.04) * i / 12", 0.96),
+    ("i / 12 + (1e-14 if i == 5 else 0)", None),
+    ("i / 12 + (width * 1e-16 if i == 5 else 0)", None),
+])
+def test_a_trace_must_replay_every_fraction(tmp_path, fraction, end):
+    # At t=0.85 the tangent is horizontal. One step past it the guide turns
+    # vertical, shifting the entire offset. Using the last sample as the end
+    # of the first trace moves sample 11 just across that corner.
+    directory = row_script(tmp_path, f"""
+    a, b, c = fc.P(0, 0), fc.P(85, 0), fc.P(85, 15)
+    guide = fc.Edge("guide", [fc.Line(a, b), fc.Line(b, c)])
+    points = []
+    for i in range(13):
+        p, t = guide.point_at_fraction({fraction})
+        points.append(fc.P(p.x - t.y * 2, p.y + t.x * 2))
+    marks.append(fc.Internal("guide mark", points))
+""")
+    doc = convert(directory)
+    traces = [n["params"] for n in doc["nodes"] if n["type"] == "trace"]
+    if end is None:
+        assert not traces
+    else:
+        assert [t.get("end", 1) for t in traces] == [end]
+    pytest.importorskip("fc", reason="the proof needs the private fc kernel")
+    assert prove(directory, doc, 5, seed=53).equal
+    if end == 0.92:
+        traces[0]["end"] = 0.08 + (0.92 - 0.08) * 12 / 12
+        assert prove(directory, doc, 0).differ
+
+
 @pytest.mark.parametrize(("measurement", "span"), [
     ("guide.reversed()", "5.0"),
     ('gauge.edge("guide")', "5.0"),
