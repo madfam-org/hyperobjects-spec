@@ -1,6 +1,6 @@
 """Draft a native graph for each mode of a sheet cartridge from its own script.
 
-    python -m graph_convert.sheet.convert CARTRIDGE --pliego CHECKOUT [--out DIR] [--check N]
+    python -m graph_convert.sheet.convert CARTRIDGE --pliego CHECKOUT --out DIR [--strict]
 """
 
 from __future__ import annotations
@@ -12,18 +12,24 @@ import tempfile
 import time
 from pathlib import Path
 
+import hyperobject_graph as core
 from graph_census import sheet_sweep
+from graph_census.sheet_inputs import Project
+from graph_census.sheet_proof import platform
 from graph_census.sweep import settings
 
-from . import fit, record, tagged, terms, tracing
-from .build import Plan
+from . import fit, tagged, terms, tracing
 
 
 def traces_of(recorder, folder: Path, manifest: dict, mode: dict,
-              samples: int, seconds: float) -> tuple:
+              samples: int, seconds: float, *, source: bytes | None = None) -> tuple:
     """Runs of the script at many settings, as many as fit in the time given."""
+    from . import record
+
     script = folder / mode.get("script_file", "main.py")
-    code = tracing.changed(script.read_text(encoding="utf-8"), str(script))
+    if source is None:
+        source = script.read_bytes()
+    code = tracing.changed(source.decode("utf-8"), str(script))
     out, refused, started = [], [], time.monotonic()
     least = 4 + sum(len(record.options_of(spec)) or 2 for spec in manifest["parameters"])
     for _, values in drafting(manifest, mode, samples, f"draft/{folder.name}"):
@@ -44,6 +50,8 @@ def drafting(manifest: dict, mode: dict, samples: int, seed: str):
 
     A slow script is run as often as there is time for, so what a table cannot do without
     comes before what only confirms a formula."""
+    from . import record
+
     words = {spec["id"] for spec in manifest["parameters"]
              if isinstance(spec["default"], str | bool)}
 
@@ -62,18 +70,44 @@ def drafting(manifest: dict, mode: dict, samples: int, seed: str):
         yield "pair", {**base, **pair}
 
 
-def draft(folder: Path, mode_id: str, samples: int = 24, seconds: float = 60.0) -> tuple:
+def draft(folder: Path, mode_id: str, samples: int = 24, seconds: float = 60.0,
+          *, project: Project | None = None) -> tuple:
     """(graph, gaps) for one mode."""
-    manifest = json.loads((folder / "project.json").read_text(encoding="utf-8"))
+    from . import record
+    from .build import Plan
+
+    project = project or Project.read(folder, validate=False)
+    manifest = project.manifest
     mode = next(one for one in manifest["modes"] if one["id"] == mode_id)
     for kept in (tracing.BOOLEANS, tracing._WORKED, terms.MADE, tagged.OPTIONS,
                  tagged.BOUNDS.of, tagged.BOUNDS.whole):
         kept.clear()
     with record.recording() as recorder:
-        traces, refused = traces_of(recorder, folder, manifest, mode, samples, seconds)
+        traces, refused = traces_of(
+            recorder, folder, manifest, mode, samples, seconds,
+            source=project.scripts[mode.get("script_file", "main.py")])
         plan = Plan(traces, manifest, mode_id, refused)
         graph = plan.build()
+    project.stamp(graph, mode, plan.gaps)
     return graph, plan.gaps
+
+
+def _compare(runtime, project, mode, graph, args):
+    if args.strict:
+        project.validate_graph(graph, mode)
+        code = core.transpile(graph, runtime, source_name=project.filename(mode),
+                              parameters=project.manifest["parameters"])
+    else:
+        code = runtime.engine.transpile(graph, None, project.folder.name)
+    with tempfile.TemporaryDirectory() as temp:
+        original, program = Path(temp) / "oracle.py", Path(temp) / "graph.py"
+        original.write_bytes(project.scripts[mode.get("script_file", "main.py")])
+        program.write_text(code, encoding="utf-8")
+        return sheet_sweep.sweep(
+            runtime.runner, original, program, mode["id"],
+            settings(project.manifest, mode["id"], args.check, "draft check"),
+            str(runtime.materials), project.folder.name,
+            sheets=mode["sheets"] if args.strict else None)
 
 
 def main(argv=None) -> int:
@@ -92,34 +126,37 @@ def main(argv=None) -> int:
         parser.error("--strict requires a comparison (--check >= 0)")
     failed = False
     sys.setrecursionlimit(20000)
-    run = sheet_sweep.runner(args.pliego)
-    import graph_engine
-    args.out.mkdir(parents=True, exist_ok=True)
+    if len({folder.name for folder in args.cartridges}) != len(args.cartridges):
+        parser.error("duplicate cartridge slug")
+    if any(args.out.resolve().is_relative_to(p.resolve()) for p in args.cartridges):
+        parser.error("write drafts outside the cartridges")
+    runtime = None
     for folder in args.cartridges:
-        manifest = json.loads((folder / "project.json").read_text(encoding="utf-8"))
-        for mode in manifest["modes"]:
+        try:
+            project = Project.read(folder, validate=args.strict)
+            runtime = runtime or platform(args.pliego)
+        except (ImportError, OSError, ValueError, KeyError, TypeError) as exc:
+            print(json.dumps({"slug": folder.name, "error": str(exc)[:300]}), flush=True)
+            failed = True
+            continue
+        drafts = {}
+        for mode in project.manifest["modes"]:
             line = {"slug": folder.name, "mode": mode["id"]}
             started = time.monotonic()
-            name = args.out / f"{folder.name}.{mode['id']}.json"
+            name = args.out / project.filename(mode)
             try:
-                graph, gaps = draft(folder, mode["id"], args.samples, args.seconds)
-                name.write_text(json.dumps(graph, indent=1, ensure_ascii=False) + "\n",
-                                encoding="utf-8")
+                graph, gaps = draft(folder, mode["id"], args.samples, args.seconds, project=project)
                 line.update(nodes=len(graph["nodes"]), gaps=gaps)
-                if args.check < 0:
-                    line["seconds"] = round(time.monotonic() - started, 1)
-                    print(json.dumps(line, ensure_ascii=False), flush=True)
-                    continue
-                with tempfile.TemporaryDirectory() as temp:
-                    program = Path(temp) / "graph.py"
-                    program.write_text(graph_engine.transpile(graph, None, folder.name),
-                                       encoding="utf-8")
-                    verdict = sheet_sweep.sweep(
-                        run, folder / mode.get("script_file", "main.py"), program, mode["id"],
-                        settings(manifest, mode["id"], args.check, "draft check"),
-                        str(args.pliego / "materials"), folder.name)
-                line.update(same=verdict.same, settings=verdict.settings, differ=verdict.differ)
-                if gaps or not verdict.same:
+                data = json.dumps(graph, indent=1, ensure_ascii=False, allow_nan=False) + "\n"
+                if not args.strict:
+                    drafts[name] = data
+                if args.check >= 0 and not (args.strict and gaps):
+                    verdict = _compare(runtime, project, mode, graph, args)
+                    line.update(same=verdict.same, settings=verdict.settings,
+                                refused=verdict.refused, differ=verdict.differ)
+                if not gaps and line.get("same"):
+                    drafts[name] = data
+                else:
                     failed = True
             except Exception as exc:  # noqa: BLE001 - one cartridge must not stop the others
                 failed = True
@@ -129,6 +166,14 @@ def main(argv=None) -> int:
                               traceback.extract_tb(exc.__traceback__)[-4:]]
             line["seconds"] = round(time.monotonic() - started, 1)
             print(json.dumps(line, ensure_ascii=False), flush=True)
+        # A failed mode cannot publish a partial strict draft for this cartridge.
+        if drafts and (not args.strict or len(drafts) == len(project.manifest["modes"])):
+            args.out.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=args.out) as temp:
+                for name, data in drafts.items():
+                    temporary = Path(temp) / name.name
+                    temporary.write_text(data, encoding="utf-8")
+                    temporary.replace(name)
     return int(args.strict and failed)
 
 

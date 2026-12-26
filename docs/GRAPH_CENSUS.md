@@ -127,3 +127,49 @@ Run `graph-convert --write <cartridge>` in a working copy to write the draft to
 `<slug>.graph.json` and point the manifest at it. This can replace an existing graph.
 The script remains the reference. Inspect the diff, check the census, and sweep the
 saved graph against the script with independent seeds before publishing it.
+
+## Checking saved sheet drafts
+
+A sheet cartridge still runs its script. Its manifest has no graph field. Keep the
+candidate graphs in a separate directory and check every mode with the same trusted
+Pliego checkout. These receipts support review of the tested settings. They do not
+change the census, the manifest contract or the Pliego runtime.
+
+Use Python 3.11 or later with this Spec package and its dependencies. Drafting also
+requires NumPy. Set `PLIEGO` to a checkout with the kernel, stock cards, sandbox runner
+and sheet graph engine. The [Pliego sheet engine](https://github.com/madfam-org/pliego/tree/d024a5bdd2c6a3078ad4db4b45a4d7b6774728fb)
+is one compatible revision. Set `SHEET` to a cartridge directory, for example
+`tests/fixtures/sheet/valley-fold`. The drafter traces Python directly, so use only
+reviewed sources in an isolated offline environment.
+
+```sh
+GRAPHS=$(mktemp -d)
+python -m graph_convert.sheet.convert "$SHEET" --pliego "$PLIEGO" --out "$GRAPHS" --strict
+python -m graph_census.sheet_proof "$SHEET" --pliego "$PLIEGO" --graphs "$GRAPHS" \
+  --seed 311033 --seed 719371 --samples 200
+```
+
+The first command drafts `<slug>.<mode>.json` for each mode. Strict drafting checks a
+small sample and writes the group only after every mode passes. Reuse a directory only
+if its earlier files are expendable. A failed comparison leaves earlier files in place.
+Without `--strict`, a draft can contain gaps.
+
+The second command only reads saved files. A missing mode, reported gap, graph-core
+error, or mismatch in script, manifest, defaults or declared sheet IDs fails the check.
+It transpiles each graph once through Pliego's catalogue and compares both snapshots in
+the platform sandbox. Document comparison covers cuts, folds, joins, sequence, controls,
+artwork and metadata except the digest. Simultaneous items compare independently of
+ordering. Numeric comparisons use the sheet sweep's existing rounding allowance.
+Kernel errors, differing warnings and one-sided refusals fail. Paired model
+`ValueError` refusals are counted separately. A sweep needs a rendered pair.
+
+Supply two different integer seeds. Each sweep uses defaults, presets, control endpoints
+and choices, plus seeded draws. The shared sampler removes duplicate settings. The JSON
+Lines receipt gives the requested draw count, distinct random cases, total settings,
+rendered pairs, paired refusals and SHA-256 digests. Fewer than 200 requested draws
+per seed marks the result as a smoke test. A sweep with no distinct random cases fails.
+
+The command emits a successful row for each mode only after the entire cartridge passes.
+A failed cartridge emits one failure row and makes the command exit nonzero. Keep the
+receipt with the exact source revisions. Rerun it whenever the graph, script, manifest,
+runtime or stock data changes.

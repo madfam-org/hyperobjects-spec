@@ -65,3 +65,42 @@ def test_curved_outline_reuses_angle_workings_across_points():
             env[f"w{index}"] = fit.gives(term, env)
         for (original, _), (written, _) in zip(points, result["points"], strict=True):
             assert fit.gives(written, env) == pytest.approx(fit.gives(original, env))
+
+
+def test_strict_rejects_an_empty_or_duplicate_mode_before_loading_pliego(tmp_path, capsys):
+    import json
+    from pathlib import Path
+
+    from graph_convert.sheet import convert
+
+    source = Path(__file__).parent / "fixtures/sheet/valley-fold"
+    folder = tmp_path / source.name
+    folder.mkdir()
+    (folder / "main.py").write_bytes((source / "main.py").read_bytes())
+    data = json.loads((source / "project.json").read_bytes())
+    mode, = data["modes"]
+    for modes in ([], [mode, mode]):
+        data["modes"] = modes
+        (folder / "project.json").write_text(json.dumps(data))
+        result = convert.main([str(folder), "--pliego", str(tmp_path / "unused"),
+                               "--out", str(tmp_path / "out"), "--strict"])
+        assert result == 1
+        assert "error" in json.loads(capsys.readouterr().out)
+        assert not list((tmp_path / "out").glob("*.json"))
+
+
+def test_strict_does_not_write_a_failed_candidate(tmp_path, monkeypatch, capsys):
+    import json
+    from pathlib import Path
+    from types import SimpleNamespace
+
+    from graph_convert.sheet import convert
+
+    source = Path(__file__).parent / "fixtures/sheet/valley-fold"
+    out = tmp_path / "out"
+    monkeypatch.setattr(convert, "platform", lambda _: SimpleNamespace(runner=None))
+    monkeypatch.setattr(convert, "draft", lambda *args, **kwargs: ({"nodes": []}, ["missing art"]))
+    result = convert.main([str(source), "--pliego", str(tmp_path), "--out", str(out), "--strict"])
+    assert result == 1
+    assert json.loads(capsys.readouterr().out)["gaps"] == ["missing art"]
+    assert not list(out.glob("*.json"))
