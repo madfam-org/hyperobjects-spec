@@ -282,6 +282,63 @@ def test_tilted_spokes_used_as_cutters_keep_their_pattern(tmp_path):
     assert any(n["type"] == "pattern_polar" for n in doc["nodes"])
 
 
+_HOOK_ROW = """import cadquery as cq
+plate = cq.Workplane("XY").box(40, 42 * n, 1.2, centered=(True, True, False))
+for i in range(n):
+    y = (n - 1) * 21 - 42 * i
+    post = (cq.Workplane("XY").center(0, y).circle(1.95).extrude(9.95)
+            .translate((0, 0, -0.4)))
+    ring = cq.Solid.makeTorus(8.75, 1.95, pnt=(0, y, 9.95), dir=(1, 0, 0))
+    block = (cq.Workplane("XY").box(26.25, 26.25, 26.25, centered=(True, False, True))
+             .translate((0, y, 9.95)))
+    arc = cq.Workplane(obj=ring).cut(block)
+    hook = post.union(arc)
+    plate = plate.union(hook)
+result = plate
+"""
+
+
+@pytest.mark.parametrize(("maximum", "compact"), [(4, False), (40, False), (41, True)])
+def test_hooks_built_in_place_only_expand_short_rows(tmp_path, maximum, compact):
+    doc = _draft(tmp_path, _HOOK_ROW, [{**_COUNT[0], "max": maximum}])
+    types = [node["type"] for node in doc["nodes"]]
+    assert ("pattern_linear" in types) is compact
+    if not compact:
+        assert types.count("union") == 2 * maximum
+
+
+@pytest.mark.parametrize(("original", "replacement"), [
+    ("plate.union(hook)", "plate.cut(hook)"),
+    ("post.union(arc)", "post.union(cq.Workplane(obj=ring))"),
+    ("post.union(arc)", "post.union(block)"),
+])
+def test_unrelated_linear_rows_stay_compact(tmp_path, original, replacement):
+    doc = _draft(tmp_path, _HOOK_ROW.replace(original, replacement), _COUNT)
+    assert any(node["type"] == "pattern_linear" for node in doc["nodes"])
+
+
+def test_repeated_complete_hook_keeps_its_translation(tmp_path):
+    # Moving a finished assembly and building its features in place are different.
+    script = _HOOK_ROW.replace("y = (n - 1) * 21 - 42 * i", "y = 0")
+    script = script.replace("plate.union(hook)", "plate.union(hook.translate((0, 42 * i, 0)))")
+    doc = _draft(tmp_path, script, _COUNT)
+    assert any(node["type"] == "pattern_linear" for node in doc["nodes"])
+
+
+@pytest.mark.geometry
+def test_independent_hook_joins_keep_both_arches(tmp_path):
+    graph = transpile(_draft(tmp_path, _HOOK_ROW, _COUNT))
+    (tmp_path / "graph.py").write_text(graph, encoding="utf-8")
+    source, converted = (_shape(str(tmp_path / name), {"n": 2}, "body")
+                         for name in ("main.py", "graph.py"))
+    assert source.isValid() and converted.isValid()
+    assert len(source.Solids()) == len(converted.Solids()) == 1
+    for y in (21, -21):
+        for shape in (source, converted):
+            assert shape.Solids()[0].isInside((0, y - 8.75, 9.95))
+    assert compare_solids(source, converted)[1] == []
+
+
 def _alternating(first, second):
     return f"""import cadquery as cq
 body = cq.Workplane("XY").box(40, 6, 2)

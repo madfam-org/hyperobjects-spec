@@ -460,20 +460,25 @@ class WholeStep(Step):
     def _sometimes(self, shape):
         return self.l.c.maybe(shape, self._some()) if self.may_be_empty() else shape
 
-    def _tilted_row(self, row: Shape) -> bool:
-        """Join inclined spokes to their hub in order when the row is short.
-
-        Fusing the spokes together first intersects their overlapping roots
-        without the hub. Those intermediate cuts can change the hub's boundary
-        when the kernel cleans up the final join.
-        """
-        if row.type != "pattern_polar" or len(self.turns) != 1:
+    def _join_in_order(self, member: Shape, row: Shape) -> bool:
+        """Keep short direct joins whose intermediate union changes the geometry."""
+        if len(self.turns) != 1 or row.type not in ("pattern_linear", "pattern_polar"):
             return False
+        if not (row.params["count"].vals[self.outer] <= _MAX_SEPARATE_TURNS).all():
+            return False
+        if row.type == "pattern_linear":
+            # Copying a joined post and arc can invalidate both copies during
+            # their union. Rebuild each at its own position as the script does.
+            # Translating a finished assembly already shares the same shape.
+            return member.type == "union" and any(
+                _cut_torus(part) for part in member.inputs.values())
+
+        # Fusing inclined spokes before joining the hub intersects their
+        # overlapping roots and can change the hub's boundary on cleanup.
         first = row.inputs["shape"]
         while first.type == "rotate" and first.params["axis"] == "z":
             first = first.inputs["shape"]
-        return first.type == "rotate" and (
-            row.params["count"].vals[self.outer] <= _MAX_SEPARATE_TURNS).all()
+        return first.type == "rotate"
 
     def _peel(self, a, b, outer_op=None):
         own = self.l
@@ -496,13 +501,23 @@ class WholeStep(Step):
                     kept = self._peel(a, b.inputs[base], b.type)
                     member = b.inputs[tool]
                     added = self.repeated(member)
-                    if b.type == "union" and added is not member and self._tilted_row(added):
+                    if (b.type == "union" and added is not member
+                            and self._join_in_order(member, added)):
                         self.fail()
                     return own.c.node(b.type, {}, {"a": kept, "b": added})
         if b.type == "select" and not b.params["when"].loops:
             return own.c.node("select", b.params, {
                 k: self._peel(a, v, outer_op) for k, v in b.inputs.items()})
         return self.fail()
+
+
+def _cut_torus(shape: Shape) -> bool:
+    if shape.type != "cut":
+        return False
+    base = shape.inputs["a"]
+    while base.type in ("rotate", "translate"):
+        base = base.inputs["shape"]
+    return base.type == "torus"
 
 
 def _loops_of(value) -> frozenset:
