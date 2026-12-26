@@ -412,6 +412,93 @@ def test_the_same_plate_is_the_same_everywhere(tmp_path):
     assert report.compared == 8 and report.worst < 1e-9
 
 
+@pytest.mark.geometry
+@pytest.mark.parametrize("empty", ["graph", "script", "graph and script"])
+def test_sweep_verdict_rejects_empty_compounds(tmp_path, monkeypatch, empty):
+    import cadquery as cq
+
+    import graph_census.sweep as runner
+
+    plate = cq.Workplane().box(4, 3, 2).val()
+
+    def shape(path, values, part):
+        side = "script" if Path(path).name == "main.py" else "graph"
+        if values["width"] == 20 and side in empty:
+            return cq.Compound.makeCompound([])
+        return plate
+
+    monkeypatch.setattr(runner, "_shape", shape)
+    report = sweep(commons(tmp_path), samples=0)
+    assert not report.ok and (report.compared, report.both_fail) == (5, 0)
+    problem, = report.failures
+    assert (problem.mode, problem.part, problem.label) == ("plate", "plate", "width=20")
+    assert problem.params == {"width": 20, "bore": 6}
+    assert problem.detail == f"empty solid from {empty}"
+
+
+@pytest.mark.parametrize("where", ["cut", "export", "no verdict"])
+def test_sweep_verdict_keeps_the_failed_setting_and_continues(tmp_path, monkeypatch, where):
+    import graph_census.sweep as runner
+
+    measured = []
+
+    def compare(script, graph):
+        measured.append(script)
+        if script == 20:
+            if where == "cut":
+                raise ValueError("Null TopoDS_Shape object")
+            if where == "no verdict":
+                return None
+        return 0.0, []
+
+    def export(shape, path):
+        if where == "export" and shape == 20:
+            raise ValueError("empty export")
+        return path
+
+    monkeypatch.setattr(runner, "_shape", lambda path, values, part: values["width"])
+    monkeypatch.setattr(runner, "compare_solids", compare)
+    monkeypatch.setattr(runner, "_exported", export)
+    monkeypatch.setattr(runner, "mesh_problem", lambda stl: None)
+    report = sweep(commons(tmp_path), samples=0)
+    assert not report.ok and (report.compared, report.both_fail) == (5, 0)
+    assert measured == [40, 20, 60, 40, 40]
+    problem, = report.failures
+    assert (problem.label, problem.params) == ("width=20", {"width": 20, "bore": 6})
+    reason = {"cut": "ValueError: Null TopoDS_Shape object", "export": "ValueError: empty export",
+              "no verdict": "no verdict"}[where]
+    assert reason in problem.detail
+
+
+@pytest.mark.parametrize("source", ["main.py", "main.scad"])
+def test_sweep_verdict_counts_two_build_exceptions_separately(tmp_path, monkeypatch, source):
+    import graph_census.sweep as runner
+
+    def broken(*args):
+        raise ValueError("cannot build")
+
+    monkeypatch.setattr(runner, "_shape", broken)
+    monkeypatch.setattr(runner, "_openscad", broken)
+    report = runner.SweepReport("plate")
+    runner._one(report, "plate", "plate", "defaults", {}, Path(source), Path("graph.py"),
+                0, tmp_path, [])
+    assert not report.ok and not report.failures
+    assert (report.compared, report.both_fail) == (0, 1)
+
+
+def test_sweep_verdict_does_not_unpack_facets_for_an_empty_graph(tmp_path, monkeypatch):
+    import graph_census.sweep as runner
+
+    monkeypatch.setattr(runner, "_shape", lambda *args: None)
+    monkeypatch.setattr(runner, "_openscad", lambda *args: object())
+    report = runner.SweepReport("plate")
+    runner._one(report, "plate", "plate", "defaults", {}, Path("main.scad"), Path("graph.py"),
+                0, tmp_path, [])
+    assert not report.ok and (report.compared, report.both_fail) == (1, 0)
+    problem, = report.failures
+    assert problem.detail == "empty solid from graph"
+
+
 def test_a_forgotten_clamp_passes_at_the_defaults_and_fails_the_sweep(tmp_path):
     """Why a sweep exists: this graph agrees at the defaults, where a parity check looks."""
     pytest.importorskip("cadquery")

@@ -369,36 +369,52 @@ def sweep(directory: Path, samples: int = 12, modes: set[str] | None = None,
 
 def _one(report, mode, part, label, values, script, compiled, render_mode, scratch,
          libraries) -> None:
-    def attempt(build):
+    def attempt(work):
         try:
-            return build(), None
-        except Exception as exc:  # noqa: BLE001 - a failed build is a result here
+            return work(), None
+        except Exception as exc:  # noqa: BLE001 - keep the failure with this setting
             return None, f"{type(exc).__name__}: {exc}"[:200]
 
+    facets = script.suffix == ".scad"
     graph, graph_error = attempt(lambda: _shape(str(compiled), values, part))
-    if script.suffix == ".scad":
-        verdict, script_error = attempt(
-            lambda: compare_facets(script, values, render_mode, graph, scratch, libraries)
-        ) if graph else attempt(
-            lambda: _openscad(script, values, render_mode, scratch / "script.stl", libraries))
-    else:
+    solid, script_error = None, None
+    if not facets:
         solid, script_error = attempt(lambda: _shape(str(script), values, part))
-        verdict = compare_solids(solid, graph) if solid and graph else None
+    elif graph_error:
+        # With no graph to compare, build the script alone to tell which side failed.
+        _, script_error = attempt(
+            lambda: _openscad(script, values, render_mode, scratch / "script.stl", libraries))
     if graph_error and script_error:
         report.both_fail += 1
         return
-    report.compared += 1
-    if graph_error or script_error:
-        side = "graph" if graph_error else "script"
-        problems = [f"only the {side} fails: {graph_error or script_error}"]
-    else:
+
+    def compare():
+        # An empty CadQuery compound is false even when the build returned normally.
+        sides = [("graph", graph)] if facets else [("graph", graph), ("script", solid)]
+        empty = [name for name, shape in sides if not shape]
+        if empty:
+            return [f"empty solid from {' and '.join(empty)}"]
+        verdict = (compare_facets(script, values, render_mode, graph, scratch, libraries)
+                   if facets else compare_solids(solid, graph))
+        if verdict is None:
+            return ["comparison returned no verdict"]
         worst, problems = verdict
         report.worst = max(report.worst, worst)
         said = mesh_problem(_exported(graph, scratch / "graph.stl"))
         # A CadQuery script's solid is exported the same way; OpenSCAD's STL is already there.
-        if said and not mesh_problem(scratch / "script.stl" if script.suffix == ".scad"
+        if said and not mesh_problem(scratch / "script.stl" if facets
                                      else _exported(solid, scratch / "script.stl")):
-            problems = [*problems, f"only the graph's mesh is unprintable: {said}"]
+            return [*problems, f"only the graph's mesh is unprintable: {said}"]
+        return problems
+
+    if graph_error or script_error:
+        side = "graph" if graph_error else "script"
+        problems = [f"only the {side} fails: {graph_error or script_error}"]
+    else:
+        problems, error = attempt(compare)
+        if error:
+            problems = [f"comparison failed: {error}"]
+    report.compared += 1
     if problems:
         report.failures.append(Outcome(mode, part, label, False, "; ".join(problems), values))
 
