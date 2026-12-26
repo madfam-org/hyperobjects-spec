@@ -97,16 +97,16 @@ class Canvas:
             out = self.node("cut", {}, {"a": body, "b": tool})
             out = out if b is None else self._choose(b, out, body)
             return out if a is None else self.maybe(out, a)
-        if kind == "union":
-            return self._either(*found["a"], *found["b"])
+        if kind in ("union", "group"):
+            return self._either(kind, *found["a"], *found["b"])
         whens = [when for _, when in found.values() if when is not None]
         out = self.node(kind, params, bare, turns)
         for when in whens:
             out = self.maybe(out, when)
         return out
 
-    def _either(self, one, a, two, b):
-        both = self.node("union", {}, {"a": one, "b": two})
+    def _either(self, kind, one, a, two, b):
+        both = self.node(kind, {}, {"a": one, "b": two})
         if a is None or b is None:
             return both if a is b else self._choose(
                 a or b, both, one if a is None else two)
@@ -142,6 +142,21 @@ class Canvas:
         if a is None or a is b:
             return b
         return self._one_row(a, b) or self.node("union", {}, {"a": a, "b": b})
+
+    def group(self, a: Shape | None, b: Shape) -> Shape:
+        """Both, each a body of its own, as a list of solids or a compound holds them."""
+        return b if a is None else self.node("group", {}, {"a": a, "b": b})
+
+    def joined(self, shape: Shape) -> Shape:
+        """The bodies `group` and an unjoined `repeat` keep apart, made one."""
+        if shape.type == "group":
+            return self.union(*(self.joined(shape.inputs[k]) for k in "ab"))
+        if shape.type in ("translate", "rotate", "maybe", "repeat"):
+            params = {k: v for k, v in shape.params.items() if k != "joined"}
+            inner = shape.inputs["shape"]
+            return self.node(shape.type, params, {
+                "shape": inner if shape.type == "repeat" else self.joined(inner)}, shape.turns)
+        return shape
 
     def _one_row(self, first: Shape, rest: Shape) -> Shape | None:
         """``first = items[0]`` and then ``for x in items[1:]`` is the whole row again."""
@@ -238,7 +253,7 @@ class Canvas:
             low, high = self._outline(profile, drawn.replace(drawn[turn], "").strip("."))
             far = call(self.t, "max", high, -low)
             return -far, far
-        if kind == "union":
+        if kind in ("union", "group"):
             a, b = (self.reach(shape.inputs[k], axis) for k in "ab")
             return call(self.t, "min", a[0], b[0]), call(self.t, "max", a[1], b[1])
         if kind == "pattern_linear":
@@ -270,7 +285,7 @@ class Canvas:
         gives no better answer, its whole width stands in for the face's.
         """
         kind = shape.type
-        if kind == "union":
+        if kind in ("union", "group"):
             a, b = shape.inputs["a"], shape.inputs["b"]
             gap = (self.num(self.reach(a, axis)[end]) - self.reach(b, axis)[end]) * (
                 1 if end else -1)
@@ -319,7 +334,7 @@ class Canvas:
             drawn = shape.inputs["profile"]
             return drawn.type == "profile_circle" and drawn.params["plane"] == "XY" and all(
                 self.is_zero(Num(self.t, drawn.params[k])) for k in "xy")
-        if shape.type in ("fillet", "chamfer", "union", "cut", "intersect"):
+        if shape.type in ("fillet", "chamfer", "union", "group", "cut", "intersect"):
             return all(self.is_round(v) for v in shape.inputs.values())
         return False
 

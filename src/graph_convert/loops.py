@@ -759,7 +759,7 @@ class Loops:
             if spin is not None or not fixed(sizes):
                 stop()
             return c.node(shape.type, p, {"shape": inner}), None, at
-        if shape.type in ("union", "cut", "intersect", "select"):
+        if shape.type in ("union", "group", "cut", "intersect", "select"):
             if shape.type == "select" and not fixed([p["when"]]):
                 stop()
             names = list(shape.inputs)
@@ -862,12 +862,12 @@ class Loops:
             return shape
         if shape.type == "maybe" and not shape.params["when"].loops & i.loops:
             return c.maybe(self.repeat(shape.inputs["shape"], count, i), shape.params["when"])
-        if shape.type == "union":
+        if shape.type in ("union", "group"):
             a, b = shape.inputs["a"], shape.inputs["b"]
             try:
                 placed = self.place(shape, i)
             except Unroll:
-                return c.node("union", {}, {"a": self.repeat(a, count, i),
+                return c.node(shape.type, {}, {"a": self.repeat(a, count, i),
                                             "b": self.repeat(b, count, i)})
         else:
             placed = self.place(shape, i)
@@ -899,6 +899,36 @@ class Loops:
         placed = {k: v.e for k, v in zip("xyz", moving, strict=True)}
         return c.translate(c.node("repeat", {"count": count, **placed, "angle": angle.e,
                                              "axis": axis}, {"shape": inner}, i.loops), *still)
+
+    def apart(self, shape: Shape, count: Expr, i: Expr) -> Shape:
+        """``shape`` once for every ``i``, each a body of its own."""
+        made = self.repeat(shape, count, i)
+        return self._unjoined(made, i) if shape.loops & i.loops else made
+
+    def _unjoined(self, shape: Shape, i: Expr) -> Shape:
+        p, inner = shape.params, dict(shape.inputs)
+        if shape.type in ("translate", "rotate", "maybe"):
+            return self.c.node(shape.type, p, {"shape": self._unjoined(inner["shape"], i)},
+                               shape.turns)
+        if shape.type == "group":
+            return self.c.node("group", {}, {k: self._unjoined(v, i) for k, v in inner.items()})
+        if shape.type == "union":  # its two halves went their own ways
+            raise Unroll(i.loops)
+        if i.loops != shape.turns:
+            return shape
+        still, turn = self.c.e(0), Num(self.t, i)
+        if shape.type == "repeat":
+            placed = p
+        elif shape.type == "pattern_linear":
+            placed = {**{k: (turn * Num(self.t, p[f"d{k}"])).e for k in "xyz"}, "angle": still,
+                      "axis": "z"}
+        elif shape.type == "pattern_polar":
+            placed = {**dict.fromkeys("xyz", still),
+                      "angle": (turn * Num(self.t, p["angle"])).e, "axis": "z"}
+        else:
+            return shape
+        return self.c.node("repeat", {**placed, "count": p["count"], "joined": False}, inner,
+                           shape.turns)
 
     def _rounded(self, inner, spin, angle, i):
         """The thing as it stands before it goes round, or None when it does not go round."""
