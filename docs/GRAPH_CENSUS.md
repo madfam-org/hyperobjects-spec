@@ -150,9 +150,11 @@ python -m graph_census.sheet_proof "$SHEET" --pliego "$PLIEGO" --graphs "$GRAPHS
 ```
 
 The first command drafts `<slug>.<mode>.json` for each mode. Strict drafting checks a
-small sample and writes the group only after every mode passes. When a successful
-trace uses an unsupported model feature, strict drafting reports the gaps from
-that trace and skips fitting for that mode. Other modes still run.
+small sample and writes the group only after every mode passes. Strict drafting
+stops fitting a mode if a successful trace uses an unsupported model feature or
+produces different sheet IDs from the declaration. It compares IDs with their
+multiplicity, in any order. Refused settings do not trigger this check. Other modes
+still run.
 Use a fresh directory to avoid retaining earlier files after a failed comparison.
 Without `--strict`, drafting continues through unsupported features and can
 produce incomplete graphs.
