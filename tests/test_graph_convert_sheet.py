@@ -115,7 +115,7 @@ def test_strict_stops_on_the_first_successful_trace_with_a_missing_operation(
     from graph_convert.sheet import convert
 
     class Sheet:
-        pass
+        id = "card"
 
     # A rejected setting can leave an unfinished model. Only successful traces count.
     models = [SimpleNamespace(dielines=[1]), Sheet(), SimpleNamespace(finishes=[1], pieces=[2]),
@@ -131,7 +131,8 @@ def test_strict_stops_on_the_first_successful_trace_with_a_missing_operation(
     monkeypatch.setattr(sheet, "record", SimpleNamespace(pliego=kernel), raising=False)
     monkeypatch.setattr(convert, "drafting", lambda *_: enumerate(
         {"index": i} for i in range(len(models))))
-    args = (SimpleNamespace(run=trace), tmp_path, {"parameters": []}, {"id": "flat"}, 4, 60.0)
+    args = (SimpleNamespace(run=trace), tmp_path, {"parameters": []},
+            {"id": "flat", "sheets": ["card"]}, 4, 60.0)
     with pytest.raises(convert.UnsupportedModel) as caught:
         convert.traces_of(*args, source=b"pass\n", strict=True)
     assert calls == [0, 1, 2]

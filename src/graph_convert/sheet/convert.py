@@ -49,6 +49,10 @@ def traces_of(recorder, folder: Path, manifest: dict, mode: dict,
             gaps = model_gaps([trace.model])
             if gaps:
                 raise UnsupportedModel(gaps)
+            # The saved comparison requires the mode's exact sheet IDs. A successful
+            # trace with different IDs cannot pass, even if the graph copies it.
+            if sorted(s.id for s in trace.model.sheets) != sorted(mode["sheets"]):
+                raise UnsupportedModel(["traced sheet IDs differ from the declared mode"])
         (out if trace.error is None else refused).append(trace)
         spent = time.monotonic() - started
         if spent > seconds and (len(out) + len(refused) >= least or spent > 4 * seconds):
