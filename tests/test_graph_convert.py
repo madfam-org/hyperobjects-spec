@@ -733,6 +733,190 @@ def test_tilted_spokes_used_as_cutters_keep_their_pattern(tmp_path):
     assert any(n["type"] == "pattern_polar" for n in doc["nodes"])
 
 
+def _cross_drill(axis=(1, 0, 0), profile="circle(2)", both=True, offset=1, maximum=5):
+    return f"""import cadquery as cq
+n = max(2, min(n, {maximum}))
+body = cq.Workplane("XY").cylinder(16, 12)
+for i in range(n):
+    tool = (cq.Workplane("XY").{profile}.extrude(17, both={both})
+            .rotate((0, 0, 0), {axis}, 90)
+            .rotate((0, 0, 0), (0, 0, 1), 360 / n * i)
+            .translate((0, 0, {offset})))
+    body = body.cut(tool)
+result = body
+"""
+
+
+@pytest.mark.parametrize(("axis", "maximum", "offset", "compact"), [
+    ((1, 0, 0), 6, 1, False), ((0, 1, 0), 6, 0, False),
+    ((0, 0, 1), 6, 1, True), ((1, 0, 0), 40, 2, False), ((1, 0, 0), 41, 2, True),
+])
+def test_only_short_cross_drills_keep_each_cut(tmp_path, axis, maximum, offset, compact):
+    params = [{**_COUNT[0], "max": maximum}]
+    doc = _draft(tmp_path, _cross_drill(axis, offset=offset, maximum=maximum), params)
+    types = [node["type"] for node in doc["nodes"]]
+    assert ("pattern_polar" in types) is compact
+    assert types.count("cut") == (1 if compact else maximum)
+
+
+@pytest.mark.parametrize(("profile", "both"), [
+    ("circle(2)", False), ("rect(2, 4)", True), ("center(2, 0).circle(2)", True),
+])
+def test_other_polar_cutters_stay_compact(tmp_path, profile, both):
+    doc = _draft(tmp_path, _cross_drill(profile=profile, both=both), _COUNT)
+    assert any(node["type"] == "pattern_polar" for node in doc["nodes"])
+
+
+@pytest.mark.parametrize(("radius", "length"), [(2, 15), (3, 17)])
+def test_unequal_halves_keep_the_polar_pattern(tmp_path, radius, length):
+    tools = ('circle(2).extrude(17).union('
+             f'cq.Workplane("XY").circle({radius}).extrude(-{length}))')
+    script = _cross_drill().replace("circle(2).extrude(17, both=True)", tools)
+    doc = _draft(tmp_path, script, _COUNT)
+    assert any(node["type"] == "pattern_polar" for node in doc["nodes"])
+
+
+def test_cross_drills_respect_the_authors_grouping(tmp_path):
+    script = _cross_drill().replace("for i", "row = None\nfor i").replace(
+        "body = body.cut(tool)\nresult = body",
+        "row = tool if row is None else row.union(tool)\nresult = body.cut(row)")
+    types = [node["type"] for node in _draft(tmp_path, script, _COUNT)["nodes"]]
+    assert types.count("pattern_polar") == types.count("cut") == 1
+
+
+def test_symbolic_cross_drill_keeps_both_halves_and_the_start_angle(tmp_path):
+    script = _cross_drill().replace("17, both", "15 + n, both").replace("360 / n", "15 + 360 / n")
+    doc = _draft(tmp_path, script, _COUNT)
+    types = [node["type"] for node in doc["nodes"]]
+    assert "pattern_polar" not in types
+    assert types.count("cut") == _COUNT[0]["max"]
+    env = {"n": _COUNT[0]["max"]}
+    for item in doc.get("derived", []):
+        env[item["id"]] = evaluate(parse_expression(item["expr"]), env)
+
+    def read(value):
+        return evaluate(parse_expression(value), env) if isinstance(value, dict) else value
+
+    angles = [read(node["params"]["angle"]) for node in doc["nodes"]
+              if node["type"] == "rotate" and node["params"]["axis"] == "z"]
+    assert angles == [15 + 360 / env["n"] * i for i in range(env["n"])]
+    heights = {read(node["params"]["height"]) for node in doc["nodes"]
+               if node["type"] == "extrude"}
+    assert {15 + env["n"], -(15 + env["n"])} <= heights
+
+
+def _radial_spokes(plane="YZ", shift=0, offset=2):
+    return f"""import cadquery as cq
+n = max(2, min(n, 6))
+body = cq.Workplane("XY").cylinder(10, 6)
+for i in range(n):
+    spoke = (cq.Workplane("{plane}").center({shift}, 0).circle(1).extrude(12)
+             .rotate((0, 0, 0), (0, 0, 1), 360 / n * i + 180 / n)
+             .translate((0, 0, {offset})))
+    body = body.union(spoke)
+result = body
+"""
+
+
+@pytest.mark.parametrize(("plane", "shift", "offset", "compact"), [
+    ("YZ", 0, 2, False), ("XZ", 0, 0, False), ("XY", 0, 2, True), ("YZ", 2, 2, True),
+])
+def test_centred_radial_spokes_meet_the_hub_in_order(tmp_path, plane, shift, offset, compact):
+    script = _radial_spokes(plane, shift, offset)
+    doc = _draft(tmp_path, script, [{**_COUNT[0], "max": 6}])
+    types = [node["type"] for node in doc["nodes"]]
+    assert ("pattern_polar" in types) is compact
+    assert types.count("union") == (1 if compact else 6)
+
+
+@pytest.mark.parametrize("script", [_cross_drill(maximum=6), _radial_spokes()],
+                         ids=["drill", "spoke"])
+@pytest.mark.parametrize(("first", "last"), [(3, 6), (2, 5)])
+def test_missing_either_count_limit_keeps_the_pattern(tmp_path, monkeypatch, script, first, last):
+    monkeypatch.setattr("graph_convert.convert.samples_of",
+                        lambda _: [{"n": first}, {"n": 4}, {"n": last}])
+    doc = _draft(tmp_path, script, [{**_COUNT[0], "max": 6}])
+    assert any(node["type"] == "pattern_polar" for node in doc["nodes"])
+
+
+def test_a_fractional_sample_does_not_prove_an_integer_run(tmp_path, monkeypatch):
+    samples = [{"n": n} for n in (2, 3.5, 5)]
+    monkeypatch.setattr("graph_convert.convert.samples_of", lambda _: samples)
+    script = _cross_drill().replace("range(n)", "range(int(n))")
+    doc = _draft(tmp_path, script, [{**_COUNT[0], "step": 0.5}])
+    assert any(node["type"] == "pattern_polar" for node in doc["nodes"])
+
+
+@pytest.mark.parametrize("bound", ["min", "max"])
+def test_sampled_limits_alone_cannot_bound_a_cross_drill(tmp_path, bound):
+    params = [{**_COUNT[0], "id": name, "max": 40} for name in ("left", "right")]
+    script = _cross_drill().replace("max(2, min(n, 5))", f"{bound}(left, right)")
+    doc = _draft(tmp_path, script, params)
+    assert any(node["type"] == "pattern_polar" for node in doc["nodes"])
+
+
+def test_cross_drill_truncates_a_count_between_sampled_values(tmp_path):
+    # A pair of integer settings outside the trace gives a fractional input
+    # to int(). The compact pattern would still take the whole passes only.
+    script = "import math\n" + _cross_drill(maximum=6).replace(
+        "n = max(2, min(n, 6))",
+        "extra = math.floor(1 / (1 + abs(left - 7) + abs(right - 9)))\n"
+        "n = max(2, min(int(n + 0.5 * extra), 6))").replace("360 / n * i", "60 * i")
+    params = [{**_COUNT[0], "id": name, "max": 6 if name == "n" else 40}
+              for name in ("n", "left", "right")]
+    doc = _draft(tmp_path, script, params)
+    guards = [parse_expression(node["params"]["when"]) for node in doc["nodes"]
+              if node["type"] == "select"]
+    assert len(guards) == 4
+    for n in range(2, 7):
+        env = {"left": 7, "right": 9, "n": n}
+        for item in doc.get("derived", []):
+            env[item["id"]] = evaluate(parse_expression(item["expr"]), env)
+        assert [bool(evaluate(when, env)) for when in guards] == [n >= i for i in range(3, 7)]
+
+
+def test_cross_drill_does_not_expand_another_call_to_the_same_loop(tmp_path):
+    script = """import cadquery as cq
+def drills(body, count, z):
+    for i in range(count):
+        tool = (cq.Workplane("XY").circle(1).extrude(15, both=True)
+                .rotate((0, 0, 0), (1, 0, 0), 90)
+                .rotate((0, 0, 0), (0, 0, 1), 360 / count * i)
+                .translate((0, 0, z)))
+        body = body.cut(tool)
+    return body
+body = cq.Workplane("XY").cylinder(12, 10)
+body = drills(body, max(2, min(n, 6)), 3)
+result = drills(body, min(left, right), -3)
+"""
+    params = [{**_COUNT[0], "id": name, "max": 6 if name == "n" else 40}
+              for name in ("n", "left", "right")]
+    types = [node["type"] for node in _draft(tmp_path, script, params)["nodes"]]
+    assert types.count("cut") == 7
+    assert types.count("pattern_polar") == 1
+
+
+def test_cross_drill_does_not_split_multiple_operations_per_pass(tmp_path):
+    script = _cross_drill().replace(
+        "body.cut(tool)", "body.cut(tool).cut(tool.translate((0, 0, 4)))")
+    types = [node["type"] for node in _draft(tmp_path, script, _COUNT)["nodes"]]
+    assert types.count("cut") == 2
+    assert "pattern_polar" in types
+
+
+@pytest.mark.geometry
+@pytest.mark.parametrize("script", [_cross_drill(), _radial_spokes()], ids=["drill", "spoke"])
+def test_radial_solids_follow_the_source(tmp_path, script):
+    doc = _draft(tmp_path, script, [{**_COUNT[0], "max": 6}])
+    (tmp_path / "graph.py").write_text(transpile(doc), encoding="utf-8")
+    for n in (3, 4):
+        source, converted = (_shape(str(tmp_path / name), {"n": n}, "body")
+                             for name in ("main.py", "graph.py"))
+        assert source.isValid() and converted.isValid()
+        assert len(source.Solids()) == len(converted.Solids()) == 1
+        assert compare_solids(source, converted)[1] == []
+
+
 _HOOK_ROW = """import cadquery as cq
 plate = cq.Workplane("XY").box(40, 42 * n, 1.2, centered=(True, True, False))
 for i in range(n):
