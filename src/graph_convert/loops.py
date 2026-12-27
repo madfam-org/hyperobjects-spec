@@ -486,6 +486,52 @@ class WholeStep(Step):
             first = first.inputs["shape"]
         return first.type == "rotate"
 
+    def _ordered_radial(self, operation: str, base: Shape, row: Shape) -> Shape | None:
+        """Apply a short ring to the body without unrolling other calls to this loop."""
+        z = None
+        if row.type == "translate":
+            if any(constant_value(row.params[k]) != 0 for k in "xy"):
+                return None
+            z = row.params["z"]
+            row = row.inputs["shape"]
+        if row.type != "pattern_polar" or len(self.turns) != 1:
+            return None
+        count = row.params["count"]
+        limits = _positive_bounds(count)
+        if count is not self.turns[0][0] or count.loops or not limits:
+            return None
+        if limits[1] > _MAX_SEPARATE_TURNS:
+            return None
+        values = count.vals[self.outer]
+        if not values.size or (values.min(), values.max()) != limits:
+            return None
+        if not (values == np.floor(values)).all():
+            return None
+
+        c, t = self.l.c, self.l.t
+        first = row.inputs["shape"]
+        start = c.num(0)
+        if first.type == "rotate" and first.params["axis"] == "z":
+            start = Num(t, first.params["angle"])
+            first = first.inputs["shape"]
+        if not _overlapping_tool(c, operation, first):
+            return None
+
+        step = Num(t, row.params["angle"])
+        low, high = map(int, limits)
+        for at in range(high):
+            tool = c.rotate(first, "z", step * at + start)
+            if z is not None:
+                tool = c.translate(tool, 0, 0, Num(t, z))
+            made = c.node(operation, {}, {"a": base, "b": tool})
+            if at >= low:
+                # Like the pattern's int(count), even if a computed value
+                # is fractional only at a setting absent from the samples.
+                when = t.table.make(">=", count, t.table.num(at + 1))
+                made = c.node("select", {"when": when}, {"if_true": made, "if_false": base})
+            base = made
+        return base
+
     def _peel(self, a, b, outer_op=None):
         own = self.l
         if b is a:
@@ -510,11 +556,39 @@ class WholeStep(Step):
                     if (b.type == "union" and added is not member
                             and self._join_in_order(member, added)):
                         self.fail()
+                    if base == "a" and kept is a and outer_op is None and added is not member:
+                        ordered = self._ordered_radial(b.type, a, added)
+                        if ordered is not None:
+                            return ordered
                     return own.c.node(b.type, {}, {"a": kept, "b": added})
         if b.type == "select" and not b.params["when"].loops:
             return own.c.node("select", b.params, {
                 k: self._peel(a, v, outer_op) for k, v in b.inputs.items()})
         return self.fail()
+
+
+def _overlapping_tool(canvas: Canvas, operation: str, first: Shape) -> bool:
+    if operation == "union":
+        # Spokes from a vertical sketch meet at the axis before reaching
+        # the rim. Fusing them there first changes the hub.
+        if first.type != "extrude":
+            return False
+        profile = first.inputs["profile"]
+        return (profile.type == "profile_circle" and profile.params["plane"] in ("XZ", "YZ")
+                and all(constant_value(profile.params[k]) == 0 for k in "xy"))
+
+    # Opposite passes of a centred transverse drill can revisit the same
+    # trimmed edges. Require equal depths on the two sides of one sketch.
+    if first.type != "rotate" or first.params["axis"] not in ("x", "y"):
+        return False
+    shape = first.inputs["shape"]
+    if shape.type != "union":
+        return False
+    a, b = shape.inputs["a"], shape.inputs["b"]
+    return (a.type == b.type == "extrude"
+            and a.inputs["profile"] is b.inputs["profile"]
+            and canvas.is_round(a)
+            and (-Num(canvas.t, a.params["height"])).e is b.params["height"])
 
 
 def _cut_torus(shape: Shape) -> bool:
