@@ -93,6 +93,11 @@ def _over(a, b):
 
 
 def _floor_over(a, b):
+    # Distributing a reciprocal over a sum can move an exact integer just below
+    # its floor. Preserve the whole numerator until division for integer strides.
+    divisor = terms.known(b)
+    if divisor is not None and divisor.is_integer() and int(divisor).bit_count() > 1:
+        return terms.fn("floor", terms.fn("quotient", a, b))
     return terms.fn("floor", _over(a, b))
 
 

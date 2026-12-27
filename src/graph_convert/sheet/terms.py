@@ -158,7 +158,7 @@ _CALLS = {"sqrt": math.sqrt, "sin": math.sin, "cos": math.cos, "tan": math.tan,
           "log": math.log, "atan2": math.atan2, "hypot": math.hypot, "pow": math.pow,
           "floor": lambda x: float(math.floor(x)), "ceil": lambda x: float(math.ceil(x)),
           "round": lambda x: float(round(x)), "abs": abs, "min": min, "max": max,
-          "mod": math.fmod}
+          "quotient": lambda x, y: x / y, "mod": math.fmod}
 _COMPARE = {"<": lambda a, b: a < b, "<=": lambda a, b: a <= b, ">": lambda a, b: a > b,
             ">=": lambda a, b: a >= b, "==": lambda a, b: a == b, "!=": lambda a, b: a != b}
 
@@ -329,6 +329,8 @@ def _spell(term: Term, names) -> tuple[str, int]:
     if op == "product":
         return _fraction(term, 1.0, names), 5
     if op == "fn":
+        if args[0] == "quotient":
+            return f"{_in(args[1], names, 5)} / {_in(args[2], names, 6)}", 5
         if args[0] == "mod":
             return f"{_in(args[1], names, 6)} % {_in(args[2], names, 6)}", 5
         return f"{args[0]}({', '.join(text(a, names) for a in args[1:])})", 7
