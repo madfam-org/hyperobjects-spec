@@ -234,7 +234,7 @@ class Emit:
                           f"{text[:200]}")
             name = var(self._part(whole))
             term = terms.replace(term, lambda one, p=part, n=name: n if one == p else None)
-        for leaf in terms.leaves(term, "var"):
+        for leaf in sorted(terms.leaves(term, "var"), key=lambda t: t.args[0]):
             self.need(leaf.args[0])
         return terms.text(term, _named)
 

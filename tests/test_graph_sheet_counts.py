@@ -118,3 +118,11 @@ def test_count_probe_follows_the_primary_training_calls_only_for_the_observed_pa
     convert.traces_of(SimpleNamespace(run=record), tmp_path, manifest, mode, 4, 1.0,
                       source=b"pass\n", strict=True)
     assert visited == [defaults]
+
+
+def test_a_formula_registers_dependencies_in_a_repeatable_order(monkeypatch):
+    alpha, beta = var("alpha"), var("beta")
+    node = emit.Emit(None)
+    monkeypatch.setattr(terms, "leaves", lambda *_: [beta, alpha])
+    assert node.formula(add(alpha, beta)) == "alpha + beta"
+    assert list(node.used) == ["alpha", "beta"]
