@@ -22,11 +22,23 @@ from . import fit, model_gaps, tagged, terms, tracing
 
 
 class UnsupportedModel(fit.Gap):
-    """The first successful trace that a strict draft cannot represent."""
+    """The first successful trace that the draft cannot represent."""
 
     def __init__(self, gaps: list[str]):
         super().__init__("; ".join(gaps))
         self.gaps = gaps
+
+
+def _mixed_pose(model) -> bool:
+    """A per-sheet pose may leave some sheets flat, but the pack shapes all or none."""
+    targets = getattr(model, "targets", None) or {}
+    for pose in (getattr(model, "initial", None), *targets.values()):
+        if not isinstance(pose, dict) or "angles" in pose or "root" in pose:
+            continue
+        shaped = [callable(pose.get(sheet.id)) for sheet in model.sheets]
+        if any(shaped) and not all(shaped):
+            return True
+    return False
 
 
 def traces_of(recorder, folder: Path, manifest: dict, mode: dict,
@@ -45,6 +57,8 @@ def traces_of(recorder, folder: Path, manifest: dict, mode: dict,
         trace = recorder.run(code, str(script), values, manifest, mode["id"])
         if trace.error is None and isinstance(trace.model, record.pliego.Sheet):
             trace.model = record.pliego.Assembly([trace.model])
+        if trace.error is None and _mixed_pose(trace.model):
+            raise UnsupportedModel(["a pose must give a shape to every sheet or none"])
         if strict and trace.error is None:
             gaps = model_gaps([trace.model])
             if gaps:
