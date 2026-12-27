@@ -10,13 +10,14 @@ import json
 import sys
 import tempfile
 import time
+from itertools import chain
 from pathlib import Path
 
 import hyperobject_graph as core
 from graph_census import sheet_sweep
 from graph_census.sheet_inputs import Project
 from graph_census.sheet_proof import platform
-from graph_census.sweep import settings
+from graph_census.sweep import _scoped, _snap, settings
 
 from . import fit, model_gaps, tagged, terms, tracing
 
@@ -53,7 +54,8 @@ def traces_of(recorder, folder: Path, manifest: dict, mode: dict,
     code = tracing.changed(source.decode("utf-8"), str(script))
     out, refused, started = [], [], time.monotonic()
     least = 4 + sum(len(record.options_of(spec)) or 2 for spec in manifest["parameters"])
-    for _, values in drafting(manifest, mode, samples, f"draft/{folder.name}"):
+    sample = drafting(manifest, mode, samples, f"draft/{folder.name}")
+    for _, values in chain(sample, _count_corners(manifest, mode, out)):
         trace = recorder.run(code, str(script), values, manifest, mode["id"])
         if trace.error is None and isinstance(trace.model, record.pliego.Sheet):
             trace.model = record.pliego.Assembly([trace.model])
@@ -74,6 +76,41 @@ def traces_of(recorder, folder: Path, manifest: dict, mode: dict,
     if not out:
         raise fit.Gap(f"the script refuses every setting: {trace.error}")
     return out, refused
+
+
+def _count_corners(manifest, mode, traces):
+    """Cross a requested count with the length used to cap it in a traced comparison."""
+    sliders = [p for p in _scoped(manifest, mode["id"]) if p.get("type") == "slider"]
+    counts = {p["id"]: p for p in sliders if p.get("unit") == "count"}
+    lengths = {p["id"]: p for p in sliders if p.get("unit") == "mm" and p.get("step")}
+    if not counts or not lengths:
+        return
+    pairs = set()
+    for trace in traces:
+        for test in trace.run.tests:
+            if test.op != "cmp" or test.args[0] in ("==", "!="):
+                continue
+            count, limit = test.args[1:]
+            if count.op != "var" or count.args[0] not in counts:
+                count, limit = limit, count
+            if count.op != "var" or count.args[0] not in counts:
+                continue
+            if limit.op == "var" and limit.args[0] in trace.run.named:
+                _, limit = trace.run.named[limit.args[0]]
+            read = {v.args[0] for v in terms.leaves(limit, "var")}
+            if len(read) == 1 and read <= lengths.keys() and not terms.leaves(limit, "loop"):
+                pairs.add((count.args[0], read.pop()))
+    # An endpoint alone can make a varying cap appear constant. Include a neighbouring
+    # step and an interior point. These extra training runs share the trace time limit.
+    base = {p["id"]: p["default"] for p in manifest["parameters"]}
+    for count, name in sorted(pairs)[:4]:
+        size = lengths[name]
+        low = size["min"]
+        quarter = low + (size["default"] - low) / 4
+        for length in dict.fromkeys((low, _snap(size, low + size["step"]), _snap(size, quarter))):
+            values = {**base, count: counts[count]["max"], name: length}
+            if not any(t.params == values for t in traces):
+                yield "count limit", values
 
 
 def drafting(manifest: dict, mode: dict, samples: int, seed: str):

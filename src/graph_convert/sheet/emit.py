@@ -123,10 +123,20 @@ class Emit:
 
         def lifted(value, top: bool):
             if isinstance(value, Term):
-                if top and value.op == "pick" and not any(
-                        _has_table(one) for one in value.args):
+                tables = _tables(value)
+                if top and value.op == "pick" and len(tables) == 1:
                     return value
-                return terms.replace(value, hoist)
+                # Visit nested tables first. Independent tables can occur on
+                # either side of a sum or product, so neither gets priority.
+                names = {}
+                for table in sorted(tables, key=lambda t: (t.size, _order(t))):
+                    if not {v.args[0] for v in terms.leaves(table, "var")} & set(fit.COUNTERS):
+                        continue
+                    whole = terms.replace(table, names.get)
+                    if whole not in work:
+                        work.append(whole)
+                    names[table] = var(f"w{work.index(whole) + 1}")
+                return terms.replace(value, names.get)
             if isinstance(value, dict):
                 if "repeat" in value:
                     return value
@@ -134,15 +144,6 @@ class Emit:
             if isinstance(value, list | tuple):
                 return type(value)(lifted(one, top) for one in value)
             return value
-
-        def hoist(term):
-            if term.op != "pick" or not {leaf.args[0] for leaf in terms.leaves(term, "var")} \
-                    & set(fit.COUNTERS):
-                return None
-            whole = Term("pick", tuple(terms.replace(one, hoist) for one in term.args))
-            if whole not in work:
-                work.append(whole)
-            return var(f"w{work.index(whole) + 1}")
 
         def shorter(value):
             """Split long formulas, favouring repeated calculations."""
@@ -234,7 +235,7 @@ class Emit:
                           f"{text[:200]}")
             name = var(self._part(whole))
             term = terms.replace(term, lambda one, p=part, n=name: n if one == p else None)
-        for leaf in terms.leaves(term, "var"):
+        for leaf in sorted(terms.leaves(term, "var"), key=lambda t: t.args[0]):
             self.need(leaf.args[0])
         return terms.text(term, _named)
 
@@ -313,14 +314,25 @@ class Emit:
                                 f"the value {name}")
 
 
-def _has_table(term: Term) -> bool:
-    todo = [term]
+def _tables(term: Term) -> set[Term]:
+    todo, seen, found = [term], set(), set()
     while todo:
         one = todo.pop()
+        if one in seen:
+            continue
+        seen.add(one)
         if one.op == "pick":
-            return True
+            found.add(one)
         todo.extend(terms.children(one))
-    return False
+    return found
+
+
+def _order(term: Term) -> tuple:
+    """A structural key independent of the process hash order for sums and products."""
+    if term.op in ("sum", "product"):
+        *prefix, parts = term.args
+        return term.op, *prefix, tuple(sorted((_order(t), n) for t, n in parts))
+    return term.op, tuple(_order(a) if isinstance(a, Term) else a for a in term.args)
 
 
 def _named(leaf: Term) -> str:
@@ -388,7 +400,7 @@ def _largest(term: Term, counted: bool = False, tests: bool = False) -> Term | N
         # Constants such as angles can cost many characters but occupy only one leaf.
         saving = ((len(terms.text(terms.replace(one, _unpicked), _named)) - 3) * counts[one]
                   if counts else one.size)
-        if saving > score:
+        if saving > score or saving == score and best is not None and _order(one) < _order(best):
             best, score = one, saving
     return best
 
