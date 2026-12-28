@@ -46,7 +46,7 @@ _ENGINE_BY_SUFFIX = {".py": "cadquery", ".cq": "cadquery", ".scad": "openscad"}
 #: house name for OpenSCAD's segments per circle, and a graph's circles are exact.
 _NOT_GEOMETRY = frozenset({"target_part", "fn"})
 #: Where a mode lists what it renders, per kernel.
-_PART_KEYS = {"solid": "parts", "soft": "pieces", "sheet": "sheets"}
+_PART_KEYS = {"solid": "parts", "soft": "pieces", "sheet": "sheets", "sound": "voices"}
 _SOURCE_KEYS = ("graph_file", "cq_file", "scad_file", "script_file")
 
 
@@ -78,9 +78,10 @@ class CartridgeRow:
 def default_packs() -> dict[str, object]:
     """The node packs that exist today, by kernel. A kernel without one has no entry."""
     from fc_spec.soft_pack import SOFT_PACK
+    from hyperobjects_sound.graph import SOUND_PACK
     from y4d_spec.solid_pack import SOLID_PACK
 
-    return {"solid": SOLID_PACK, "soft": SOFT_PACK}
+    return {"solid": SOLID_PACK, "soft": SOFT_PACK, "sound": SOUND_PACK}
 
 
 def census(root: Path | str, packs: Mapping[str, object] | None = None) -> list[CartridgeRow]:
@@ -107,6 +108,8 @@ def classify_cartridge(directory: Path, packs: Mapping[str, object]) -> Cartridg
     slug = directory.name
     try:
         manifest = json.loads((directory / "project.json").read_text(encoding="utf-8"))
+        if manifest.get("contract") == "sound.complex.v1":
+            return _sound_cartridge(directory, manifest, packs.get("sound"))
         engine = (manifest.get("project") or {}).get("engine")
         modes = [m for m in manifest["modes"] if isinstance(m, dict)]
         if not modes:
@@ -162,6 +165,29 @@ class _Loaded:
     driven: set[str] = field(default_factory=set)
 
 
+def _sound_cartridge(directory: Path, manifest: dict, pack: object | None) -> CartridgeRow:
+    """A sound cartridge renders one voice. Its partials are not separate render modes."""
+    from hyperobjects_sound import read_complex
+    from hyperobjects_sound.graph import SOUND_PACK
+
+    name = manifest.get("graph_file")
+    mode = {"id": "voice", "graph_file": name, "voices": ["voice"]}
+    loaded = {}
+    if isinstance(name, str) and name.endswith(GRAPH_SUFFIX):
+        try:
+            if pack is None:
+                raise ValueError("no node pack reads sound graphs")
+            # The service's reader also checks the authored values and forbids dead branches.
+            doc = read_complex(directory / "project.json")["graph"]
+            if pack is not SOUND_PACK:
+                core.transpile(doc, pack, source_name=name)
+            loaded[name] = _Loaded(doc, [])
+        except (OSError, ValueError, OverflowError, RecursionError) as exc:
+            loaded[name] = _Loaded(None, [str(exc)])
+    row = _classify_mode(directory, manifest, mode, "sound", pack, {}, loaded)
+    return CartridgeRow(directory.name, "sound", "graph", row.status, modes=[row])
+
+
 def _load(path: Path, manifest: dict, pack: object | None, kernel: str) -> _Loaded:
     """Read, validate and transpile a graph: the checks a platform makes to open it."""
     try:
@@ -194,7 +220,8 @@ def _classify_mode(directory, manifest, mode, kernel, pack, listings, loaded) ->
          if isinstance(mode.get(k), str) and mode[k].endswith(GRAPH_SUFFIX)), None)
     if name is None:
         return ModeRow(mode_id, "none")
-    renders = "graph" if name in (mode.get("scad_file"), mode.get("script_file")) else "script"
+    direct = kernel == "sound" or name in (mode.get("scad_file"), mode.get("script_file"))
+    renders = "graph" if direct else "script"
     if name not in loaded:
         loaded[name] = _load(directory / name, manifest, pack, kernel)
     graph = loaded[name]

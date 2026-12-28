@@ -37,6 +37,11 @@ The unit is the cartridge: a top-level folder with a `project.json`. A mode is *
 The total is always the sum of the six. A manifest inside another cartridge (a vendored copy) is
 listed and not counted. `--json FILE` writes every row with its reasons; `--list` prints them all.
 
+For a [sound cartridge](SOUND_COMPLEXES.md), the single render mode is `voice`.
+Its frequency components belong to that voice. The census runs the same reader as
+`ho-sound check`, including compilation, connectedness and limits on the resulting
+parameters. It requires no twin. Use `ho-sound verify` for a particular pairing.
+
 The census validates and transpiles solid and soft graphs without a CAD or drafting
 kernel. This is a structural check. Compare solids with their scripts using `graph-sweep`.
 For soft patterns use [the soft converter and the drafting kernel](SOFT_GRAPHS.md)

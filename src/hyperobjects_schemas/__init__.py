@@ -13,6 +13,8 @@ One place to read the contracts from, whichever side of the commons you author o
     load("sheet-manifest")          # the Pliego cartridge manifest (sheet side)
     load("device-controls")         # a device cartridge's `device` block (controls)
     load("instrument-parts")        # an instrument cartridge's `instrument` block
+    load("sound-complex")          # one declarative sound cartridge
+    load("instrument-sound")       # sound complexes resolved against a twin
     load("instrument-twin")         # the data file of a twin pack (instrument.twin.v1)
 
 Names are given without the ``.schema.json`` suffix; the suffixed filename works too.
@@ -98,6 +100,8 @@ SCHEMAS: dict[str, str] = {
     "device-controls": "hyperobjects-spec",
     "instrument-parts": "hyperobjects-spec",
     "instrument-twin": "hyperobjects-spec",
+    "sound-complex": "hyperobjects-spec",
+    "instrument-sound": "hyperobjects-spec",
 }
 
 
