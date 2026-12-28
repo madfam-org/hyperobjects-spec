@@ -1,15 +1,14 @@
 # The hyperobject graph core
 
-> Package `hyperobject_graph` (core 1.3.0, graph format 1.2, script-node contract 1.0).
+> Package `hyperobject_graph` (core 1.4.0, graph format 1.2, script-node contract 1.0).
 > Canonical here, in `src/hyperobject_graph/`; vendored by hash into each kernel.
 
 Every hyperobject in the solid, soft and sheet commons is to have a **configurable graph**:
 a `.graph.json` that declares every parameter a visitor can set, every preset, constraint
-and interface, and that a kernel can render. One format serves all three commons. What
-differs per commons is the **node vocabulary** — the solid kernel's 34 nodes, the soft
-kernel's drafting nodes, the sheet kernel's fold nodes — and each kernel supplies its own
-as a **node pack**. This document is the contract between the core and a pack, the
-`script` node every pack can offer, and how a kernel vendors the core.
+and interface, and that a kernel can render. Sound cartridges use the same format to
+describe an excitation and its response. Each kernel supplies its **node vocabulary**
+as a **node pack**. This document covers the contract between the core and a pack,
+the optional `script` node and how a kernel vendors the core.
 
 ## 1. What the core is, and is not
 
@@ -49,7 +48,7 @@ validator is `hyperobject_graph.validate`.
 | `meta` | 1.0 | free-form; a node's `meta.label` is its i18n label |
 | `parameters` | 1.1 | the expression scope: id → `{default, map?, measure?}` |
 | `derived` | 1.1 | ordered `[{id, expr}]` |
-| `kernel` | 1.2 | `solid`, `soft` or `sheet`; required in 1.2 |
+| `kernel` | 1.2 | Required in 1.2. One of `solid`, `soft`, `sheet` or `sound` |
 | `declarations` | 1.2 | parameters, groups, presets, constraints, interfaces (§5) |
 | `licence` | 1.2 | `{spdx, notice?}` |
 | `provenance` | 1.2 | `{authored, generator?, sources: [{path, sha256, role}]}` |
@@ -126,7 +125,7 @@ A kernel implements one object (`hyperobject_graph.NodePack`, a Protocol):
 `catalogue_from_json` builds the catalogue from the JSON node catalogue a kernel already
 publishes (Yantra4D's `graph-node-catalog.json` shape), so a kernel never describes its
 nodes twice. `export_catalogue(pack)` gives an editor palette the vocabulary as neutral
-JSON, the `script` node included.
+JSON, including the `script` node when the pack supports it.
 
 The core hands `transpile` the document **with the core-only keys removed and nothing
 else touched** (`pack_document`). For a 1.0/1.1 document that is the document itself.
@@ -147,6 +146,14 @@ contract is CadQuery (`.py`, `.cq`) and OpenSCAD (`.scad`) yielding `solid`, wit
 output: every graph in the solid commons validates with zero problems and transpiles
 byte-identically to the engine called directly (`scripts/qa/check_graph_core_solid.py`,
 `tests/test_graph_core_solid.py`; the fifteen program digests are pinned).
+
+### The sound pack
+
+`hyperobjects_sound.graph.SOUND_PACK` uses literal node parameters and one output
+named `voice`. It accepts no scripts or expression bindings. The core checks the typed
+connections. The pack compiles the excitation, partials, decay and attack before a
+caller supplies frequency and, for a string, vibrating length. See
+[Sound complexes](SOUND_COMPLEXES.md) for the graph and both input paths.
 
 ### The soft and sheet packs
 

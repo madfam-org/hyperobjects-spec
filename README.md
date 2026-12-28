@@ -664,8 +664,8 @@ exist is a rule the twins were never checked by. `(openscad, graph)` is delibera
 compared: on a cartridge with all three, the graph is pinned to its CadQuery script and
 that script to the OpenSCAD one, so a third edge only reports one of the other two twice.
 
-**Wrapper graphs and the graph core (RFC 0067).** Graph format 1.2 is shared by the solid,
-soft and sheet commons through `hyperobject_graph`, a stdlib-only package canonical in this
+**Wrapper graphs and the graph core (RFC 0067).** The solid, soft, sheet and sound packs
+share graph format 1.2 through `hyperobject_graph`, a stdlib-only package canonical in this
 repo and vendored by hash into each kernel (contract: [`docs/GRAPH_CORE.md`](docs/GRAPH_CORE.md)).
 The solid vocabulary is the vendored engine behind the core's node-pack interface, and
 moving it there changed no byte of any commons graph's program. Format 1.2 adds the
@@ -986,6 +986,14 @@ or an assembly into one small GLB with a named node per part, a `twin.json` with
 string, fret, key and pad in millimetres, and a `PROVENANCE.json`. Bought parts are drawn from their
 catalogue envelopes. It refuses, and writes nothing, when a constraint fails or a declaration does
 not match the model. It needs the geometry extra. Contract: [`docs/TWIN_PACKS.md`](docs/TWIN_PACKS.md).
+
+### Sound complexes
+
+`ho-sound` checks native sound graphs, pairs them with the named targets of a twin and
+renders individual voices as WAV. For a plucked string, the distance from its stop to
+the saddle changes the mix of harmonics. The same graph can be inspected at a frequency
+in Hz without a twin. Both paths simulate an authored response. See
+[Sound complexes](docs/SOUND_COMPLEXES.md) for a two-file cartridge and a listening example.
 
 ---
 

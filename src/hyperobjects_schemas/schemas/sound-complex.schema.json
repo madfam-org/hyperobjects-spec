@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://madfam.io/schemas/sound-complex.schema.json",
+  "title": "Sound complex (sound.complex.v1)",
+  "description": "An authored modal spectrum. Geometry, pitch and the playing target come from a twin.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["contract", "slug", "version", "name", "licence", "basis", "excitation", "attack_ms", "modes"],
+  "properties": {
+    "contract": {"const": "sound.complex.v1"},
+    "slug": {"type": "string", "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$", "maxLength": 80},
+    "version": {"type": "string", "pattern": "^[0-9]+[.][0-9]+[.][0-9]+$"},
+    "name": {
+      "type": "object", "additionalProperties": false, "required": ["en", "es"],
+      "properties": {"en": {"$ref": "#/$defs/text"}, "es": {"$ref": "#/$defs/text"}}
+    },
+    "licence": {
+      "description": "Null means local draft only, with no grant to redistribute.",
+      "oneOf": [{"type": "null"}, {"$ref": "#/$defs/text"}]
+    },
+    "basis": {"$ref": "#/$defs/text", "description": "Origin and limits of the authored values."},
+    "excitation": {
+      "oneOf": [
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["kind", "role", "from_saddle_mm"],
+          "properties": {
+            "kind": {"const": "pluck"}, "role": {"const": "string"},
+            "from_saddle_mm": {"type": "number", "exclusiveMinimum": 0, "maximum": 5000}
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false,
+          "required": ["kind", "role"],
+          "properties": {
+            "kind": {"const": "strike"}, "role": {"enum": ["bar", "key", "tine"]}
+          }
+        }
+      ]
+    },
+    "graph": {"type": "object", "description": "The validated native sound graph from which this program was compiled."},
+    "attack_ms": {"type": "number", "minimum": 0.1, "maximum": 50},
+    "modes": {
+      "type": "array", "minItems": 1, "maxItems": 32,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["ratio", "gain", "t60_s"],
+        "properties": {
+          "ratio": {"type": "number", "minimum": 1, "maximum": 128},
+          "gain": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+          "t60_s": {"type": "number", "minimum": 0.06, "maximum": 8}
+        }
+      }
+    }
+  },
+  "$defs": {"text": {"type": "string", "pattern": "\\S", "maxLength": 1024}}
+}

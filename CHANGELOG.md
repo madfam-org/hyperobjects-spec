@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Sound complexes and instrument banks
+
+- Graph core 1.4.0 adds the `sound` kernel to format 1.2. Consumers that vendor the
+  core need to refresh their copies when adopting this version.
+- [Sound complexes](docs/SOUND_COMPLEXES.md) can be evaluated directly in Hz or paired
+  with an existing `instrument.twin.v1` pack. `ho-sound` checks the cartridges, builds
+  and verifies a simulated `instrument.sound.v1` bank, and renders a target as WAV.
+- `graph-census` checks each sound graph as one voice and includes it in the native count.
+
 ### Solid graph source names
 
 - The vendored Yantra4D engine escapes backslashes and nonprinting characters in

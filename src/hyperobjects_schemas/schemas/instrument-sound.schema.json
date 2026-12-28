@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://madfam.io/schemas/instrument-sound.schema.json",
+  "title": "Instrument sound bank (instrument.sound.v1)",
+  "type": "object", "additionalProperties": false,
+  "required": ["contract", "status", "sample_rate", "reference_hz", "geometry", "complexes"],
+  "properties": {
+    "contract": {"const": "instrument.sound.v1"},
+    "status": {"const": "simulated"},
+    "sample_rate": {"const": 48000},
+    "reference_hz": {"type": "number", "minimum": 400, "maximum": 480},
+    "geometry": {
+      "type": "object", "additionalProperties": false,
+      "required": ["slug", "preset", "status", "repository", "commit", "model_sha256", "twin_sha256", "cartridges"],
+      "properties": {
+        "slug": {"$ref": "#/$defs/text"}, "preset": {"$ref": "#/$defs/text"},
+        "status": {"enum": ["measured", "unmeasured"]}, "repository": {"$ref": "#/$defs/text"},
+        "commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "model_sha256": {"$ref": "#/$defs/digest"}, "twin_sha256": {"$ref": "#/$defs/digest"},
+        "cartridges": {
+          "type": "array", "minItems": 1,
+          "items": {
+            "type": "object", "additionalProperties": false,
+            "required": ["slug", "licence", "tree_sha256"],
+            "properties": {
+              "slug": {"$ref": "#/$defs/text"}, "licence": {"$ref": "#/$defs/text"},
+              "tree_sha256": {"$ref": "#/$defs/digest"}
+            }
+          }
+        }
+      }
+    },
+    "complexes": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["source", "source_sha256", "voices"],
+        "properties": {
+          "source": {"$ref": "https://madfam.io/schemas/sound-complex.schema.json"},
+          "source_sha256": {"$ref": "#/$defs/digest"},
+          "voices": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/voice"}}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "text": {"type": "string", "minLength": 1},
+    "digest": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "voice": {
+      "type": "object", "additionalProperties": false,
+      "required": ["target", "node", "role", "note", "fundamental_hz", "attack_ms", "modes"],
+      "properties": {
+        "target": {
+          "type": "object", "additionalProperties": false, "required": ["playable"],
+          "properties": {"playable": {"$ref": "#/$defs/text"}, "fret": {"$ref": "#/$defs/text"}}
+        },
+        "node": {"$ref": "#/$defs/text"},
+        "role": {"enum": ["string", "bar", "key", "tine"]},
+        "note": {"type": "integer", "minimum": 0, "maximum": 127},
+        "length_mm": {"type": "number", "exclusiveMinimum": 0},
+        "fundamental_hz": {"type": "number", "minimum": 1, "exclusiveMaximum": 24000},
+        "attack_ms": {"type": "number", "minimum": 0.1, "maximum": 50},
+        "modes": {
+          "type": "array", "minItems": 1, "maxItems": 32,
+          "items": {
+            "type": "object", "additionalProperties": false, "required": ["hz", "gain", "t60_s"],
+            "properties": {
+              "hz": {"type": "number", "minimum": 1, "exclusiveMaximum": 24000},
+              "gain": {"type": "number", "exclusiveMinimum": 0, "maximum": 1},
+              "t60_s": {"type": "number", "minimum": 0.06, "maximum": 8}
+            }
+          }
+        }
+      },
+      "if": {"properties": {"role": {"const": "string"}}},
+      "then": {"required": ["length_mm"]},
+      "else": {"properties": {"length_mm": false, "target": {"properties": {"fret": false}}}}
+    }
+  }
+}

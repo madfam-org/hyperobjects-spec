@@ -1,6 +1,6 @@
 """Which hyperobjects have a native node graph, across every commons.
 
-A **native** graph is one whose own nodes produce the geometry: the kernel's node pack
+A **native** graph is one whose own nodes produce the geometry or sound. The kernel's node pack
 turns the document into a program, and no cartridge script takes part. A **wrapper** is a
 graph with one ``script`` node that calls the cartridge's source; it is configurable, but
 there is nothing inside to read or rewire, so it is counted apart (RFC 0067, G-1).
