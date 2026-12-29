@@ -97,6 +97,94 @@ Describe the basis of your chosen ratios and decay times in the manifest.
 These studies count as native graphs. They stay in the catalogue for direct
 inspection and never supply a voice or satisfy a required role in a twin bank.
 
+## Render an independent, time-varying study
+
+Sound pack 1.2 adds an optional `resynthesize` output to a native 1.2 graph. A
+single graph is sufficient, even without its manifest, metadata, a twin or any
+media. Install the base package, then run the following in an empty output
+directory with a fitted graph. The renderer uses the Python standard library for
+signal processing. It creates a new mono or stereo 24-bit WAV at 44,100 Hz.
+
+```sh
+ho-sound audition path/to/sound.graph.json --out study.wav
+```
+
+The five other inputs join an `excite` → `resonate` → `envelope` model. Each
+can be edited by socket, independent of node names or array order.
+
+| Socket | Operation | Controls |
+| --- | --- | --- |
+| `model` | `envelope` | Probe resonances, mode gains, T60 and attack |
+| `steady` | `sinusoids` | 2,048-sample window, up to 40 moving oscillators per frame |
+| `detail` | `sinusoids` | 512-sample window, up to 20 moving oscillators per frame |
+| `attacks` | `transients` | Sparse 128-sample windows, up to 7 oscillators per event |
+| `texture` | `noise_bands` | 48 bands, seed, and stereo coherence when applicable |
+| `motion` | `contour` | Sample count, channel count and one shared RMS target every 32 samples |
+
+The output's `reference_hz` is the natural playback rate of the model. Each of
+the four sound-producing layers has an independent `gain_db` from −96 to +12.
+`compile_graph` validates all controls and yields the same compact modal
+projection used for probes. `compile_program` also resolves every layer. As an
+example, inspect frequencies, channel levels in dB and phases in cycles, then
+turn the short bursts down by 6 dB before rendering.
+
+```python
+import json
+from pathlib import Path
+from hyperobjects_sound.controls import unpack
+from hyperobjects_sound.graph import compile_program
+from hyperobjects_sound.synthesis import audition
+
+graph = json.loads(Path("sound.graph.json").read_bytes())
+program = compile_program(graph)
+for frame, row in enumerate(program["steady"]["rows"]):
+    for hz, channels in unpack(row, program["motion"]["channels"]):
+        print((frame - 1) * 512 / 44100, hz, channels)
+program["attacks"]["gain_db"] = -6
+with Path("softer.wav").open("xb") as out:
+    out.write(audition(graph))
+```
+
+### Control field layout
+
+All integer fields use unsigned radix 64, most significant digit first. The
+digit order is `0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_`.
+Values are quantized model parameters. There is no media decoder, PCM sequence,
+complete transform, residual waveform or network fetch. See
+[validation and unpacking](../src/hyperobjects_sound/controls.py) and the
+[reference renderer](../src/hyperobjects_sound/synthesis.py).
+
+* `motion.samples` is 64–176,400 frames at 44,100 Hz. `channels` is 1 or 2.
+  `levels` uses two digits per 32-frame block, including the last partial block.
+  Code `q` means −q/4 dB for 0–510. Code 511 is silence.
+* Windows of size N advance by H = N/4. Row j is centered at (j−1)H samples.
+  There are ceil(samples/H)+3 rows, including overlap at both edges.
+  `sinusoids.rows` contains one string per row, possibly empty. Each oscillator
+  has three digits for frequency in tenths of Hz (100–220000), then three digits
+  per channel for 512q+p, where q is the attenuation code above and p/512 is
+  phase in cycles at the window center. `transients.events` prefixes each
+  nonempty row with its three-digit row number in strictly increasing order.
+* `noise_bands.rows` uses N = 1024. One digit per band per channel gives
+  attenuation in steps of 1.5 dB. Code 63 is silence. Stereo rows concatenate
+  left, right and 48 coherence digits. Digit d from 0 to 62 maps to (d−31)/31.
+  The boundaries in `controls.BANDS` are inclusive lower FFT bins with a
+  final exclusive bound of 512. Starting from a nonzero unsigned 32-bit seed,
+  xorshift32 (left 13, right 17, left 5) advances once per bin for uniform
+  phase and once more in stereo for the sign of the interchannel phase offset.
+  The cosine of that offset equals the band coherence. Noise amplitude is
+  multiplied by 1.45 before overlap to account for randomized phase.
+
+The resonator colors long-window oscillators using each mode's tuning, gain
+and decaying strength. The reference renderer deposits the eleven nearest
+samples of each oscillator's Hann lobe, folds negative frequencies by
+conjugation and omits DC and Nyquist. A second Hann window overlaps inverse
+frames. The untrimmed mix drives a shared, interpolated gain capped at 8×.
+The attack scales the level target from 30% to 100% over `attack_ms`. A
+common monitor gain limits peak to 0.125 and RMS to 0.025, with cosine
+tapers at the two ends. The synthesized noise and sparse, quantized oscillators
+make this a reproducible approximation. An exact copy of recorded audio
+cannot be recovered from the graph.
+
 ## Listen to a target
 
 Use a local `fretted-neck-assembly` twin pack in `pack/`. Its existing GLB, twin JSON

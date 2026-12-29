@@ -993,7 +993,9 @@ not match the model. It needs the geometry extra. Contract: [`docs/TWIN_PACKS.md
 renders individual voices as WAV. For a plucked string, the distance from its stop to
 the saddle changes the mix of harmonics. Any graph can be inspected at a frequency
 in Hz without a twin. The `excite` node is for studies that use only this frequency,
-such as a simulated vowel or water drop. See
+such as a simulated vowel or water drop. For time-varying studies,
+`ho-sound audition sound.graph.json --out study.wav` synthesizes a mono or stereo
+preview from the connected graph alone. See
 [Sound complexes](docs/SOUND_COMPLEXES.md) for a two-file cartridge and a listening example.
 
 ---
