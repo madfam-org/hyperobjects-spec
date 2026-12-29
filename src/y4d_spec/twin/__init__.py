@@ -4,7 +4,7 @@
 cartridge, or every component of an ASM-1 assembly in its place, at one parameter point and
 writes three files:
 
-* ``<slug>.<preset>.glb``: one node per part, welded and quantised, no material (``glb.py``);
+* ``<slug>.<preset>.glb``: one node per part, welded, compact by default, no material (``glb.py``);
 * ``<slug>.<preset>.twin.json``: contract ``instrument.twin.v1``, what the cartridges'
   ``instrument`` blocks declare, evaluated there, in millimetres in the twin's frame;
 * ``PROVENANCE.json``: what it was built from, with what, and that it is unmeasured.
@@ -537,7 +537,19 @@ def _provenance(source: Path, slug: str, preset: dict, components: list[_Compone
 # ── the build ────────────────────────────────────────────────────────────────────────
 
 
-def _model(slug: str, nodes: list[_Node], tolerance: float, angular: float) -> tuple[bytes, dict]:
+def _analysis_mesh(shape, tolerance: float, angular: float):
+    """Mesh a copy in physical units. CadQuery otherwise scales deflection by edge size."""
+    from OCP.BRepMesh import BRepMesh_IncrementalMesh
+
+    copy = shape.copy(mesh=False)
+    mesher = BRepMesh_IncrementalMesh(copy.wrapped, tolerance, False, angular, False)
+    if not mesher.IsDone():
+        raise TwinError("absolute tessellation failed")
+    return copy
+
+
+def _model(slug: str, nodes: list[_Node], tolerance: float, angular: float, *,
+           analysis: bool = False) -> tuple[bytes, dict]:
     """Export each solid in its own frame with OCCT, then pack the nodes into their places."""
     import cadquery as cq
 
@@ -548,14 +560,18 @@ def _model(slug: str, nodes: list[_Node], tolerance: float, angular: float) -> t
     # cartridge may well be named after its only part. `pack` gives the root its real name.
     assembly = cq.Assembly(name=_EXPORT_ROOT)
     for node in nodes:
-        assembly.add(node.shape, name=node.name)
+        shape = _analysis_mesh(node.shape, tolerance, angular) if analysis else node.shape
+        assembly.add(shape, name=node.name)
     with tempfile.TemporaryDirectory(prefix="twin-") as tmp:
         raw = Path(tmp) / "raw.glb"
-        assembly.export(str(raw), exportType="GLTF", tolerance=tolerance,
+        # All analysis shapes are already tessellated. A coarse reuse threshold avoids
+        # a second, relative triangulation of faces slightly above the target deflection.
+        assembly.export(str(raw), exportType="GLTF",
+                        tolerance=max(1.0, tolerance) if analysis else tolerance,
                         angularTolerance=angular)
         try:
             return glb.pack(raw.read_bytes(), _EXPORT_ROOT, slug,
-                            {n.name: n.matrix for n in nodes})
+                            {n.name: n.matrix for n in nodes}, floating=analysis)
         except glb.GlbError as exc:
             raise TwinError(str(exc)) from None
 
@@ -563,13 +579,15 @@ def _model(slug: str, nodes: list[_Node], tolerance: float, angular: float) -> t
 def build(source: str | Path, preset: str | Path | None = None, *,
           commons: str | Path | None = None, standard_parts: Sequence[str | Path] = (),
           tolerance: float = TOLERANCE_MM, angular_tolerance: float = ANGULAR_TOLERANCE_RAD,
-          ) -> TwinPack:
+          analysis: bool = False) -> TwinPack:
     """Build a twin pack in memory. ``source`` is a cartridge directory or an
     ``assembly.json``. Raises :class:`TwinError` with every reason it refused, and
     ``GeometryUnavailable`` without the geometry extra."""
     from ..geometry import _require_geometry
 
     _require_geometry()
+    if not all(math.isfinite(v) and v > 0 for v in (tolerance, angular_tolerance)):
+        raise TwinError("mesh tolerances must be finite and positive")
     source, read = Path(source), read_preset(preset)
     if source.is_dir():
         slug, nodes, components, mated, warnings, identities = _from_cartridge(source, read)
@@ -581,13 +599,16 @@ def build(source: str | Path, preset: str | Path | None = None, *,
     if problems:
         raise TwinError(problems)
 
-    model, counts = _model(slug, nodes, tolerance, angular_tolerance)
+    model, counts = _model(slug, nodes, tolerance, angular_tolerance, analysis=analysis)
     missing = sorted({n.name for n in nodes} - set(glb.node_names(model)))
     if missing:
         raise TwinError(f"the model has no node named {', '.join(missing)}")
 
     provenance = _provenance(source, slug, read, components, identities, tolerance,
                              angular_tolerance)
+    if analysis:
+        provenance["tessellation"].update(profile="analysis", position="float32",
+                                          normal="float32", relative=False)
     stem = f"{slug}.{read['id']}"
     digest = hashlib.sha256(model).hexdigest()
     twin = {
