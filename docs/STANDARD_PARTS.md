@@ -153,7 +153,7 @@ size key's.
 | `optical-disc-cd-120mm`, `optical-disc-dvd-120mm` | standard (category `media`) | `centre_hole` → `optical-disc-centre-hole-15mm` female, sym 0<br>`outline` → `optical-disc-120mm` male, sym 0 | — | Ecma (ECMA-130, ECMA-267) |
 | `umd-cartridge` | standard (category `media`) | `case` → `umd-cartridge` male, sym 1 | — | Ecma (ECMA-365) |
 | `fret-wire` | class (category `musical-instrument`) | `seat` → `fret-slot-0.6mm` male, sym 2 | `length_mm` | a wire mill, a luthier supplier, a guitar maker |
-| `instrument-string` | class (category `musical-instrument`) | `nut_end`, `saddle_end` → `string-line` male, sym 1 | `length_mm`, `diameter_mm` | a string maker, a retailer, two guides |
+| `instrument-string` | class (category `musical-instrument`) | `nut_end`, `saddle_end` → `string-line` male, sym 1 | `length_mm`, `diameter_mm` | a string maker, a retailer, two guides, The Met |
 | `tuning-machine` | class (category `musical-instrument`) | `mount` → `tuner-hole-10mm` male, sym 1 | — | a manufacturer's drawing, a second maker |
 
 ### Paper electronics and paper fastening (the sheet commons)
@@ -228,7 +228,14 @@ envelopes. The category `musical-instrument` is new, for them.
   crown differ: 1.27 mm on the listing the entry follows, 1.91 mm on another. The envelope is
   straight; pressed into a curved fingerboard a real wire is bent to it.
 - **`instrument-string`.** The vibrating length, as a cylinder at the string's gauge. The six gauges
-  of a classical set are dimensions of the entry; `diameter_mm` and `length_mm` are the choice.
+  of a classical set remain available. The envelope now accommodates speaking lengths of 20–3,000 mm
+  and outside diameters of 0.1–6 mm. These are modelling bounds. Compare the 100 and 1,245 mm lengths
+  in [a harp](https://www.metmuseum.org/art/collection/search/501659) with the 55 and 1,732 mm
+  lengths in [a grand piano](https://www.metmuseum.org/art/collection/search/503202). The Metropolitan
+  Museum of Art provided [CC0 data](https://github.com/metmuseum/openaccess/tree/458df4faa08b38e44f80d36396c7153914f7e15a).
+  Use `nut_end` and `saddle_end` for the two bearings even where different names are customary. Geometry
+  and interfaces at the original settings are unchanged. The catalogue entry has a new digest.
+  To reproduce a historical assembly digest, use its original catalogue revision.
 - **`tuning-machine`.** A closed machine for the modern 10 mm hole, from one manufacturer's dimension
   drawing; the post's diameter, which that drawing leaves out, is a second maker's. Its button is
   not drawn: no source read gives its size on this part.
@@ -237,6 +244,7 @@ envelopes. The category `musical-instrument` is new, for them.
   steel and bass string sets, a truss rod.
 
 Their five size keys ship in `interface-sizes.instrument-parts.json`.
+The `interface-sizes.music.json` supplement distinguishes sixteen seats on sounding and control parts. A shared key names the type of contact. Check the actual footprint, motion and clearance on the assembled solids.
 
 ### The blind joint (2020 frames joined without brackets)
 
@@ -407,7 +415,7 @@ command, so CI's Vocabulary step covers it with no workflow change:
 $ y4d-spec vocab
 …
 y4d-spec vocab standard-parts: parts=75 interfaces=163 failures=0
-standard_parts_status: parts=75 interfaces=163 dimensions=541 parameters=43 classes=29 review: signed=0 draft=75
+standard_parts_status: parts=75 interfaces=163 dimensions=544 parameters=43 classes=29 review: signed=0 draft=75
 ```
 
 1. Schema-valid; the file is named for its `key`.

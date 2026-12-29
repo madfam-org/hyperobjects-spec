@@ -37,6 +37,14 @@ def _entries(docs, name):
 # ── the shipped documents ───────────────────────────────────────────────────────────
 
 
+def test_music_seats_keep_distinct_contacts_and_cite_the_measured_example(docs):
+    keys = [e for e in docs["interface-sizes"]["entries"] if e["key"].startswith("music-")]
+    assert len(keys) == 16
+    assert {e["geometry_type"] for e in keys} == {"surface"}
+    assert all(e["sources"][0]["url"].startswith("https://www.metmuseum.org/") for e in keys)
+    assert all(d["unit"] == "mm" and d["value"] > 0 for e in keys for d in e["dimensions"].values())
+
+
 def test_guitar_joint_keys_distinguish_plate_edges_and_contact_faces(docs):
     joints = {entry["key"]: entry for entry in docs["interface-sizes"]["entries"]}
     assert joints["guitar-heel-joint"]["geometry_type"] == "flange"

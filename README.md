@@ -1805,12 +1805,12 @@ interface sizes are one), validated by their own schema
 <!-- counts:fabrication-status:start -->
 ```
 $ y4d-spec vocab   # second verdict
-y4d-spec vocab fabrication: vocabularies=5 entries=177 failures=0
+y4d-spec vocab fabrication: vocabularies=5 entries=193 failures=0
 fabrication_status[processes]: entries=15 cited=14 dimensions=0 provisional=0 review: signed=0 draft=15
 fabrication_status[material-classes]: entries=26 cited=26 dimensions=0 provisional=0 review: signed=0 draft=26
 fabrication_status[process-parameters]: entries=17 cited=17 dimensions=0 provisional=0 review: signed=0 draft=17
 fabrication_status[fabrication-capabilities]: entries=13 cited=2 dimensions=0 provisional=0 review: signed=0 draft=13
-fabrication_status[interface-sizes]: entries=106 cited=106 dimensions=313 provisional=6 review: signed=0 draft=106
+fabrication_status[interface-sizes]: entries=122 cited=122 dimensions=329 provisional=6 review: signed=0 draft=122
 ```
 <!-- counts:fabrication-status:end -->
 
