@@ -36,7 +36,12 @@
         "type": "object", "additionalProperties": false,
         "required": ["source", "source_sha256", "voices"],
         "properties": {
-          "source": {"$ref": "https://madfam.io/schemas/sound-complex.schema.json"},
+          "source": {
+            "$ref": "https://madfam.io/schemas/sound-complex.schema.json",
+            "properties": {
+              "excitation": {"properties": {"role": {"$ref": "#/$defs/voice/properties/role"}}}
+            }
+          },
           "source_sha256": {"$ref": "#/$defs/digest"},
           "voices": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/voice"}}
         }

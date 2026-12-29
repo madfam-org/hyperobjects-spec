@@ -14,6 +14,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   with an existing `instrument.twin.v1` pack. `ho-sound` checks the cartridges, builds
   and verifies a simulated `instrument.sound.v1` bank, and renders a target as WAV.
 - `graph-census` checks each sound graph as one voice and includes it in the native count.
+- Sound pack 1.1.0 adds `excite` for free-frequency modal studies. Its `probe` role
+  keeps these studies out of instrument banks.
 
 ### Solid graph source names
 

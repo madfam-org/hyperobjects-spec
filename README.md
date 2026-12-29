@@ -991,8 +991,9 @@ not match the model. It needs the geometry extra. Contract: [`docs/TWIN_PACKS.md
 
 `ho-sound` checks native sound graphs, pairs them with the named targets of a twin and
 renders individual voices as WAV. For a plucked string, the distance from its stop to
-the saddle changes the mix of harmonics. The same graph can be inspected at a frequency
-in Hz without a twin. Both paths simulate an authored response. See
+the saddle changes the mix of harmonics. Any graph can be inspected at a frequency
+in Hz without a twin. The `excite` node is for studies that use only this frequency,
+such as a simulated vowel or water drop. See
 [Sound complexes](docs/SOUND_COMPLEXES.md) for a two-file cartridge and a listening example.
 
 ---

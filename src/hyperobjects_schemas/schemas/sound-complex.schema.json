@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://madfam.io/schemas/sound-complex.schema.json",
   "title": "Sound complex (sound.complex.v1)",
-  "description": "An authored modal spectrum. Geometry, pitch and the playing target come from a twin.",
+  "description": "An authored modal spectrum driven by a frequency in Hz or a compatible instrument twin.",
   "type": "object",
   "additionalProperties": false,
   "required": ["contract", "slug", "version", "name", "licence", "basis", "excitation", "attack_ms", "modes"],
@@ -35,6 +35,10 @@
           "properties": {
             "kind": {"const": "strike"}, "role": {"enum": ["bar", "key", "tine"]}
           }
+        },
+        {
+          "description": "A free-frequency study with no instrument target.",
+          "const": {"kind": "excite", "role": "probe"}
         }
       ]
     },

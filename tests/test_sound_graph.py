@@ -9,7 +9,8 @@ import pytest
 
 import hyperobject_graph as core
 from graph_census import census, gate_problems
-from hyperobjects_sound import build_bank, catalog, response
+from hyperobjects_schemas.generator_output import canonical_json
+from hyperobjects_sound import _BANK, build_bank, catalog, response
 from hyperobjects_sound.graph import SOUND_PACK, compile_graph
 from hyperobjects_sound.render import render_wav
 from sound_fixture import write_pack
@@ -40,18 +41,21 @@ def node(graph, name):
     return next(n for n in graph["nodes"] if n["id"] == name)
 
 
-@pytest.fixture
-def cartridge(tmp_path, graph):
-    folder = tmp_path / "study"
-    folder.mkdir()
+def write_cartridge(folder, graph):
+    folder.mkdir(parents=True)
     metadata = {
-        "contract": "sound.complex.v1", "slug": "study", "version": "1.0.0",
+        "contract": "sound.complex.v1", "slug": folder.name, "version": "1.0.0",
         "name": {"en": "Study", "es": "Estudio"}, "licence": None,
         "basis": "Synthetic test values.", "graph_file": "sound.graph.json",
     }
     (folder / "project.json").write_text(json.dumps(metadata))
     (folder / "sound.graph.json").write_text(json.dumps(graph))
     return folder
+
+
+@pytest.fixture
+def cartridge(tmp_path, graph):
+    return write_cartridge(tmp_path / "sounds" / "study", graph)
 
 
 def test_sound_pack_and_order_independent_law(graph):
@@ -71,6 +75,51 @@ def test_sound_pack_and_order_independent_law(graph):
     assert compile_graph(graph) == expected
     node(graph, "hit").update(type="strike", params={"role": "tine"})
     assert compile_graph(graph) == {**expected, "excitation": {"kind": "strike", "role": "tine"}}
+
+
+def test_excite_uses_only_the_driving_frequency(graph, tmp_path):
+    catalogue = core.export_catalogue(SOUND_PACK)
+    assert catalogue["nodes"]["excite"] == {
+        "output": "excitation", "inputs": {"drive": {"type": "drive"}}, "params": {},
+    }
+    node(graph, "hit").update(type="excite")
+    node(graph, "hit").pop("params")
+    node(graph, "tones")["params"]["modes"][1]["ratio"] = 1.75
+    graph["meta"] = {"study": {"label": "Synthetic resonance"}}
+    folder = write_cartridge(tmp_path / "resonance", graph)
+    source, = catalog(folder)
+    assert source["excitation"] == {"kind": "excite", "role": "probe"}
+    assert source["graph"]["meta"] == graph["meta"]
+    assert census(tmp_path)[0].status == "native"
+    result = response(source, 200)
+    assert [mode["hz"] for mode in result["modes"]] == [200, 350]
+    assert "length_mm" not in result
+    with pytest.raises(ValueError, match="length_mm"):
+        response(source, 200, 650)
+
+
+@pytest.mark.parametrize("edit", [
+    {"inputs": {}}, {"inputs": {"drive": "tones"}}, {"params": {"role": "probe"}},
+    {"params": {"from_saddle_mm": 60}},
+])
+def test_excite_requires_one_drive_and_no_parameters(graph, edit):
+    node(graph, "hit").update(type="excite", params={})
+    node(graph, "hit").update(edit)
+    with pytest.raises(ValueError):
+        compile_graph(graph)
+
+
+def test_probe_cannot_supply_an_instrument_voice(cartridge, graph, tmp_path):
+    root, pack = cartridge.parent, tmp_path / "pack"
+    write_pack(pack)
+    bank = build_bank(root, pack)
+    node(graph, "hit").update(type="excite", params={})
+    probe = write_cartridge(root / "probe", graph)
+    assert canonical_json(build_bank(root, pack)) == canonical_json(bank)
+    with pytest.raises(ValueError, match="no sound complex for string"):
+        build_bank(probe, pack)
+    bank["complexes"][0]["source"], = catalog(probe)
+    assert not _BANK.is_valid(bank)
 
 
 def test_census_checks_one_connected_voice_and_the_compiled_values(cartridge, graph):

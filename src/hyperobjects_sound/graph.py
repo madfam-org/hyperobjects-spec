@@ -12,7 +12,7 @@ from hyperobject_graph import NodeSpec, ParamKind, ParamSpec, SocketSpec
 class SoundPack:
     kernel = "sound"
     name = "vibes-sound"
-    version = "1.0.0"
+    version = "1.1.0"
     socket_types = frozenset({"drive", "excitation", "modes", "spectrum", "voice"})
     output_types = frozenset({"voice"})
     fan_out = {}
@@ -40,6 +40,7 @@ class SoundPack:
                               {"drive": SocketSpec("drive")}),
             "strike": NodeSpec("strike", "excitation", {"role": ParamSpec("role", None)},
                                {"drive": SocketSpec("drive")}),
+            "excite": NodeSpec("excite", "excitation", inputs={"drive": SocketSpec("drive")}),
             "partials": NodeSpec("partials", "modes", {"modes": ParamSpec("modes", None)}),
             "decay": NodeSpec("decay", "modes", {"factor": ParamSpec("factor", None)},
                               {"modes": SocketSpec("modes")}),
@@ -75,6 +76,8 @@ class SoundPack:
                 value = {}
             elif kind in ("pluck", "strike"):
                 value = {**inputs["drive"], "kind": kind, "role": "string", **params}
+            elif kind == "excite":
+                value = {"kind": "excite", "role": "probe"}
             elif kind == "partials":
                 value = params["modes"]
                 if not isinstance(value, list) or not 1 <= len(value) <= 32:

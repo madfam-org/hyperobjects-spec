@@ -1,9 +1,10 @@
 # Sound complexes
 
 A sound cartridge describes how a vibration starts, which frequencies contribute and
-how fast each one dies away. You can inspect its response at a frequency in Hz, or
-pair it with an [instrument twin](TWIN_PACKS.md) to hear a named string, key, bar or
-tine. The result is **simulated**. A measured twin still uses the authored sound model.
+how fast each one dies away. You can inspect any response at a frequency in Hz.
+Plucks and strikes can also pair with an [instrument twin](TWIN_PACKS.md) to hear a
+named string, key, bar or tine. The result is **simulated**. A measured twin still
+uses the authored sound model.
 
 ## Make a two-mode study
 
@@ -77,6 +78,24 @@ midpoint, where the second mode has zero displacement. Only 110 Hz remains.
 The weight for ratio `r` is `gain × |sin(π × r × from_saddle_mm / length_mm)|`.
 Modes at or above 24 kHz and weights at or below 10⁻¹² are omitted. The fundamental
 must survive. The remaining gains are scaled to sum to 0.9 before rounding.
+
+## Study a sound without an instrument
+
+Use `excite` to explore the resonances of a water drop, a human vowel or an
+animal call. In the example above, replace the entire contact node with
+
+```json
+{"id": "contact", "type": "excite", "inputs": {"drive": "start"}}
+```
+
+The node takes a single `drive` and has no parameters. It compiles to
+`{"kind": "excite", "role": "probe"}`. After reloading the study, call
+`response(study, frequency_hz=200)` without a length. The example gives modes at
+200 and 400 Hz. Change the second ratio to 1.75 to move that mode to 350 Hz.
+Describe the basis of your chosen ratios and decay times in the manifest.
+
+These studies count as native graphs. They stay in the catalogue for direct
+inspection and never supply a voice or satisfy a required role in a twin bank.
 
 ## Listen to a target
 
