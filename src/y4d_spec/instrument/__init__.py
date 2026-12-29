@@ -1,4 +1,4 @@
-"""The playable-part vocabulary (instrument-parts 1.1): its rules for a solid cartridge.
+"""The playable-part vocabulary (instrument-parts 1.2): its rules for a solid cartridge.
 
 A cartridge that is a musical instrument, or a part of one, can say in an ``instrument``
 block of its manifest which of its parts a player plays, what each one sounds, how it
@@ -84,7 +84,7 @@ __all__ = [
 
 RULE_ID = "instrument-parts"
 VOCABULARY = "instrument-parts"
-KNOWN_MINOR = 1
+KNOWN_MINOR = 2
 SCHEMA = "instrument-parts"
 ROLES = (
     "string", "fret", "key", "pad", "bar", "tine", "valve", "tone_hole", "pedal", "button",

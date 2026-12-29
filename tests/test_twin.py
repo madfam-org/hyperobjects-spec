@@ -571,3 +571,21 @@ def test_mesh_settings_must_be_finite_and_positive(value):
     for key in ("tolerance", "angular_tolerance"):
         with pytest.raises(twin.TwinError, match="finite and positive"):
             twin.build(CARTRIDGE, analysis=True, **{key: value})
+
+
+def test_a_short_string_keeps_physical_names_and_relative_notes():
+    scale = 670
+    start = fret_distance(scale, 5)
+    string = {"id": "fifth", "sound": {"law": "equal_tempered_string", "nut_fret": 5,
+              "scale_length": scale - start, "open_note": 67}}
+    board = [({"role": "fret", "id": f"f{i}", "sound": {"index": i}},
+              [fret_distance(scale, i), 0, 0]) for i in range(1, 12)]
+    args = string, [start, 0, 0], [scale, 0, 0], [1, 0, 0]
+    stops, bad = twin._frets(*args, board)
+    assert not bad
+    assert [s["index"] for s in stops] == list(range(1, 7))
+    assert stops[0]["fret"] == "f6" and stops[0]["note"] == 68
+    assert stops[0]["point"][0] == pytest.approx(fret_distance(scale, 6), abs=1e-4)
+    assert "missing board fret" in twin._frets(*args, board[5:])[1][0]
+    board[0][1][0] += 1
+    assert "f1" in twin._frets(*args, board)[1][0]

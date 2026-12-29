@@ -1,4 +1,4 @@
-"""The playable-part vocabulary (instrument-parts 1.1, `y4d_spec.instrument`).
+"""The playable-part vocabulary (instrument-parts 1.2, `y4d_spec.instrument`).
 
 The manifest and graph passes need no CAD kernel. The render pass reads a bounding box and
 nothing else, so its verdicts are exercised on stand-in renders on any machine, and once on
@@ -162,7 +162,7 @@ def test_a_later_minor_is_checked_and_noted(doc):
     doc["instrument"]["vocabulary"] = "instrument-parts/1.4"
     found, notes = ins.manifest_rules(doc)
     assert found == []
-    has(notes, "instrument-parts/1.4", "instrument-parts/1.1")
+    has(notes, "instrument-parts/1.4", "instrument-parts/1.2")
     playable(doc, "snare")["role"] = "gong"  # what a later minor might add
     found, notes = ins.manifest_rules(doc)
     has(found, "schema", "'gong' is not one of")
@@ -403,3 +403,16 @@ def test_continuous_inputs_reference_a_fixed_surface(doc, role, actor, wrong):
         candidate = copy.deepcopy(doc)
         playable(candidate, "snare").update(bad_field)
         has(problems(candidate), "schema")
+
+
+def test_short_string_requires_a_board_ordinal_and_minor_2(doc):
+    line = playable(doc, "string_1")["sound"]
+    line["nut_fret"] = 5
+    for minor in ("1.0", "1.1"):
+        doc["instrument"]["vocabulary"] = f"instrument-parts/{minor}"
+        has(problems(doc), "schema")
+    doc["instrument"]["vocabulary"] = "instrument-parts/1.2"
+    assert ins.manifest_rules(doc) == ([], [])
+    for value in (0, -1, 37, 2.4, True):
+        line["nut_fret"] = value
+        has(problems(doc), "schema")

@@ -104,9 +104,14 @@ evaluated at the preset and placed in the twin's frame:
 - **`node`** is what to light, move or vibrate. When an assembly mates a component at the interface a
   playable touches, that component is the node: the bought string, not the neck it runs over.
 - **`id`** with `component` is unique in the twin. A twin of one cartridge has no `component`.
-- **A string lists every fret** of the twin: its distance from the nut along that string, the point where
+- **A string lists every reachable fret** of the twin, with its distance from the nut, the point where
   the string crosses it, and the note it gives. The frets may come from another cartridge than the
   strings. A fretless instrument's strings have an empty list.
+  For a short string, `sound.nut_fret` gives the absolute board index of the
+  string’s starting fret. `crossing.fret` still names the physical fret and
+  `crossing.index` is the positive semitone count above the string’s open note.
+  Board fret 6 on a fifth string beginning at fret 5 is crossing 1. A full
+  string omits `nut_fret` and its indices remain unchanged.
 - **`movement`** always has a `mode`. A part that moves along an axis has `travel`, with the direction
   as a vector.
 

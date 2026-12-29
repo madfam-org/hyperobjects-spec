@@ -408,10 +408,14 @@ def _frets(string: dict, nut, saddle, along, found) -> tuple[list[dict], list[st
     scale = string["sound"]["scale_length"]
     length = math.dist(nut, saddle)
     frets, problems = [], []
+    start = string["sound"].get("nut_fret", 0)
+    if start and not any(e["role"] == "fret" and e["sound"]["index"] == start for e, _ in found):
+        problems.append(f"string '{string['id']}' starts at missing board fret {start}")
     for entry, origin in found:
         if entry["role"] != "fret":
             continue
-        index = entry["sound"]["index"]
+        # Validate the entire board. Negative distances are behind this nut.
+        index = entry["sound"]["index"] - start
         expected = instrument.fret_distance(scale, index)
         actual = sum((o - n) * a for o, n, a in zip(origin, nut, along, strict=True))
         if abs(actual - expected) > instrument.LAW_TOLERANCE_MM:
@@ -419,6 +423,8 @@ def _frets(string: dict, nut, saddle, along, found) -> tuple[list[dict], list[st
                 f"fret '{entry['id']}' sits {actual:.4f} mm from the nut of string "
                 f"'{string['id']}', and {string['sound']['law']} puts fret {index} at "
                 f"{expected:.4f} mm for its scale length of {scale:g} mm")
+        if index <= 0:
+            continue
         ratio = instrument.string_length_ratio(index)
         frets.append({
             "fret": entry["id"], "index": index,

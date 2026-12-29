@@ -1,6 +1,6 @@
 # The playable-part vocabulary
 
-> `instrument-parts/1.1`. Reads 1.0 unchanged. Schema: `instrument-parts.schema.json` (`hyperobjects_schemas`).
+> `instrument-parts/1.2`. Reads 1.0 and 1.1 unchanged. Schema: `instrument-parts.schema.json` (`hyperobjects_schemas`).
 > Rules: `y4d_spec.instrument`. Percussion sounds: `src/y4d_spec/instrument/gm-percussion.json`.
 
 Some solid cartridges model a musical instrument, or one part of it: a neck, a fingerboard,
@@ -138,6 +138,19 @@ tolerance of an assembly mate) from `d(n)` is a failure.
 declared the same way; the fretless one's cartridge declares no `fret`. Strings that fan out
 toward the saddle need nothing special: frets are measured along `nut.toward_saddle`, and a
 straight fret divides every string it crosses in the same ratio.
+
+### Short strings on a shared board (1.2)
+
+An optional positive integer `sound.nut_fret` (1 through 36) on a `string` identifies
+the board fret where that string starts. Use a separate nut-bearing component with
+its own `nut` and its own shorter `scale_length`. A banjo fifth string starting at
+board fret 5 uses the projected board scale times `2^(-5/12)`. Its `open_note` is
+the pitch at that shortened nut. Omit the field for full strings.
+
+The twin builder checks the nut fret, all earlier positions projected backwards
+and all reachable frets. The named nut fret must exist. Only the reachable
+crossings enter the playing data. The string ending at the saddle and the board
+must still agree to within 0.05 mm.
 
 ## 3. Movement
 
