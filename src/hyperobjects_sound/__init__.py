@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import math
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -27,11 +28,15 @@ _BANK = Draft202012Validator(
 
 def validate_complex(source: dict) -> None:
     """Check authored modes, independently of any instrument or listener."""
+    _validate(source, compiled=False)
+
+
+def _validate(source: dict, *, compiled: bool) -> None:
     canonical_json(source)  # Reject non-finite numbers before schema comparisons.
     error = next(_SOURCE.iter_errors(source), None)
     if error:
         raise ValueError(f"{error.json_path}: {error.message}")
-    if "graph" in source:
+    if "graph" in source and not compiled:
         expected = compile_graph(source["graph"])
         if any(source[k] != value for k, value in expected.items()):
             raise ValueError("compiled parameters disagree with the source graph")
@@ -57,7 +62,7 @@ def read_complex(path: Path) -> dict:
             raise ValueError("the graph alone declares the synthesis parameters")
         graph = read_object(graph_path.read_bytes())
         source = {**source, "graph": graph, **compile_graph(graph)}
-        validate_complex(source)
+        _validate(source, compiled=True)
     except ValueError as exc:
         raise ValueError(f"{path}: {exc}") from exc
     return normalize_numbers(source)
@@ -65,11 +70,17 @@ def read_complex(path: Path) -> dict:
 
 def catalog(root: Path) -> list[dict]:
     """Read one cartridge or each direct child of a commons root, in slug order."""
+    return list(iter_catalog(root))
+
+
+def iter_catalog(root: Path) -> Iterator[dict]:
+    """Validate each cartridge without keeping a whole synthesis library in RAM."""
     root = Path(root)
     if root.is_symlink() or not root.is_dir():
         raise ValueError(f"expected a cartridge directory or commons root: {root}")
     if (root / "project.json").is_file():
-        return [read_complex(root / "project.json")]
+        yield read_complex(root / "project.json")
+        return
     # Do not silently lose a cartridge whose manifest was removed.
     paths = sorted(
         child / "project.json"
@@ -78,7 +89,8 @@ def catalog(root: Path) -> list[dict]:
     )
     if not paths:
         raise ValueError(f"no sound cartridges in {root}")
-    return [read_complex(path) for path in paths]
+    for path in paths:
+        yield read_complex(path)
 
 
 def response(source: dict, frequency_hz: float, length_mm: float | None = None) -> dict:
@@ -129,20 +141,37 @@ def _spectrum(source: dict, fundamental: float, length_mm: float | None) -> dict
 
 def build_bank(root: Path, pack: Path, *, reference_hz: float = 440) -> dict:
     """Resolve every compatible complex. Refuse partial coverage of a sounding role."""
+    return _bank(iter_catalog(root), pack, reference_hz)
+
+
+def bank_from_catalog(sources: Iterable[dict], pack: Path, *, reference_hz: float = 440) -> dict:
+    """Tune a selection of compiled cartridges, checking each against its graph again."""
+    def checked():
+        seen = set()
+        for source in sources:
+            validate_complex(source)
+            if source["slug"] in seen:
+                raise ValueError("duplicate sound complex")
+            seen.add(source["slug"])
+            yield source
+
+    return _bank(checked(), pack, reference_hz)
+
+
+def _bank(candidates: Iterable[dict], pack: Path, reference_hz: float) -> dict:
     if type(reference_hz) not in (float, int) or not 400 <= reference_hz <= 480:
         raise ValueError("reference_hz must be between 400 and 480")
-    sources = catalog(root)
     twin, proof = load_twin(pack)
     positions = targets(twin)
     roles = {p["role"] for p in positions}
+    sources = sorted((s for s in candidates if s["excitation"]["role"] in roles),
+                     key=lambda source: source["slug"])
     missing = roles - {s["excitation"]["role"] for s in sources}
     if missing:
         raise ValueError(f"no sound complex for {', '.join(sorted(missing))}")
     complexes = []
     for source in sources:
         role = source["excitation"]["role"]
-        if role not in roles:
-            continue
         voices = []
         for position in positions:
             if position["role"] != role:

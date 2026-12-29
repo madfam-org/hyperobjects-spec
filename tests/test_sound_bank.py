@@ -7,7 +7,7 @@ import math
 import pytest
 
 from hyperobjects_schemas.generator_output import canonical_json
-from hyperobjects_sound import build_bank, catalog, validate_complex, voice_for
+from hyperobjects_sound import bank_from_catalog, build_bank, catalog, validate_complex, voice_for
 from hyperobjects_sound.cli import main
 from hyperobjects_sound.render import render_wav
 from hyperobjects_sound.twin import load_twin
@@ -98,6 +98,9 @@ def test_reproducible_sources_and_provenance(pair):
     save(root, source("bright"))
     save(root, source("keys", "key"))
     bank = build_bank(root, pack)
+    assert bank_from_catalog(reversed(catalog(root)), pack) == bank
+    with pytest.raises(ValueError, match="duplicate"):
+        bank_from_catalog(catalog(root)*2, pack)
     assert (bank["contract"], bank["status"], bank["sample_rate"]) == (
         "instrument.sound.v1", "simulated", 48000
     )

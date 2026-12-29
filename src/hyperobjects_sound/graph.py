@@ -1,4 +1,4 @@
-"""Native sound graphs. Compile the connected nodes to a bounded modal program."""
+"""Native sound graphs, with a common modal projection and optional synthesis layers."""
 
 from __future__ import annotations
 
@@ -8,13 +8,16 @@ from graphlib import TopologicalSorter
 import hyperobject_graph as core
 from hyperobject_graph import NodeSpec, ParamKind, ParamSpec, SocketSpec
 
+from .controls import check_controls
+
 
 class SoundPack:
     kernel = "sound"
     name = "vibes-sound"
-    version = "1.1.0"
-    socket_types = frozenset({"drive", "excitation", "modes", "spectrum", "voice"})
-    output_types = frozenset({"voice"})
+    version = "1.2.0"
+    socket_types = frozenset({"drive", "excitation", "modes", "spectrum", "voice",
+                              "tones", "bursts", "noise", "motion", "synthesis"})
+    output_types = frozenset({"voice", "synthesis"})
     fan_out = {}
     reserved_identifiers = frozenset()
     script = None
@@ -29,6 +32,15 @@ class SoundPack:
                 ("modes", "ordered ratio, gain and t60_s records"),
                 ("time", "attack time in ms"),
                 ("factor", "dimensionless decay multiplier"),
+                ("window", "Hann window length in samples"),
+                ("gain", "layer trim in dB"),
+                ("rows", "time-ordered rows of bounded controls"),
+                ("events", "short oscillator bursts with explicit frame numbers"),
+                ("seed", "nonzero unsigned 32-bit noise seed"),
+                ("channels", "one or two channels"),
+                ("samples", "duration in frames at 44100 Hz"),
+                ("levels", "shared RMS contour in quarter dB steps"),
+                ("frequency", "reference frequency in Hz"),
             )
         }
 
@@ -49,6 +61,29 @@ class SoundPack:
             }),
             "envelope": NodeSpec("envelope", "voice", {"attack_ms": ParamSpec("time", None)},
                                  {"spectrum": SocketSpec("spectrum")}),
+            "sinusoids": NodeSpec("sinusoids", "tones", {
+                "window": ParamSpec("window", None), "gain_db": ParamSpec("gain", None),
+                "rows": ParamSpec("rows", None),
+            }),
+            "transients": NodeSpec("transients", "bursts", {
+                "gain_db": ParamSpec("gain", None), "events": ParamSpec("events", None),
+            }),
+            "noise_bands": NodeSpec("noise_bands", "noise", {
+                "seed": ParamSpec("seed", None), "gain_db": ParamSpec("gain", None),
+                "rows": ParamSpec("rows", None),
+            }),
+            "contour": NodeSpec("contour", "motion", {
+                "samples": ParamSpec("samples", None), "channels": ParamSpec("channels", None),
+                "levels": ParamSpec("levels", None),
+            }),
+            "resynthesize": NodeSpec("resynthesize", "synthesis", {
+                "reference_hz": ParamSpec("frequency", None),
+            }, {
+                "model": SocketSpec("voice"), "steady": SocketSpec("tones"),
+                "attacks": SocketSpec("bursts"),
+                "detail": SocketSpec("tones"), "texture": SocketSpec("noise"),
+                "motion": SocketSpec("motion"),
+            }),
         }
 
     def transpile(self, pack_doc: dict, bindings: dict, source_name: str) -> str:
@@ -95,6 +130,13 @@ class SoundPack:
                 value = inputs
             elif kind == "envelope":
                 value = {**inputs["spectrum"], **params}
+            elif kind in ("sinusoids", "transients", "noise_bands", "contour"):
+                value = params
+            elif kind == "resynthesize":
+                check_controls(inputs, params["reference_hz"])
+                # Keep the sound.complex.v1 projection small. A synthesizer can
+                # address the validated layers by socket through compile_program.
+                value = inputs["model"]
             else:
                 raise ValueError(f"unknown sound operation {kind}")
             values[key] = value
@@ -110,3 +152,14 @@ def compile_graph(doc: dict) -> dict:
                                                "outputs", "meta"}:
         raise ValueError("expected a native sound graph with literal parameters")
     return json.loads(core.transpile(doc, SOUND_PACK))
+
+
+def compile_program(doc: dict) -> dict:
+    """Resolve the complete program by socket. No sidecar or metadata is needed."""
+    model = compile_graph(doc)
+    nodes = {node["id"]: node for node in doc["nodes"]}
+    end = nodes[doc["outputs"]["voice"]]
+    if end["type"] != "resynthesize":
+        return {"model": model}
+    layers = {k: nodes[v]["params"] for k, v in end["inputs"].items() if k != "model"}
+    return {"model": model, **layers, **end["params"]}

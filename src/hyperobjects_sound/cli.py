@@ -8,8 +8,10 @@ from pathlib import Path
 
 from hyperobjects_schemas.generator_output import canonical_json
 
-from . import build_bank, catalog, voice_for
+from . import build_bank, iter_catalog, voice_for
 from .render import render_wav
+from .synthesis import audition
+from .twin import read_object
 
 
 def _write(path: Path, content: bytes, pack: Path) -> None:
@@ -23,6 +25,9 @@ def _write(path: Path, content: bytes, pack: Path) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ho-sound", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    cmd = commands.add_parser("audition", help="synthesize a graph at its reference Hz")
+    cmd.add_argument("graph", type=Path, help="sound.graph.json")
+    cmd.add_argument("--out", type=Path, required=True, help="new 24-bit WAV file")
     for action, help_text in (
         ("check", "validate one cartridge or a whole commons"),
         ("build", "compile a sound bank alongside a twin"),
@@ -46,12 +51,18 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     try:
+        if args.command == "audition":
+            wav = audition(read_object(args.graph.read_bytes()))
+            _write(args.out, wav, args.graph)
+            print("simulated from graph controls at 44100 Hz")
+            return 0
         if args.command == "check":
-            sources = catalog(args.root)
-            for source in sources:
+            count = 0
+            for source in iter_catalog(args.root):
+                count += 1
                 print(source["slug"], source["version"], source["excitation"]["role"],
                       source["licence"] or "local draft")
-            print(f"cartridges={len(sources)} (no twin checked)")
+            print(f"cartridges={count} (no twin checked)")
             return 0
 
         bank = build_bank(args.root, args.twin, reference_hz=args.reference_hz)
