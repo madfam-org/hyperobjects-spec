@@ -1,4 +1,4 @@
-"""The playable-part vocabulary (instrument-parts 1.0, `y4d_spec.instrument`).
+"""The playable-part vocabulary (instrument-parts 1.1, `y4d_spec.instrument`).
 
 The manifest and graph passes need no CAD kernel. The render pass reads a bounding box and
 nothing else, so its verdicts are exercised on stand-in renders on any machine, and once on
@@ -162,7 +162,7 @@ def test_a_later_minor_is_checked_and_noted(doc):
     doc["instrument"]["vocabulary"] = "instrument-parts/1.4"
     found, notes = ins.manifest_rules(doc)
     assert found == []
-    has(notes, "instrument-parts/1.4", "instrument-parts/1.0")
+    has(notes, "instrument-parts/1.4", "instrument-parts/1.1")
     playable(doc, "snare")["role"] = "gong"  # what a later minor might add
     found, notes = ins.manifest_rules(doc)
     has(found, "schema", "'gong' is not one of")
@@ -381,3 +381,25 @@ def test_ids_survive_a_deep_copy(doc):
     ins.resolve(doc, {"fret_count": 5})
     assert doc == before
     assert math.isclose(ins.string_length_ratio(12), 0.5)
+
+
+@pytest.mark.parametrize("role,actor,wrong", [
+    ("aerial", "palm", "breath"),
+    ("air_inlet", "breath", "finger"),
+])
+def test_continuous_inputs_reference_a_fixed_surface(doc, role, actor, wrong):
+    control = playable(doc, "snare")
+    control.update(role=role, played_by=[actor], movement={"mode": "fixed"})
+    del control["sound"]
+    has(problems(doc), "schema")  # unavailable in the original minor
+    doc["instrument"]["vocabulary"] = "instrument-parts/1.1"
+    assert ins.manifest_rules(doc) == ([], [])
+    output = next(item for item in ins.resolve(doc) if item["role"] == role)
+    assert output["movement"] == {"mode": "fixed"}
+    assert output["played_by"] == [actor]
+    assert "sound" not in output
+    for bad_field in ({"sound": {"note": 60}}, {"played_by": [wrong]},
+                      {"movement": {"mode": "strike"}}):
+        candidate = copy.deepcopy(doc)
+        playable(candidate, "snare").update(bad_field)
+        has(problems(candidate), "schema")

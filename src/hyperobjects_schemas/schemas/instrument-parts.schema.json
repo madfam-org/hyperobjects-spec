@@ -14,7 +14,7 @@
     "vocabulary": {
       "type": "string",
       "pattern": "^instrument-parts/1\\.(0|[1-9]\\d*)$",
-      "description": "The vocabulary and the version the declaration is written in, `instrument-parts/1.0`."
+      "description": "The vocabulary and the version used here. Fixed air inlets and aerials require instrument-parts/1.1 or later."
     },
     "structure": {
       "type": "array",
@@ -431,7 +431,9 @@
             "tone_hole",
             "pedal",
             "button",
-            "slide"
+            "slide",
+            "air_inlet",
+            "aerial"
           ]
         },
         "label": {
@@ -704,8 +706,126 @@
             },
             "additionalProperties": false
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "enum": [
+                  "air_inlet"
+                ]
+              }
+            },
+            "required": [
+              "role"
+            ]
+          },
+          "then": {
+            "required": [],
+            "properties": {
+              "id": true,
+              "part": true,
+              "role": true,
+              "label": true,
+              "present_when": true,
+              "parameters": true,
+              "movement": {
+                "properties": {
+                  "mode": {
+                    "const": "fixed"
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              },
+              "contact": true,
+              "played_by": {
+                "items": {
+                  "enum": [
+                    "breath"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "enum": [
+                  "aerial"
+                ]
+              }
+            },
+            "required": [
+              "role"
+            ]
+          },
+          "then": {
+            "required": [],
+            "properties": {
+              "id": true,
+              "part": true,
+              "role": true,
+              "label": true,
+              "present_when": true,
+              "parameters": true,
+              "movement": {
+                "properties": {
+                  "mode": {
+                    "const": "fixed"
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              },
+              "contact": true,
+              "played_by": {
+                "items": {
+                  "enum": [
+                    "palm",
+                    "finger"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false
+          }
         }
       ]
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "vocabulary": {
+            "const": "instrument-parts/1.0"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "playables": {
+            "items": {
+              "properties": {
+                "role": {
+                  "not": {
+                    "enum": [
+                      "air_inlet",
+                      "aerial"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

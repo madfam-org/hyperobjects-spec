@@ -1,6 +1,6 @@
 # The playable-part vocabulary
 
-> `instrument-parts/1.0`. Schema: `instrument-parts.schema.json` (`hyperobjects_schemas`).
+> `instrument-parts/1.1`. Reads 1.0 unchanged. Schema: `instrument-parts.schema.json` (`hyperobjects_schemas`).
 > Rules: `y4d_spec.instrument`. Percussion sounds: `src/y4d_spec/instrument/gm-percussion.json`.
 
 Some solid cartridges model a musical instrument, or one part of it: a neck, a fingerboard,
@@ -72,7 +72,7 @@ is why a playable has an `id` of its own beside its `part`.
 | :-- | :-- | :-- |
 | `id` | yes | The name a consumer uses for the target. Unique in the cartridge. |
 | `part` | yes | The part it is on. |
-| `role` | yes | One of the eleven roles below. |
+| `role` | yes | One of the roles below. |
 | `sound` | by role | What it sounds (section 2). |
 | `movement` | yes | How it moves when it is played (section 3). |
 | `contact` | yes | Where it is touched (section 4). |
@@ -95,10 +95,21 @@ is why a playable has an `id` of its own beside its `part`.
 | `valve` | a brass valve | none | any |
 | `slide` | a trombone slide | none | any |
 | `tone_hole` | a wind instrument's hole | none | `fixed` |
+| `air_inlet` | lip, mouthpiece or air-channel entrance | none | `fixed` |
+| `aerial` | non-contact reference on a field sensor | none | `fixed` |
+
+**Continuous input (1.1).** A breath stream can start a wind voice without any finger
+holes. Mark its entrance with `air_inlet`, `played_by: ["breath"]`. A theremin has two
+independent control fields. Give each antenna its own `aerial` using `palm` or `finger`.
+For an aerial `contact` marks the zero-distance reference **on the antenna**. The hand
+moves in free space, the antenna stays still. The positive normal points into the
+playing space. Neither role specifies a note. Breath, distance and tuning belong to the
+instrument's voice. A reader that understands only discrete notes can skip these targets.
+Both roles require a declaration of 1.1 or later.
 
 A valve, a slide and a tone hole sound nothing by themselves: the note depends on the others
-and on the breath. How a set of them makes a note is not in 1.0, and neither is an accordion
-button that sounds one note on the push and another on the pull. Both are later minors.
+and on the breath. The voice determines fingering, pressure and whether an accordion
+button sounds a different note on the push and the pull.
 
 ## 2. Sound
 
