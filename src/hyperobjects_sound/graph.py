@@ -8,15 +8,18 @@ from graphlib import TopologicalSorter
 import hyperobject_graph as core
 from hyperobject_graph import NodeSpec, ParamKind, ParamSpec, SocketSpec
 
+from . import performance
 from .controls import check_controls
 
 
 class SoundPack:
     kernel = "sound"
     name = "vibes-sound"
-    version = "1.2.0"
-    socket_types = frozenset({"drive", "excitation", "modes", "spectrum", "voice",
-                              "tones", "bursts", "noise", "motion", "synthesis"})
+    version = "1.3.0"
+    socket_types = frozenset({
+        "drive", "excitation", "modes", "spectrum", "voice",
+        "tones", "bursts", "noise", "motion", "synthesis",
+    }) | performance.SOCKETS
     output_types = frozenset({"voice", "synthesis"})
     fan_out = {}
     reserved_identifiers = frozenset()
@@ -41,11 +44,13 @@ class SoundPack:
                 ("samples", "duration in frames at 44100 Hz"),
                 ("levels", "shared RMS contour in quarter dB steps"),
                 ("frequency", "reference frequency in Hz"),
+                *performance.KINDS.items(),
             )
         }
 
     def catalogue(self):
         return {
+            **performance.catalogue(),
             "drive": NodeSpec("drive", "drive"),
             "pluck": NodeSpec("pluck", "excitation",
                               {"from_saddle_mm": ParamSpec("length", None)},
@@ -132,6 +137,14 @@ class SoundPack:
                 value = {**inputs["spectrum"], **params}
             elif kind in ("sinusoids", "transients", "noise_bands", "contour"):
                 value = params
+            elif kind == "perform":
+                if inputs["model"].get("excitation", {}).get("kind") != "excite":
+                    raise ValueError("an instrument needs a passive frequency projection")
+                performance.lower(node, nodes)
+                value = inputs["model"]
+            elif kind in performance.OPERATIONS:
+                # The final operation resolves the linked physical tree once.
+                value = None
             elif kind == "resynthesize":
                 check_controls(inputs, params["reference_hz"])
                 # Keep the sound.complex.v1 projection small. A synthesizer can
@@ -159,6 +172,8 @@ def compile_program(doc: dict) -> dict:
     model = compile_graph(doc)
     nodes = {node["id"]: node for node in doc["nodes"]}
     end = nodes[doc["outputs"]["voice"]]
+    if end["type"] == "perform":
+        return {"model": model, **performance.lower(end, nodes, validate=False)}
     if end["type"] != "resynthesize":
         return {"model": model}
     layers = {k: nodes[v]["params"] for k, v in end["inputs"].items() if k != "model"}

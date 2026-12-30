@@ -185,6 +185,88 @@ tapers at the two ends. The synthesized noise and sparse, quantized oscillators
 make this a reproducible approximation. An exact copy of recorded audio
 cannot be recovered from the graph.
 
+## Compile a playable physical graph
+
+Sound pack 1.3.0 adds a `perform` output in the existing format 1.2.0. A graph
+can represent many ways to play the same assembly. Pressing one piano key, for
+example, can reach three separate strings through one hammer. An open string
+and a stopped one can reach the same bridge at different lengths. The assembly
+supplies the geometry once, at design time.
+
+```sh
+ho-sound program sounds/piano/sound.graph.json --twin pack/ --out piano.json
+```
+
+The optional `--twin` reads a local pack, validates its files, and checks the
+assembly, model and twin digests, source commit, licence set, preset, measurement
+status and named contacts. Where the twin declares a playable string, its
+endpoints must agree to within 0.002 mm. A standard instrument string can
+also serve as an internal wire even when the key is the playable target.
+This verifies a link. It cannot certify the material constants, the solution
+of the wave equations or the sound of an individual physical specimen.
+
+The command writes a new canonical JSON file. Without `--twin`, compilation
+is entirely self-contained and makes no claim about the presence of the
+original assembly. Python consumers can call `hyperobjects_sound.graph.compile_program`.
+The result has three keys for a `perform` graph.
+
+* `model` is the passive `excite` study used by existing frequency probes.
+  `compile_graph` still returns just this small projection.
+* `reference_hz` identifies the operating point of that projection.
+* `instrument` contains the physical network. Use its ports for playback.
+  The `audition` command remains specific to `resynthesize` graphs.
+
+### Follow a gesture
+
+1. `assembly_source` supplies the origin. `actuate` consumes a `drive` and
+   supplies the initial contact, duration, texture, hardness, edge and sustain.
+2. Each `string_span`, `air_column`, `elastic_bar`, `tongue`, `membrane`,
+   `shell` or `circuit` consumes the same assembly and actuator. Each carries one
+   system with a named part, physical law, MIDI note, operating Hz, numeric
+   attributes, colour group, pan and mode list.
+3. `parallel` joins left then right. `parallel8` joins lanes 0 through 7.
+   The leaves in that order form the `systems` array. File order and node
+   spelling have no acoustic significance. Share an element through `route`
+   rather than reusing a subtree. Every port supplies its own en/es label,
+   node, note, controls, additional contacts and zero-based `sources`.
+4. `radiate` supplies the shared body modes, optional spatial projections and
+   physical properties. `voicing` supplies an optional response surface.
+   A `perform` node joins the probe model, route, radiator and voicing.
+   See [the socket definitions and graph builder](../src/hyperobjects_sound/performance.py)
+   and [a minimal two-bar example](../tests/test_sound_performance.py).
+
+### Read the physical data
+
+A mode row is `[Hz, T60_s, gain, order, coordinate, shape?, phase?, response?]`.
+Amplitude falls by 60 dB in `T60_s` with a free decay. Gains are signed.
+The order can be a harmonic or an angular order. Coordinate 0 is fixed,
+1 follows the length, 2 the rotation, 3 the radius and 4 a lateral load.
+Sampled displacements use signed integers divided by 32767. An empty shape
+permits an explicit initial phase in radians. Response gives the slope of
+log amplitude with log effort. A string derives its modes from the span,
+linear density, tension and bending stiffness. Its stored mode list is empty.
+
+String positions use the assembly frame in millimetres. `motion.contact`
+selects a bridge, `start_mm` gives the current stop and `ends_mm[1]` the
+saddle. Contact arrays and `airflow` follow radiation order. A hammer can
+reference three layers of interleaved complex impulse coefficients. A
+soundboard uses local orthonormal axes and a row-major material mask. For
+mode `order[i]`, multiply `shapes[i]` by `scale[i] / 32767` and suppress
+cells outside the solid. Bore pressure pairs use a divisor of 127 and
+follow the positions of `profile_mm` for each harmonic in `orders`.
+A reed may supply a single displacement shape, a shell a meridian and
+an aerial a profile. These fields describe different physical quantities.
+A display should identify the quantity and any visual magnification.
+
+An empty `response` means pure modelling. Otherwise `relation` is `direct`,
+`components` or `related`, with unique catalogue IDs. For each gesture the
+anchor index is `pitchIndex * touch.length + effortIndex`. Levels and band
+amplitudes use negative half dB steps from a relative peak. Harmonic rows
+have 72 entries at each `track_index`. Code 255 means missing in a band or
+harmonic and must never be treated as a measured zero. Coherence ranges
+from 0 to 100. The [validator](../src/hyperobjects_sound/physical.py) bounds
+the fields. No source audio, external program or metadata block is required.
+
 ## Listen to a target
 
 Use a local `fretted-neck-assembly` twin pack in `pack/`. Its existing GLB, twin JSON
