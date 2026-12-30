@@ -529,3 +529,91 @@ def test_a_remote_address_never_carries_a_credential(monkeypatch):
     answers["status"] = None  # git could not say
     assert twin._repository(Path("."))["clean"] is None
     assert math.isfinite(twin.TOLERANCE_MM)
+
+
+def test_analysis_welds_roundoff_at_the_origin_before_computing_bounds_and_hashes():
+    def mesh(z):
+        pieces = [((0, 0, z), (1, 0, 0), (1, 1, 0)),
+                  ((0, 0, 0), (1, 1, 0), (0, 1, 0))]
+        return glb.pack(raw_glb({"seat": pieces}), "thing", "twin", floating=True)
+
+    exact = mesh(0)
+    assert mesh(-0.0) == mesh(-(2**-53)) == mesh(2**-53) == exact
+    assert mesh(2e-12)[0] != exact[0]
+    assert len(points_of(exact[0])["seat"]) == 4
+
+
+def test_analysis_orders_faces_and_vertices_without_changing_topology():
+    a, b, c, d = (0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)
+
+    def mesh(faces, analysis=True):
+        return glb.pack(raw_glb({"rim": faces}), "thing", "twin", floating=analysis)[0]
+
+    original = [(a, b, c), (a, c, d)]
+    permuted = [(d, a, c), (c, a, b)]
+    model = mesh(original)
+    assert mesh(permuted) == model
+    assert mesh(original, False) != mesh(permuted, False)
+    assert mesh([(a, c, b), (a, c, d)]) != model  # reversed winding
+    assert mesh([(a, b, d), (b, c, d)]) != model  # flipped diagonal
+    assert mesh([*original, original[0]]) != model  # facet multiplicity
+
+
+def test_analysis_profile_resolves_a_thin_reed_and_keeps_identical_parts_shared():
+    reed = [((0, 0, 0), (2000, 0, 0), (2000, 0.135, 0)),
+            ((0, 0, 0), (2000, 0.135, 0), (0, 0.135, 0))]
+    raw = raw_glb({"reed": reed, "reed_copy": reed})
+    compact, _ = glb.pack(raw, "thing", "twin")
+    model, info = glb.pack(raw, "thing", "twin", floating=True)
+    precise = max(v[1] for v in points_of(model)["reed"])
+    assert precise == pytest.approx(0.135, abs=1e-7)
+    assert abs(max(v[1] for v in points_of(compact)["reed"]) - precise) > 0.001
+    assert info["per_part"]["reed"]["step_mm"] is None
+    assert info["summary"]["meshes"] == 1
+    doc, _ = glb.read_glb(model)
+    assert "extensionsRequired" not in doc and "extensionsUsed" not in doc
+    assert all(a["componentType"] == 5126 and not a.get("normalized")
+               for a in doc["accessors"] if a["type"] == "VEC3")
+
+
+@pytest.mark.geometry
+def test_analysis_build_records_its_units_and_reuses_the_declarations(tmp_path):
+    pytest.importorskip("cadquery")
+    setup = preset(tmp_path, values={"scale_length": 100, "fret_count": 3})
+    compact = twin.build(CARTRIDGE, setup)
+    pack = twin.build(CARTRIDGE, setup, tolerance=0.018, angular_tolerance=0.09,
+                      analysis=True)
+    assert pack.provenance["tessellation"] == {
+        "profile": "analysis", "position": "float32", "normal": "float32", "relative": False,
+        "tolerance_mm": 0.018, "angular_tolerance_rad": 0.09}
+    assert "profile" not in compact.provenance["tessellation"]
+    assert glb.node_names(pack.model) == glb.node_names(compact.model)
+    assert compact.twin["playables"] == pack.twin["playables"]
+    assert compact.model != pack.model
+
+
+@pytest.mark.geometry
+@pytest.mark.parametrize("value", [0, -0.01, float("inf"), float("nan")])
+def test_mesh_settings_must_be_finite_and_positive(value):
+    pytest.importorskip("cadquery")
+    for key in ("tolerance", "angular_tolerance"):
+        with pytest.raises(twin.TwinError, match="finite and positive"):
+            twin.build(CARTRIDGE, analysis=True, **{key: value})
+
+
+def test_a_short_string_keeps_physical_names_and_relative_notes():
+    scale = 670
+    start = fret_distance(scale, 5)
+    string = {"id": "fifth", "sound": {"law": "equal_tempered_string", "nut_fret": 5,
+              "scale_length": scale - start, "open_note": 67}}
+    board = [({"role": "fret", "id": f"f{i}", "sound": {"index": i}},
+              [fret_distance(scale, i), 0, 0]) for i in range(1, 12)]
+    args = string, [start, 0, 0], [scale, 0, 0], [1, 0, 0]
+    stops, bad = twin._frets(*args, board)
+    assert not bad
+    assert [s["index"] for s in stops] == list(range(1, 7))
+    assert stops[0]["fret"] == "f6" and stops[0]["note"] == 68
+    assert stops[0]["point"][0] == pytest.approx(fret_distance(scale, 6), abs=1e-4)
+    assert "missing board fret" in twin._frets(*args, board[5:])[1][0]
+    board[0][1][0] += 1
+    assert "f1" in twin._frets(*args, board)[1][0]

@@ -153,7 +153,7 @@ size key's.
 | `optical-disc-cd-120mm`, `optical-disc-dvd-120mm` | standard (category `media`) | `centre_hole` → `optical-disc-centre-hole-15mm` female, sym 0<br>`outline` → `optical-disc-120mm` male, sym 0 | — | Ecma (ECMA-130, ECMA-267) |
 | `umd-cartridge` | standard (category `media`) | `case` → `umd-cartridge` male, sym 1 | — | Ecma (ECMA-365) |
 | `fret-wire` | class (category `musical-instrument`) | `seat` → `fret-slot-0.6mm` male, sym 2 | `length_mm` | a wire mill, a luthier supplier, a guitar maker |
-| `instrument-string` | class (category `musical-instrument`) | `nut_end`, `saddle_end` → `string-line` male, sym 1 | `length_mm`, `diameter_mm` | a string maker, a retailer, two guides |
+| `instrument-string` | class (category `musical-instrument`) | `nut_end`, `saddle_end` → `string-line` male, sym 1 | `length_mm`, `diameter_mm` | a string maker, a retailer, two guides, The Met |
 | `tuning-machine` | class (category `musical-instrument`) | `mount` → `tuner-hole-10mm` male, sym 1 | — | a manufacturer's drawing, a second maker |
 
 ### Paper electronics and paper fastening (the sheet commons)
@@ -228,7 +228,14 @@ envelopes. The category `musical-instrument` is new, for them.
   crown differ: 1.27 mm on the listing the entry follows, 1.91 mm on another. The envelope is
   straight; pressed into a curved fingerboard a real wire is bent to it.
 - **`instrument-string`.** The vibrating length, as a cylinder at the string's gauge. The six gauges
-  of a classical set are dimensions of the entry; `diameter_mm` and `length_mm` are the choice.
+  of a classical set remain available. The envelope now accommodates speaking lengths of 20–3,000 mm
+  and outside diameters of 0.1–6 mm. These are modelling bounds. Compare the 100 and 1,245 mm lengths
+  in [a harp](https://www.metmuseum.org/art/collection/search/501659) with the 55 and 1,732 mm
+  lengths in [a grand piano](https://www.metmuseum.org/art/collection/search/503202). The Metropolitan
+  Museum of Art provided [CC0 data](https://github.com/metmuseum/openaccess/tree/458df4faa08b38e44f80d36396c7153914f7e15a).
+  Use `nut_end` and `saddle_end` for the two bearings even where different names are customary. Geometry
+  and interfaces at the original settings are unchanged. The catalogue entry has a new digest.
+  To reproduce a historical assembly digest, use its original catalogue revision.
 - **`tuning-machine`.** A closed machine for the modern 10 mm hole, from one manufacturer's dimension
   drawing; the post's diameter, which that drawing leaves out, is a second maker's. Its button is
   not drawn: no source read gives its size on this part.
@@ -237,6 +244,7 @@ envelopes. The category `musical-instrument` is new, for them.
   steel and bass string sets, a truss rod.
 
 Their five size keys ship in `interface-sizes.instrument-parts.json`.
+The `interface-sizes.music.json` supplement distinguishes sixteen seats on sounding and control parts. A shared key names the type of contact. Check the actual footprint, motion and clearance on the assembled solids.
 
 ### The blind joint (2020 frames joined without brackets)
 
@@ -407,7 +415,7 @@ command, so CI's Vocabulary step covers it with no workflow change:
 $ y4d-spec vocab
 …
 y4d-spec vocab standard-parts: parts=75 interfaces=163 failures=0
-standard_parts_status: parts=75 interfaces=163 dimensions=541 parameters=43 classes=29 review: signed=0 draft=75
+standard_parts_status: parts=75 interfaces=163 dimensions=544 parameters=43 classes=29 review: signed=0 draft=75
 ```
 
 1. Schema-valid; the file is named for its `key`.
@@ -469,9 +477,16 @@ back 13 + 2 × `back_side_offset` (15.028 and 14.012 for the 2 mm GT2 section).
 
 ## Envelopes (ASM-1 §3.7, `--collision`)
 
+A catalogue cylinder with `bore_radius` has a concentric through-bore over its full
+length. Cite the opening in `from`. The radius must be positive and strictly less
+than the outer radius at every parameter point. The cut applies to that cylinder
+before the union. Omitting the field preserves the solid cylinder and its digest.
+The 608 entry changes digest because its two mating surfaces now have distinct
+geometry. Check existing assemblies with the same catalogue revision they pinned.
+
 `envelope: {solids, parameters?, note}` is the part's collision body: a union of
 axis-aligned boxes (`min`, `max`) and cylinders (`base`, `axis` x|y|z, `radius`,
-`length`) in the model frame, in the frame grammar over the entry's parameters. Every
+`length` and optional `bore_radius`) in the model frame, in the frame grammar over the entry's parameters. Every
 solid names the cited `dimensions` it is built from in `from` (catalog rule 10). A shape
 no cited dimension bounds is left out and `note` says so — never guessed.
 
@@ -481,7 +496,8 @@ no cited dimension bounds is left out and `note` says so — never guessed.
 | `mgn12-rail` | the 12 × 8 section over `length_mm` | counterbores |
 | `mgn12h-carriage` | a top slab and two skirts that leave the 12 mm rail channel open (`rail_width` now cited on the entry, HIWIN WR) | end seals, grease nipple |
 | `nema-17-48mm` | body, pilot, shaft | — (a pulley on the shaft is a declared overlap) |
-| `gt2-pulley-20t-5mm`, `gt2-idler-20t-9mm`, `bearing-608`, `bearing-f695`, `shim-5x10`, `shaft-8mm` | cylinders at the cited diameters and widths | bores (a union has no holes) |
+| `bearing-608` | Ø22 × 7 mm annulus with an Ø8 mm through-bore | details inside the races |
+| `gt2-pulley-20t-5mm`, `gt2-idler-20t-9mm`, `bearing-f695`, `shim-5x10`, `shaft-8mm` | cylinders at the cited diameters and widths | bores |
 | `bhcs-m5x30`, `shcs-m5x40` | head and shank | sockets |
 | `bearing-625`, `shaft-5mm` (over `length_mm`) | cylinders at the cited diameters and widths | bores, the shaft's D cut |
 | `bhcs-m5x10`, `bhcs-m5x16` | head and shank | sockets |

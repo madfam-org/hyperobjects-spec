@@ -24,8 +24,10 @@ def _cmd_build(args) -> int:
     try:
         pack = build(args.source, args.preset, commons=args.commons,
                      standard_parts=args.standard_parts or _bundled_parts(),
-                     tolerance=args.tolerance or TOLERANCE_MM,
-                     angular_tolerance=args.angular_tolerance or ANGULAR_TOLERANCE_RAD)
+                     tolerance=args.tolerance if args.tolerance is not None else TOLERANCE_MM,
+                     angular_tolerance=(args.angular_tolerance if args.angular_tolerance is not None
+                                        else ANGULAR_TOLERANCE_RAD),
+                     analysis=args.analysis)
         written = write(pack, args.out)
     except GeometryUnavailable as exc:
         print(f"  ERROR {exc}")
@@ -73,4 +75,6 @@ def add_twin_parser(sub) -> None:
                    help="largest chord error of a curved face (default 0.2)")
     b.add_argument("--angular-tolerance", type=float, metavar="RAD",
                    help="largest angle between two facets (default 0.5)")
+    b.add_argument("--analysis", action="store_true", help="mesh with absolute chord "
+                   "deflection in mm and retain 32-bit positions and normals")
     b.set_defaults(func=_cmd_build)

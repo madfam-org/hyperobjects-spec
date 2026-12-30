@@ -11,6 +11,8 @@ page draws with one draw call per part:
   no decoder. The node's scale undoes the step;
 - a part too long for that (a bass string is 864 mm, and 16 bits hold 655) is centred on its
   own node and, if that is not enough, stepped twice as coarsely until it fits;
+- in the optional analysis profile, both attributes retain the export's 32-bit precision
+  and only identical vertices are welded. The mesh needs no extension;
 - two nodes with one shape share one mesh;
 - no texture coordinates, tangents, colours or material: the page sets its own.
 
@@ -116,8 +118,8 @@ def _quantisation(points: list[tuple]) -> tuple[tuple[float, float, float], floa
     return centre, step
 
 
-def _weld(doc: dict, binary: bytes, node: dict) -> dict:
-    """One node's faces as one welded, quantised primitive."""
+def _weld(doc: dict, binary: bytes, node: dict, *, floating: bool = False) -> dict:
+    """One node's faces as a single welded primitive."""
     faces, points = [], []
     for prim in doc["meshes"][node["mesh"]]["primitives"]:
         if prim.get("mode", 4) != 4:
@@ -130,26 +132,49 @@ def _weld(doc: dict, binary: bytes, node: dict) -> dict:
         points += p
     if not points:
         raise GlbError(f"{node['name']}: no triangles")
-    centre, step = _quantisation(points)
+    centre, step = ((0.0, 0.0, 0.0), 1.0) if floating else _quantisation(points)
     verts: dict[tuple, int] = {}
     index: list[int] = []
     for p, n, ix in faces:
         local = []
         for point, normal in zip(p, n, strict=True):
-            q = tuple(round((v - c) / step) for v, c in zip(point, centre, strict=True))
             length = math.sqrt(sum(v * v for v in normal)) or 1.0
-            m = tuple(max(-127, min(127, round(v / length * 127))) for v in normal)
+            if floating:
+                # OCCT can return either zero or a few ulps from a plane through
+                # the origin. Canonicalize before welding, bounds and hashing.
+                q = tuple(0.0 if abs(v) < 1e-12 else v for v in point)
+                m = tuple(0.0 if abs(v / length) < 1e-12 else v / length for v in normal)
+            else:
+                q = tuple(round((v - c) / step) for v, c in zip(point, centre, strict=True))
+                m = tuple(max(-127, min(127, round(v / length * 127))) for v in normal)
             local.append(verts.setdefault(q + m, len(verts)))
         for k in range(0, len(ix) - 2, 3):
             tri = (local[ix[k]], local[ix[k + 1]], local[ix[k + 2]])
             if len(set(tri)) == 3:  # a triangle welded flat is dropped
                 index.extend(tri)
-    return {"positions": [v[:3] for v in verts], "normals": [v[3:] for v in verts],
+    if floating:
+        # A fixed OCCT version can enumerate identical facets in different
+        # orders. Preserve every face, sharp edge, winding and diagonal.
+        # The compact profile keeps its historic traversal order.
+        ordered = sorted(verts)
+        remap = [0] * len(ordered)
+        for dest, vertex in enumerate(ordered):
+            remap[verts[vertex]] = dest
+        faces_by_index = []
+        for start in range(0, len(index), 3):
+            a, b, c = (remap[index[start + i]] for i in range(3))
+            faces_by_index.append(min((a, b, c), (b, c, a), (c, a, b)))
+        index = [i for tri in sorted(faces_by_index) for i in tri]
+        vertices = ordered
+    else:
+        vertices = list(verts)
+    return {"positions": [v[:3] for v in vertices], "normals": [v[3:] for v in vertices],
             "index": index, "centre": centre, "step": step, "vertices_in": len(points)}
 
 
 class _Writer:
-    def __init__(self) -> None:
+    def __init__(self, *, floating: bool = False) -> None:
+        self.floating = floating
         self.blob = bytearray()
         self.views: list[dict] = []
         self.accessors: list[dict] = []
@@ -173,17 +198,23 @@ class _Writer:
         if key in self.known:
             return self.known[key]
         big = len(pos) > 65535
-        pv = self._view(b"".join(struct.pack("<hhhh", *q, 0) for q in pos), 8, 34962)
-        nv = self._view(b"".join(struct.pack("<bbbb", *m, 0) for m in nor), 4, 34962)
+        if self.floating:
+            pv = self._view(b"".join(struct.pack("<fff", *q) for q in pos), 12, 34962)
+            nv = self._view(b"".join(struct.pack("<fff", *m) for m in nor), 12, 34962)
+        else:
+            pv = self._view(b"".join(struct.pack("<hhhh", *q, 0) for q in pos), 8, 34962)
+            nv = self._view(b"".join(struct.pack("<bbbb", *m, 0) for m in nor), 4, 34962)
         iv = self._view(_pad4(struct.pack("<" + ("I" if big else "H") * len(idx), *idx)), None,
                         34963)
         first = len(self.accessors)
         self.accessors += [
-            {"bufferView": pv, "componentType": 5122, "count": len(pos), "type": "VEC3",
+            {"bufferView": pv, "componentType": 5126 if self.floating else 5122,
+             "count": len(pos), "type": "VEC3",
              "min": [min(q[i] for q in pos) for i in range(3)],
              "max": [max(q[i] for q in pos) for i in range(3)]},
-            {"bufferView": nv, "componentType": 5120, "normalized": True, "count": len(nor),
-             "type": "VEC3"},
+            {"bufferView": nv, "componentType": 5126 if self.floating else 5120,
+             **({} if self.floating else {"normalized": True}),
+             "count": len(nor), "type": "VEC3"},
             {"bufferView": iv, "componentType": 5125 if big else 5123, "count": len(idx),
              "type": "SCALAR"},
         ]
@@ -194,25 +225,27 @@ class _Writer:
 
 
 def pack(raw: bytes, root: str, name: str,
-         placements: Mapping[str, Sequence[Sequence[float]]] | None = None) -> tuple[bytes, dict]:
+         placements: Mapping[str, Sequence[Sequence[float]]] | None = None, *,
+         floating: bool = False) -> tuple[bytes, dict]:
     """``(packed glb, counts)`` of an OCCT export whose root node is named ``root``. The packed
     file's root is named ``name``.
 
     ``placements`` maps a node's name to the rigid matrix that places it in the twin's frame;
-    a node it lacks is already there."""
+    a node it lacks is already there. `floating` preserves the mesh export's single
+    precision for thin sections where snapping positions to a grid would bias dimensions."""
     doc, binary = read_glb(raw)
     source = next((n for n in doc["nodes"] if n.get("name") == root), None)
     if source is None:
         raise GlbError(f"the export has no root node named '{root}'")
     nodes = [{"name": name, "rotation": source.get("rotation", [0, 0, 0, 1]), "children": []}]
-    out, per_part = _Writer(), {}
+    out, per_part = _Writer(floating=floating), {}
     for child in source.get("children", []):
         node = doc["nodes"][child]
         if "mesh" not in node:
             raise GlbError(f"node '{node.get('name')}' of the export carries no mesh")
         if node["name"] in per_part:
             raise GlbError(f"two nodes of the export are named '{node['name']}'")
-        part = _weld(doc, binary, node)
+        part = _weld(doc, binary, node, floating=floating)
         packed = {"name": node["name"], "mesh": out.mesh(node["name"], part)}
         centre, matrix = part["centre"], (placements or {}).get(node["name"])
         if matrix is not None:
@@ -228,7 +261,7 @@ def pack(raw: bytes, root: str, name: str,
         nodes[0]["children"].append(len(nodes) - 1)
         per_part[node["name"]] = {
             "vertices_in": part["vertices_in"], "vertices": len(part["positions"]),
-            "triangles": len(part["index"]) // 3, "step_mm": part["step"]}
+            "triangles": len(part["index"]) // 3, "step_mm": None if floating else part["step"]}
 
     document = {
         "asset": {"version": "2.0", "generator": GENERATOR},
@@ -238,6 +271,9 @@ def pack(raw: bytes, root: str, name: str,
         "accessors": out.accessors, "bufferViews": out.views,
         "buffers": [{"byteLength": len(_pad4(bytes(out.blob)))}],
     }
+    if floating:
+        del document["extensionsUsed"]
+        del document["extensionsRequired"]
     js = _pad4(json.dumps(document, separators=(",", ":"), ensure_ascii=False).encode(), b" ")
     bn = _pad4(bytes(out.blob))
     glb = struct.pack("<III", _MAGIC, 2, 12 + 8 + len(js) + 8 + len(bn))

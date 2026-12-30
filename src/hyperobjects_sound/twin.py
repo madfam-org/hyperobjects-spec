@@ -176,12 +176,18 @@ def _string_targets(part: dict, frets: dict[str, dict]) -> list[dict]:
     base = {"role": "string", "node": part["node"]}
     note = int(sound["open_note"])
     result = [{**base, "target": {"playable": ref}, "note": note, "length_mm": length}]
+    start = sound.get("nut_fret", 0)
+    if start and not any(f["sound"]["index"] == start for f in frets.values()):
+        raise ValueError(f"{ref}: missing nut fret {start}")
+    board_scale = scale * 2.0 ** (start / 12)
+    for fret in frets.values():
+        if abs(fret["sound"]["scale_length"] - board_scale) > LAW_TOLERANCE_MM:
+            raise ValueError(f"{ref}: unknown, duplicate or inconsistent fret {fret['id']}")
     seen = set()
     for crossing in part["frets"]:
         name, index = crossing["fret"], crossing["index"]
         fret = frets.get(name)
-        if (fret is None or name in seen or fret["sound"]["index"] != index
-                or abs(fret["sound"]["scale_length"] - scale) > LAW_TOLERANCE_MM):
+        if fret is None or name in seen or index <= 0 or fret["sound"]["index"] != index + start:
             raise ValueError(f"{ref}: unknown, duplicate or inconsistent fret {name}")
         seen.add(name)
         if crossing["note"] != note + index or crossing["note"] > 127:
@@ -197,7 +203,7 @@ def _string_targets(part: dict, frets: dict[str, dict]) -> list[dict]:
             raise ValueError(f"{ref}: inconsistent string geometry at {name}")
         result.append({**base, "target": {"playable": ref, "fret": _ref(fret)},
                        "note": int(crossing["note"]), "length_mm": vibrating})
-    if seen != frets.keys():
+    if seen != {key for key, f in frets.items() if f["sound"]["index"] > start}:
         raise ValueError(f"{ref}: missing fret crossings")
     return result
 

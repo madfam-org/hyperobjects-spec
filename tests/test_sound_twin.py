@@ -117,3 +117,27 @@ def test_fixed_notes_controls_and_percussion(tmp_path):
     keys[-1]["sound"] = {"percussion": "acoustic-snare", "note": 38}
     with pytest.raises(ValueError, match="unsupported sound"):
         targets(twin)
+
+
+def test_short_strings_use_only_their_own_reachable_crossings(tmp_path):
+    import copy
+
+    pack = write_pack(tmp_path)
+    string, fret = pack["playables"]
+    start = copy.deepcopy(fret)
+    start["id"] = "fifth"
+    start["sound"]["index"] = 5
+    fret["id"] = "seventeen"
+    fret["sound"]["index"] = 17
+    scale = 650 * 2 ** (5 / 12)
+    fret["sound"]["scale_length"] = start["sound"]["scale_length"] = scale
+    string["frets"][0]["fret"] = "seventeen"
+    string["sound"]["nut_fret"] = 5
+    pack["playables"].append(start)
+    assert [row["note"] for row in targets(pack)] == [45, 57]
+    start["sound"]["scale_length"] += 3
+    with pytest.raises(ValueError, match="inconsistent"):
+        targets(pack)
+    pack["playables"].pop()
+    with pytest.raises(ValueError, match="missing nut fret"):
+        targets(pack)

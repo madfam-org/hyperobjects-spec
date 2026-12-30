@@ -169,6 +169,20 @@ def test_undeclared_and_non_numeric_parameters_are_errors():
         resolve_parameters(part, {"length_mm": True})
 
 
+def test_speaking_lengths_cover_a_harp_and_a_grand_and_preserve_the_original_default():
+    wire = load_part("instrument-string")
+    assert resolve_parameters(wire, {}) == {"length_mm": 650.0, "diameter_mm": 0.711}
+    for length in [20, 55, 100, 650, 1245, 1732, 3000]:
+        values = resolve_parameters(wire, {"length_mm": length})
+        ends = interface_frames(wire, values)
+        assert ends["nut_end"].origin == (0, 0, 0)
+        assert ends["saddle_end"].origin == (length, 0, 0)
+    limits = ({"length_mm": 19}, {"length_mm": 3001}, {"diameter_mm": 0.07}, {"diameter_mm": 7})
+    for values in limits:
+        with pytest.raises(ParameterError):
+            resolve_parameters(wire, values)
+
+
 def test_frames_follow_the_parameters():
     part = load_part("extrusion-2020")
     frames = interface_frames(part, resolve_parameters(part, {"length_mm": 420}))

@@ -89,9 +89,14 @@ def _envelope_shape(solids: Sequence[Mapping]):
                                           pnt=cq.Vector(*lo)))
         else:
             axis = {"x": (1, 0, 0), "y": (0, 1, 0), "z": (0, 0, 1)}[solid["axis"]]
-            parts.append(cq.Solid.makeCylinder(solid["radius"], solid["length"],
-                                               pnt=cq.Vector(*solid["base"]),
-                                               dir=cq.Vector(*axis)))
+            direction, origin = cq.Vector(*axis), cq.Vector(*solid["base"])
+            body = cq.Solid.makeCylinder(solid["radius"], solid["length"], origin, direction)
+            if "bore_radius" in solid:
+                bore = cq.Solid.makeCylinder(
+                    solid["bore_radius"], solid["length"], origin, direction
+                )
+                body = body.cut(bore)
+            parts.append(body)
     shape = parts[0]
     for other in parts[1:]:
         shape = shape.fuse(other)

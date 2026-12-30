@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://madfam.io/schemas/instrument-parts.schema.json",
-  "title": "Playable-part declaration (instrument-parts 1.0)",
+  "title": "Playable-part declaration (instrument-parts 1.2)",
   "description": "The `instrument` block of a solid cartridge manifest: which of the cartridge's parts a player plays, what each one sounds, how it moves, where it is touched and by what. A consumer reads it, or the twin pack built from it, to light a target, move a part and place a hand. The shape is checked here; the declaration is checked against the cartridge's parts, modes, presets, graph and rendered meshes by `y4d_spec.instrument` (docs/INSTRUMENT_PARTS.md).",
   "type": "object",
   "additionalProperties": false,
@@ -14,7 +14,7 @@
     "vocabulary": {
       "type": "string",
       "pattern": "^instrument-parts/1\\.(0|[1-9]\\d*)$",
-      "description": "The vocabulary and the version the declaration is written in, `instrument-parts/1.0`."
+      "description": "The vocabulary and the version used here. Fixed air inlets and aerials require instrument-parts/1.1 or later. A string starting at a board fret requires 1.2 or later."
     },
     "structure": {
       "type": "array",
@@ -272,6 +272,12 @@
         "scale_length": {
           "$ref": "#/$defs/number",
           "description": "From the nut to the saddle along `nut.toward_saddle`, in millimetres."
+        },
+        "nut_fret": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 36,
+          "description": "Board fret serving as this string's own nut. Only higher frets shorten this string. Omit for a full-length string."
         }
       }
     },
@@ -431,7 +437,9 @@
             "tone_hole",
             "pedal",
             "button",
-            "slide"
+            "slide",
+            "air_inlet",
+            "aerial"
           ]
         },
         "label": {
@@ -704,8 +712,155 @@
             },
             "additionalProperties": false
           }
+        },
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "enum": [
+                  "air_inlet"
+                ]
+              }
+            },
+            "required": [
+              "role"
+            ]
+          },
+          "then": {
+            "required": [],
+            "properties": {
+              "id": true,
+              "part": true,
+              "role": true,
+              "label": true,
+              "present_when": true,
+              "parameters": true,
+              "movement": {
+                "properties": {
+                  "mode": {
+                    "const": "fixed"
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              },
+              "contact": true,
+              "played_by": {
+                "items": {
+                  "enum": [
+                    "breath"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "enum": [
+                  "aerial"
+                ]
+              }
+            },
+            "required": [
+              "role"
+            ]
+          },
+          "then": {
+            "required": [],
+            "properties": {
+              "id": true,
+              "part": true,
+              "role": true,
+              "label": true,
+              "present_when": true,
+              "parameters": true,
+              "movement": {
+                "properties": {
+                  "mode": {
+                    "const": "fixed"
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              },
+              "contact": true,
+              "played_by": {
+                "items": {
+                  "enum": [
+                    "palm",
+                    "finger"
+                  ]
+                }
+              }
+            },
+            "additionalProperties": false
+          }
         }
       ]
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "vocabulary": {
+            "const": "instrument-parts/1.0"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "playables": {
+            "items": {
+              "properties": {
+                "role": {
+                  "not": {
+                    "enum": [
+                      "air_inlet",
+                      "aerial"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "vocabulary": {
+            "enum": [
+              "instrument-parts/1.0",
+              "instrument-parts/1.1"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "playables": {
+            "items": {
+              "properties": {
+                "sound": {
+                  "not": {
+                    "required": [
+                      "nut_fret"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

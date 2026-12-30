@@ -1,0 +1,284 @@
+{
+  "spec_version": 1,
+  "vocabulary": "interface-sizes",
+  "description": "Mating faces of a wooden guitar body. The keys distinguish the joints. The cited examples do not specify a fit or prescribe a model.",
+  "review": {
+    "state": "generated",
+    "note": "Drafted on 2026-12-29 from the cited specifications. The four languages await native review."
+  },
+  "entries": [
+    {
+      "key": "guitar-heel-joint",
+      "label": {
+        "en": "Neck heel joint",
+        "es": "Unión del talón",
+        "fr": "Jonction du talon",
+        "pt": "Junção do salto"
+      },
+      "definition": {
+        "en": "The end face of a neck heel and the flat on the rim that receives it.",
+        "es": "La cara final del talón del mástil y la superficie plana del aro que la recibe.",
+        "fr": "La face du talon du manche et le méplat de l’éclisse qui la reçoit.",
+        "pt": "A face do salto do braço e a superfície plana da lateral que a recebe."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "flange",
+      "dimensions": {
+        "width_at_twelfth_fret": {
+          "value": 62,
+          "unit": "mm",
+          "source": 0,
+          "note": "An example for scale. Check the actual mating dimensions of both parts."
+        }
+      },
+      "sources": [
+        {
+          "title": "Concert guitar dimensions",
+          "url": "https://www.salaguitars.com/en/classical-guitares/diane/",
+          "accessed": "2026-12-29",
+          "supports": "650 mm scale, 62 mm at the 12th fret, 490 mm body length and 370 mm lower bout",
+          "publisher": "Guitar maker"
+        }
+      ],
+      "notes": "Male on the neck. Align the transverse axes and check the fingerboard plane, heel depth and width independently."
+    },
+    {
+      "key": "guitar-top-seat",
+      "label": {
+        "en": "Soundboard seat",
+        "es": "Asiento de la tapa armónica",
+        "fr": "Appui de la table d’harmonie",
+        "pt": "Assento do tampo harmônico"
+      },
+      "definition": {
+        "en": "The upper glue line of the rim and the inside edge of a soundboard.",
+        "es": "El plano de encolado superior de los aros y el borde interior de la tapa armónica.",
+        "fr": "Le plan de collage supérieur des éclisses et le bord intérieur de la table.",
+        "pt": "O plano superior de colagem das laterais e a borda interna do tampo."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "lower_bout_width": {
+          "value": 370,
+          "unit": "mm",
+          "source": 0,
+          "note": "An example for scale. Check the actual mating dimensions of both parts."
+        }
+      },
+      "sources": [
+        {
+          "title": "Concert guitar dimensions",
+          "url": "https://www.salaguitars.com/en/classical-guitares/diane/",
+          "accessed": "2026-12-29",
+          "supports": "650 mm scale, 62 mm at the 12th fret, 490 mm body length and 370 mm lower bout",
+          "publisher": "Guitar maker"
+        },
+        {
+          "title": "Classical guitar dimensions",
+          "url": "https://usa.yamaha.com/musical-instruments/guitars-basses-amps/products/classical-nylon-guitars/c-cx/specs.html",
+          "accessed": "2026-12-29",
+          "supports": "650 mm scale, 490 mm body length, 370 mm body width",
+          "publisher": "Instrument manufacturer"
+        }
+      ],
+      "notes": "Female on the rim. Align at the neck end on the centreline. Check the outlines along the entire seam."
+    },
+    {
+      "key": "guitar-back-seat",
+      "label": {
+        "en": "Back plate seat",
+        "es": "Asiento del fondo",
+        "fr": "Appui du fond",
+        "pt": "Assento do fundo"
+      },
+      "definition": {
+        "en": "The rear glue line of the rim and the inside edge of the back plate.",
+        "es": "El plano de encolado posterior de los aros y el borde interior del fondo.",
+        "fr": "Le plan de collage arrière des éclisses et le bord intérieur du fond.",
+        "pt": "O plano traseiro de colagem das laterais e a borda interna do fundo."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "lower_bout_width": {
+          "value": 370,
+          "unit": "mm",
+          "source": 0,
+          "note": "An example for scale. Check the actual mating dimensions of both parts."
+        }
+      },
+      "sources": [
+        {
+          "title": "Concert guitar dimensions",
+          "url": "https://www.salaguitars.com/en/classical-guitares/diane/",
+          "accessed": "2026-12-29",
+          "supports": "650 mm scale, 62 mm at the 12th fret, 490 mm body length and 370 mm lower bout",
+          "publisher": "Guitar maker"
+        },
+        {
+          "title": "Classical guitar dimensions",
+          "url": "https://usa.yamaha.com/musical-instruments/guitars-basses-amps/products/classical-nylon-guitars/c-cx/specs.html",
+          "accessed": "2026-12-29",
+          "supports": "650 mm scale, 490 mm body length, 370 mm body width",
+          "publisher": "Instrument manufacturer"
+        }
+      ],
+      "notes": "Female on the rim. Align at the neck end on the centreline. A matching perimeter is a separate check."
+    },
+    {
+      "key": "guitar-brace-seat",
+      "label": {
+        "en": "Plate brace seat",
+        "es": "Asiento de la vareta",
+        "fr": "Appui du barrage",
+        "pt": "Assento da vareta"
+      },
+      "definition": {
+        "en": "The glue face of a brace and its bed on the inside of a plate.",
+        "es": "La cara de encolado de una vareta y su asiento en el interior de una placa.",
+        "fr": "La face de collage d’une barre et sa portée sur la face intérieure de la table ou du fond.",
+        "pt": "A face de colagem da vareta e o seu assento na parte interna de uma placa."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "fan_members": {
+          "value": 7,
+          "unit": "count",
+          "source": 0,
+          "note": "An example for scale. Check the actual mating dimensions of both parts."
+        }
+      },
+      "sources": [
+        {
+          "title": "Concert guitar construction",
+          "url": "https://www.guitarrasfuentes.com/en/luthier-guitars/classical/classical/",
+          "accessed": "2026-12-29",
+          "supports": "A traditional fan of seven braces",
+          "publisher": "Guitar maker"
+        }
+      ],
+      "notes": "Female on the plate, at the centre of each footprint. The local x axis follows the brace. Check clearance to adjacent bars, openings and linings."
+    },
+    {
+      "key": "guitar-bridge-foot",
+      "label": {
+        "en": "Bridge footprint",
+        "es": "Huella del puente",
+        "fr": "Emprise du chevalet",
+        "pt": "Base do cavalete"
+      },
+      "definition": {
+        "en": "The flat bottom of a glued bridge and its bed on the soundboard.",
+        "es": "La base plana de un puente encolado y su asiento en la tapa armónica.",
+        "fr": "La semelle plate d’un chevalet collé et sa portée sur la table.",
+        "pt": "A base plana de um cavalete colado e o seu assento no tampo."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "bridge_span": {
+          "value": 185.06,
+          "unit": "mm",
+          "source": 0,
+          "note": "An example for scale. Check the actual mating dimensions of both parts."
+        }
+      },
+      "sources": [
+        {
+          "title": "Classical guitar bridge",
+          "url": "https://www.stewmac.com/parts-and-hardware/all-hardware-and-parts-by-instrument/acoustic-guitar-parts/acoustic-guitar-bridges-and-tailpieces/classical-guitar-bridge?queryid=b21a3ae7dd525f47ce50d34caada0150",
+          "accessed": "2026-12-29",
+          "supports": "185.06 mm bridge length and 2.95 mm saddle slot on a replacement bridge",
+          "publisher": "Luthier supply manufacturer"
+        }
+      ],
+      "notes": "Female on the soundboard. The reference point is directly under the middle of the saddle, which need not be the centre of the bridge."
+    },
+    {
+      "key": "guitar-saddle-seat",
+      "label": {
+        "en": "Bridge saddle seat",
+        "es": "Asiento de la selleta",
+        "fr": "Fond de rainure du sillet de chevalet",
+        "pt": "Assento do rastilho"
+      },
+      "definition": {
+        "en": "The bottom of the saddle slot in a guitar bridge and the foot of the saddle.",
+        "es": "El fondo de la ranura del puente y la base de la selleta.",
+        "fr": "Le fond de la rainure du chevalet et la base de son sillet.",
+        "pt": "O fundo da ranhura do cavalete e a base do rastilho."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "slot_width": {
+          "value": 2.95,
+          "unit": "mm",
+          "source": 0,
+          "note": "An example for scale. Check the actual mating dimensions of both parts."
+        }
+      },
+      "sources": [
+        {
+          "title": "Classical guitar bridge",
+          "url": "https://www.stewmac.com/parts-and-hardware/all-hardware-and-parts-by-instrument/acoustic-guitar-parts/acoustic-guitar-bridges-and-tailpieces/classical-guitar-bridge?queryid=b21a3ae7dd525f47ce50d34caada0150",
+          "accessed": "2026-12-29",
+          "supports": "185.06 mm bridge length and 2.95 mm saddle slot on a replacement bridge",
+          "publisher": "Luthier supply manufacturer"
+        }
+      ],
+      "notes": "Female in the bridge. Centre the saddle on the slot floor. Width, slope, crown height and compensation depend on the build."
+    },
+    {
+      "key": "guitar-rosette-seat",
+      "label": {
+        "en": "Rosette channel",
+        "es": "Canal de la roseta",
+        "fr": "Gorge de la rosace",
+        "pt": "Canal da roseta"
+      },
+      "definition": {
+        "en": "The annular floor around a soundhole and the underside of the inlay.",
+        "es": "El fondo anular alrededor de la boca y la cara inferior de la incrustación.",
+        "fr": "Le fond annulaire autour de l’ouïe et la face inférieure de la marqueterie.",
+        "pt": "O fundo anular em torno da boca e a face inferior da incrustação."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "inside_diameter": {
+          "value": 92,
+          "unit": "mm",
+          "source": 0,
+          "note": "An example for scale. Check the actual mating dimensions of both parts."
+        }
+      },
+      "sources": [
+        {
+          "title": "Rosette dimensions",
+          "url": "https://www.zhevlakov.com/eng/specifications.phtml",
+          "accessed": "2026-12-29",
+          "supports": "Inner diameters between 92 and 94 mm",
+          "publisher": "Wood inlay maker"
+        }
+      ],
+      "notes": "Female on the soundboard. Place the frame on the ring itself. Check both diameters and the recess depth."
+    }
+  ]
+}

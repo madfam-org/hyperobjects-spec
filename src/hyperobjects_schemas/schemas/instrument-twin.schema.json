@@ -204,6 +204,12 @@
             },
             "scale_length": {
               "type": "number"
+            },
+            "nut_fret": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 36,
+              "description": "Board fret serving as this string's own nut. Only higher frets shorten this string. Omit for a full-length string."
             }
           }
         },
@@ -367,7 +373,9 @@
             "tone_hole",
             "pedal",
             "button",
-            "slide"
+            "slide",
+            "air_inlet",
+            "aerial"
           ]
         },
         "label": {},
@@ -410,7 +418,7 @@
           "items": {
             "$ref": "#/$defs/fret"
           },
-          "description": "Strings only: every fret of the twin, nearest the nut first. Empty on a fretless instrument."
+          "description": "Strings only. All reachable frets above the nut, nearest first. Each crossing index counts semitones from this open string."
         }
       },
       "if": {
@@ -432,7 +440,72 @@
           "saddle": false,
           "frets": false
         }
-      }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "const": "air_inlet"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "sound": false,
+              "played_by": {
+                "items": {
+                  "enum": [
+                    "breath"
+                  ]
+                }
+              },
+              "movement": {
+                "properties": {
+                  "mode": {
+                    "const": "fixed"
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "role": {
+                "const": "aerial"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "sound": false,
+              "played_by": {
+                "items": {
+                  "enum": [
+                    "palm",
+                    "finger"
+                  ]
+                }
+              },
+              "movement": {
+                "properties": {
+                  "mode": {
+                    "const": "fixed"
+                  }
+                },
+                "required": [
+                  "mode"
+                ]
+              }
+            }
+          }
+        }
+      ]
     }
   }
 }

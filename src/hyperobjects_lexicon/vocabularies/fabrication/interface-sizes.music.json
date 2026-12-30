@@ -1,0 +1,587 @@
+{
+  "spec_version": 1,
+  "vocabulary": "interface-sizes",
+  "description": "Joints for acoustic and keyboard instruments. Each dimension identifies a historical example for scale. Mating still requires a separate fit check at the selected design values.",
+  "review": {
+    "state": "generated",
+    "note": "Original definitions. Labels and translations await native review. Examples use The Metropolitan Museum of Art, Open Access, CC0. MetObjects.csv revision 458df4faa08b38e44f80d36396c7153914f7e15a."
+  },
+  "entries": [
+    {
+      "key": "music-key-pivot",
+      "label": {
+        "en": "Key pivot",
+        "es": "Pivote de tecla",
+        "fr": "Pivot de touche",
+        "pt": "Pivô da tecla"
+      },
+      "definition": {
+        "en": "The bearing of a single key on its support rail.",
+        "es": "Apoyo de una tecla sobre su travesaño.",
+        "fr": "Appui d’une touche sur sa traverse.",
+        "pt": "Apoio de uma tecla sobre a sua travessa."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "three_octaves": {
+          "value": 477,
+          "unit": "mm",
+          "source": 0,
+          "note": "Reference example only. The two parts set their contact dimensions."
+        }
+      },
+      "sources": [
+        {
+          "title": "Grand Piano (object 503202)",
+          "url": "https://www.metmuseum.org/art/collection/search/503202",
+          "publisher": "The Metropolitan Museum of Art",
+          "accessed": "2026-12-29",
+          "supports": "three octaves of the example instrument, 477 mm"
+        }
+      ]
+    },
+    {
+      "key": "music-keyboard-mount",
+      "label": {
+        "en": "Keyboard mount",
+        "es": "Asiento del teclado",
+        "fr": "Assise du clavier",
+        "pt": "Apoio do teclado"
+      },
+      "definition": {
+        "en": "The joint between the key frame and the case.",
+        "es": "Unión del bastidor del teclado y la caja.",
+        "fr": "Jonction entre le châssis du clavier et la caisse.",
+        "pt": "União entre a armação do teclado e a caixa."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "case_width": {
+          "value": 1264,
+          "unit": "mm",
+          "source": 0,
+          "note": "Reference example only. The two parts set their contact dimensions."
+        }
+      },
+      "sources": [
+        {
+          "title": "Grand Piano (object 503202)",
+          "url": "https://www.metmuseum.org/art/collection/search/503202",
+          "publisher": "The Metropolitan Museum of Art",
+          "accessed": "2026-12-29",
+          "supports": "case width of the example instrument, 1264 mm"
+        }
+      ]
+    },
+    {
+      "key": "music-action-rail",
+      "label": {
+        "en": "Action rail",
+        "es": "Travesaño del mecanismo",
+        "fr": "Traverse de mécanique",
+        "pt": "Travessa do mecanismo"
+      },
+      "definition": {
+        "en": "An action element rests or turns on this rail.",
+        "es": "Un elemento del mecanismo se apoya o gira en este travesaño.",
+        "fr": "Un élément de la mécanique repose ou pivote sur cette traverse.",
+        "pt": "Um elemento do mecanismo apoia-se ou gira nesta travessa."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "bass_strike": {
+          "value": 166,
+          "unit": "mm",
+          "source": 0,
+          "note": "Reference example only. The two parts set their contact dimensions."
+        }
+      },
+      "sources": [
+        {
+          "title": "Grand Piano (object 503202)",
+          "url": "https://www.metmuseum.org/art/collection/search/503202",
+          "publisher": "The Metropolitan Museum of Art",
+          "accessed": "2026-12-29",
+          "supports": "bass strike of the example instrument, 166 mm"
+        }
+      ]
+    },
+    {
+      "key": "music-board-ledge",
+      "label": {
+        "en": "Soundboard ledge",
+        "es": "Reborde de la tapa armónica",
+        "fr": "Appui de table d’harmonie",
+        "pt": "Apoio do tampo harmónico"
+      },
+      "definition": {
+        "en": "The edge that supports the vibrating board.",
+        "es": "Borde que sostiene la tapa vibrante.",
+        "fr": "Bord qui porte la table vibrante.",
+        "pt": "Borda que sustenta o tampo vibrante."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "resonating_length": {
+          "value": 1025,
+          "unit": "mm",
+          "source": 0,
+          "note": "Reference example only. The two parts set their contact dimensions."
+        }
+      },
+      "sources": [
+        {
+          "title": "Harp (object 501659)",
+          "url": "https://www.metmuseum.org/art/collection/search/501659",
+          "publisher": "The Metropolitan Museum of Art",
+          "accessed": "2026-12-29",
+          "supports": "resonating length of the example instrument, 1025 mm"
+        }
+      ]
+    },
+    {
+      "key": "music-string-bearing",
+      "label": {
+        "en": "String bearing mount",
+        "es": "Asiento del apoyo de cuerda",
+        "fr": "Assise du support de corde",
+        "pt": "Assento do apoio da corda"
+      },
+      "definition": {
+        "en": "Foot of a support which terminates one or more speaking lengths.",
+        "es": "Base de un apoyo que delimita uno o varios tramos vibrantes.",
+        "fr": "Pied d’un support qui délimite une ou plusieurs longueurs vibrantes.",
+        "pt": "Pé de um apoio que delimita um ou mais comprimentos vibrantes."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "longest_string": {
+          "value": 1245,
+          "unit": "mm",
+          "source": 0,
+          "note": "Reference example only. The two parts set their contact dimensions."
+        }
+      },
+      "sources": [
+        {
+          "title": "Harp (object 501659)",
+          "url": "https://www.metmuseum.org/art/collection/search/501659",
+          "publisher": "The Metropolitan Museum of Art",
+          "accessed": "2026-12-29",
+          "supports": "longest string of the example instrument, 1245 mm"
+        }
+      ]
+    },
+    {
+      "key": "music-finger-rest",
+      "label": {
+        "en": "Fingerboard support",
+        "es": "Apoyo del diapasón",
+        "fr": "Support de touche",
+        "pt": "Suporte da escala"
+      },
+      "definition": {
+        "en": "The playing surface attaches along the neck.",
+        "es": "La superficie de digitación se fija al mástil.",
+        "fr": "La surface de jeu se fixe sur le manche.",
+        "pt": "A superfície de digitação é fixada ao braço."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "overall_length": {
+          "value": 610,
+          "unit": "mm",
+          "source": 0,
+          "note": "Reference example only. The two parts set their contact dimensions."
+        }
+      },
+      "sources": [
+        {
+          "title": "Violin (object 501965)",
+          "url": "https://www.metmuseum.org/art/collection/search/501965",
+          "publisher": "The Metropolitan Museum of Art",
+          "accessed": "2026-12-29",
+          "supports": "overall length of the example instrument, 610 mm"
+        }
+      ]
+    },
+    {
+      "key": "music-peg-rail",
+      "label": {
+        "en": "String anchor rail",
+        "es": "Travesaño de anclaje",
+        "fr": "Traverse d’ancrage",
+        "pt": "Travessa de ancoragem"
+      },
+      "definition": {
+        "en": "Seat for a string anchor or tuning device.",
+        "es": "Asiento de anclaje o afinación de una cuerda.",
+        "fr": "Assise d’une attache ou d’un dispositif d’accord.",
+        "pt": "Assento para um ponto de fixação ou afinação de uma corda."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "lyre_width": {
+          "value": 279,
+          "unit": "mm",
+          "source": 0,
+          "note": "Reference example only. The two parts set their contact dimensions."
+        }
+      },
+      "sources": [
+        {
+          "title": "Lyre (object 500530)",
+          "url": "https://www.metmuseum.org/art/collection/search/500530",
+          "publisher": "The Metropolitan Museum of Art",
+          "accessed": "2026-12-29",
+          "supports": "lyre width of the example instrument, 279 mm"
+        }
+      ]
+    },
+    {
+      "key": "music-wind-duct",
+      "label": {
+        "en": "Air column joint",
+        "es": "Unión de la columna de aire",
+        "fr": "Raccord de colonne d’air",
+        "pt": "União da coluna de ar"
+      },
+      "definition": {
+        "en": "End faces of two passages on the same air path.",
+        "es": "Caras extremas de dos conductos de la misma columna de aire.",
+        "fr": "Faces d’extrémité de deux conduits du même trajet d’air.",
+        "pt": "Faces extremas de duas passagens do mesmo percurso de ar."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "bore": {
+          "value": 12,
+          "unit": "mm",
+          "source": 0,
+          "note": "Reference example only. The two parts set their contact dimensions."
+        }
+      },
+      "sources": [
+        {
+          "title": "Flute (object 500789)",
+          "url": "https://www.metmuseum.org/art/collection/search/500789",
+          "publisher": "The Metropolitan Museum of Art",
+          "accessed": "2026-12-29",
+          "supports": "bore of the example instrument, 12 mm"
+        }
+      ]
+    },
+    {
+      "key": "music-wind-key",
+      "label": {
+        "en": "Wind key bearing",
+        "es": "Apoyo de llave",
+        "fr": "Support de clé",
+        "pt": "Suporte de chave"
+      },
+      "definition": {
+        "en": "Mount for a closure or valve that changes a sounding path.",
+        "es": "Apoyo de una llave o válvula que cambia el recorrido del aire.",
+        "fr": "Appui d’une clé ou soupape qui modifie le chemin de l’air.",
+        "pt": "Apoio de uma chave ou válvula que altera o percurso do ar."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "flute_length": {
+          "value": 631,
+          "unit": "mm",
+          "source": 0,
+          "note": "Reference example only. The two parts set their contact dimensions."
+        }
+      },
+      "sources": [
+        {
+          "title": "Transverse Flute (object 500876)",
+          "url": "https://www.metmuseum.org/art/collection/search/500876",
+          "publisher": "The Metropolitan Museum of Art",
+          "accessed": "2026-12-29",
+          "supports": "flute length of the example instrument, 631 mm"
+        }
+      ]
+    },
+    {
+      "key": "music-reed-bed",
+      "label": {
+        "en": "Reed bed",
+        "es": "Asiento de lengüeta",
+        "fr": "Assise d’anche",
+        "pt": "Assento da palheta"
+      },
+      "definition": {
+        "en": "Face holding the fixed end of a vibrating reed.",
+        "es": "Cara que sujeta el extremo fijo de una lengüeta.",
+        "fr": "Face portant l’extrémité fixe d’une anche vibrante.",
+        "pt": "Face que prende a extremidade fixa de uma palheta."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "harmonica_width": {
+          "value": 30,
+          "unit": "mm",
+          "source": 0,
+          "note": "Reference example only. The two parts set their contact dimensions."
+        }
+      },
+      "sources": [
+        {
+          "title": "Harmonica (object 501241)",
+          "url": "https://www.metmuseum.org/art/collection/search/501241",
+          "publisher": "The Metropolitan Museum of Art",
+          "accessed": "2026-12-29",
+          "supports": "harmonica width of the example instrument, 30 mm"
+        }
+      ]
+    },
+    {
+      "key": "music-wind-chest",
+      "label": {
+        "en": "Wind chest connection",
+        "es": "Unión con la caja de aire",
+        "fr": "Raccord au sommier",
+        "pt": "Ligação à caixa de ar"
+      },
+      "definition": {
+        "en": "A pipe or reed bank receives air at this face.",
+        "es": "Un tubo o un banco de lengüetas recibe aire por esta cara.",
+        "fr": "Un tuyau ou un jeu d’anches reçoit l’air sur cette face.",
+        "pt": "Um tubo ou banco de palhetas recebe ar nesta face."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "closed_width": {
+          "value": 205,
+          "unit": "mm",
+          "source": 0,
+          "note": "Reference example only. The two parts set their contact dimensions."
+        }
+      },
+      "sources": [
+        {
+          "title": "Accordion (object 500935)",
+          "url": "https://www.metmuseum.org/art/collection/search/500935",
+          "publisher": "The Metropolitan Museum of Art",
+          "accessed": "2026-12-29",
+          "supports": "closed width of the example instrument, 205 mm"
+        }
+      ]
+    },
+    {
+      "key": "music-skin-edge",
+      "label": {
+        "en": "Membrane bearing edge",
+        "es": "Borde de apoyo del parche",
+        "fr": "Chanfrein de peau",
+        "pt": "Borda de apoio da pele"
+      },
+      "definition": {
+        "en": "Rim on which the vibrating membrane sits.",
+        "es": "Aro sobre el que se apoya la membrana vibrante.",
+        "fr": "Cercle sur lequel repose la membrane vibrante.",
+        "pt": "Aro sobre o qual assenta a membrana vibrante."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "head_diameter": {
+          "value": 200,
+          "unit": "mm",
+          "source": 0,
+          "note": "Reference example only. The two parts set their contact dimensions."
+        }
+      },
+      "sources": [
+        {
+          "title": "Drum (object 501072)",
+          "url": "https://www.metmuseum.org/art/collection/search/501072",
+          "publisher": "The Metropolitan Museum of Art",
+          "accessed": "2026-12-29",
+          "supports": "head diameter of the example instrument, 200 mm"
+        }
+      ]
+    },
+    {
+      "key": "music-hoop-face",
+      "label": {
+        "en": "Counterhoop seat",
+        "es": "Asiento del aro tensor",
+        "fr": "Siège de contre-cercle",
+        "pt": "Apoio do aro tensor"
+      },
+      "definition": {
+        "en": "Clamping face for the hoop that holds the head in tension.",
+        "es": "Cara de sujeción para el aro que tensa el parche.",
+        "fr": "Face de serrage du cercle qui tend la peau.",
+        "pt": "Face de aperto do aro que mantém a pele sob tensão."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "diameter": {
+          "value": 470,
+          "unit": "mm",
+          "source": 0,
+          "note": "Reference example only. The two parts set their contact dimensions."
+        }
+      },
+      "sources": [
+        {
+          "title": "Tambourine (object 501170)",
+          "url": "https://www.metmuseum.org/art/collection/search/501170",
+          "publisher": "The Metropolitan Museum of Art",
+          "accessed": "2026-12-29",
+          "supports": "diameter of the example instrument, 470 mm"
+        }
+      ]
+    },
+    {
+      "key": "music-bar-rest",
+      "label": {
+        "en": "Bar support",
+        "es": "Apoyo de lámina",
+        "fr": "Appui de lame",
+        "pt": "Apoio de lâmina"
+      },
+      "definition": {
+        "en": "Contact between a sounding bar and its support.",
+        "es": "Contacto entre una lámina sonora y su apoyo.",
+        "fr": "Contact entre une lame sonore et son appui.",
+        "pt": "Contacto entre uma lâmina sonora e o seu apoio."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "case_length": {
+          "value": 610,
+          "unit": "mm",
+          "source": 0,
+          "note": "Reference example only. The two parts set their contact dimensions."
+        }
+      },
+      "sources": [
+        {
+          "title": "Xylophone (object 501088)",
+          "url": "https://www.metmuseum.org/art/collection/search/501088",
+          "publisher": "The Metropolitan Museum of Art",
+          "accessed": "2026-12-29",
+          "supports": "case length of the example instrument, 610 mm"
+        }
+      ]
+    },
+    {
+      "key": "music-suspension",
+      "label": {
+        "en": "Percussion suspension",
+        "es": "Suspensión de percusión",
+        "fr": "Suspension de percussion",
+        "pt": "Suspensão de percussão"
+      },
+      "definition": {
+        "en": "Point at which a percussion body is carried by its support.",
+        "es": "Punto donde el soporte sostiene el cuerpo de percusión.",
+        "fr": "Point où le support porte le corps de percussion.",
+        "pt": "Ponto onde o suporte sustenta o corpo de percussão."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "gong_diameter": {
+          "value": 508,
+          "unit": "mm",
+          "source": 0,
+          "note": "Reference example only. The two parts set their contact dimensions."
+        }
+      },
+      "sources": [
+        {
+          "title": "Gong (object 500822)",
+          "url": "https://www.metmuseum.org/art/collection/search/500822",
+          "publisher": "The Metropolitan Museum of Art",
+          "accessed": "2026-12-29",
+          "supports": "gong diameter of the example instrument, 508 mm"
+        }
+      ]
+    },
+    {
+      "key": "music-case-seam",
+      "label": {
+        "en": "Instrument case seam",
+        "es": "Unión de la caja",
+        "fr": "Joint de caisse",
+        "pt": "Junta da caixa"
+      },
+      "definition": {
+        "en": "Contact between two structural walls of an instrument.",
+        "es": "Contacto entre dos paredes estructurales de un instrumento.",
+        "fr": "Contact entre deux parois porteuses d’un instrument.",
+        "pt": "Contacto entre duas paredes estruturais de um instrumento."
+      },
+      "review_status": {
+        "state": "generated"
+      },
+      "geometry_type": "surface",
+      "dimensions": {
+        "case_depth": {
+          "value": 280,
+          "unit": "mm",
+          "source": 0,
+          "note": "Reference example only. The two parts set their contact dimensions."
+        }
+      },
+      "sources": [
+        {
+          "title": "Harpsichord (object 501787)",
+          "url": "https://www.metmuseum.org/art/collection/search/501787",
+          "publisher": "The Metropolitan Museum of Art",
+          "accessed": "2026-12-29",
+          "supports": "case depth of the example instrument, 280 mm"
+        }
+      ]
+    }
+  ]
+}

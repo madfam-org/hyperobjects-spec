@@ -1,4 +1,4 @@
-"""The playable-part vocabulary (instrument-parts 1.0): its rules for a solid cartridge.
+"""The playable-part vocabulary (instrument-parts 1.2): its rules for a solid cartridge.
 
 A cartridge that is a musical instrument, or a part of one, can say in an ``instrument``
 block of its manifest which of its parts a player plays, what each one sounds, how it
@@ -84,11 +84,11 @@ __all__ = [
 
 RULE_ID = "instrument-parts"
 VOCABULARY = "instrument-parts"
-KNOWN_MINOR = 0
+KNOWN_MINOR = 2
 SCHEMA = "instrument-parts"
 ROLES = (
     "string", "fret", "key", "pad", "bar", "tine", "valve", "tone_hole", "pedal", "button",
-    "slide",
+    "slide", "air_inlet", "aerial",
 )
 #: How far a declared fret, or a string's end, may sit from where the law puts it. The
 #: closure tolerance of an assembly mate (ASM-1 step 5), so a fretted neck that passes here

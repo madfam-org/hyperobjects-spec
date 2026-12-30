@@ -9,14 +9,14 @@
     "pt": "Corda de instrumento"
   },
   "description": {
-    "en": "The vibrating length of one string of a plucked instrument, between the nut and the saddle, at its gauge. Plain or wound; nylon or steel: the material and the winding are not facts of this entry.",
-    "es": "La longitud vibrante de una cuerda de un instrumento pulsado, entre la cejuela y el hueso del puente, con su calibre. Lisa o entorchada, de nylon o de acero: el material y el entorchado no son datos de esta entrada.",
-    "fr": "La longueur vibrante d'une corde d'instrument à cordes pincées, entre le sillet de tête et celui du chevalet, à son tirant. Nue ou filée, en nylon ou en acier : la matière et le filage ne sont pas des faits de cette fiche.",
-    "pt": "O comprimento vibrante de uma corda de um instrumento dedilhado, entre a pestana e o rastilho, com o seu calibre. Lisa ou fiada, de nylon ou de aço: o material e o fiado não são factos desta ficha."
+    "en": "The speaking length of a string, measured between its bearings at a uniform outside diameter. The winding and material are unspecified.",
+    "es": "Tramo vibrante entre dos apoyos con diámetro exterior uniforme. No se especifican el entorchado ni el material.",
+    "fr": "Longueur vibrante entre deux appuis avec un diamètre extérieur uniforme. Le filage et la matière restent à préciser.",
+    "pt": "Comprimento vibrante entre dois apoios com diâmetro exterior uniforme. O enrolamento e o material ficam por especificar."
   },
   "governing": {
     "kind": "class",
-    "designation": "String of a plucked instrument, by gauge and vibrating length",
+    "designation": "Musical string by outside gauge and speaking length",
     "source": 0
   },
   "sources": [
@@ -47,6 +47,20 @@
       "accessed": "2026-12-19",
       "supports": "most standard classical necks: 52 mm wide at the nut, 650 mm scale length, 19 frets, joined to the body at the 12th fret; most fingerboards are flat",
       "publisher": "Guitar teacher's site"
+    },
+    {
+      "title": "Harp (object 501659)",
+      "url": "https://www.metmuseum.org/art/collection/search/501659",
+      "publisher": "The Metropolitan Museum of Art",
+      "accessed": "2026-12-29",
+      "supports": "Speaking lengths 100–1245 mm on a harp"
+    },
+    {
+      "title": "Grand Piano (object 503202)",
+      "url": "https://www.metmuseum.org/art/collection/search/503202",
+      "publisher": "The Metropolitan Museum of Art",
+      "accessed": "2026-12-29",
+      "supports": "Speaking lengths 55–1732 mm on a grand piano"
     }
   ],
   "frame_convention": "Origin on the string's axis at its nut end, the string straight. +x runs along the string to the saddle end at x = length_mm. +z points away from the fingerboard, toward the player. Only the vibrating length is modelled: what runs on to the tuner and behind the saddle is not.",
@@ -92,6 +106,21 @@
       "unit": "mm",
       "source": 2,
       "note": "the full-size classical guitar; source 3 agrees"
+    },
+    "harp_long": {
+      "value": 1245,
+      "unit": "mm",
+      "source": 4
+    },
+    "piano_high": {
+      "value": 55,
+      "unit": "mm",
+      "source": 5
+    },
+    "piano_bass": {
+      "value": 1732,
+      "unit": "mm",
+      "source": 5
     }
   },
   "parameters": [
@@ -105,10 +134,10 @@
         "pt": "Comprimento vibrante"
       },
       "default": 650,
-      "min": 200,
-      "max": 1000,
+      "min": 20,
+      "max": 3000,
       "unit": "mm",
-      "note": "The default is the full-size classical scale length (source 2). The range is a convention."
+      "note": "The reference is the classical scale (source 2). The authoring interval also accommodates shorter treble wire and longer bass and harp strings. See sources 4 and 5 for scale examples. It is a modelling range."
     },
     {
       "id": "diameter_mm",
@@ -120,10 +149,10 @@
         "pt": "Diâmetro"
       },
       "default": 0.711,
-      "min": 0.15,
-      "max": 3.5,
+      "min": 0.1,
+      "max": 6,
       "unit": "mm",
-      "note": "The default is the first string of a classical set (source 0). The range is a convention."
+      "note": "The default is a classical first string (source 0). The geometric range allows both thin wire and gross diameters over windings. It is a convention, independent of breaking strength."
     }
   ],
   "interfaces": [

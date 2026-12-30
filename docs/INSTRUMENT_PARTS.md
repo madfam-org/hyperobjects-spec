@@ -1,6 +1,6 @@
 # The playable-part vocabulary
 
-> `instrument-parts/1.0`. Schema: `instrument-parts.schema.json` (`hyperobjects_schemas`).
+> `instrument-parts/1.2`. Reads 1.0 and 1.1 unchanged. Schema: `instrument-parts.schema.json` (`hyperobjects_schemas`).
 > Rules: `y4d_spec.instrument`. Percussion sounds: `src/y4d_spec/instrument/gm-percussion.json`.
 
 Some solid cartridges model a musical instrument, or one part of it: a neck, a fingerboard,
@@ -72,7 +72,7 @@ is why a playable has an `id` of its own beside its `part`.
 | :-- | :-- | :-- |
 | `id` | yes | The name a consumer uses for the target. Unique in the cartridge. |
 | `part` | yes | The part it is on. |
-| `role` | yes | One of the eleven roles below. |
+| `role` | yes | One of the roles below. |
 | `sound` | by role | What it sounds (section 2). |
 | `movement` | yes | How it moves when it is played (section 3). |
 | `contact` | yes | Where it is touched (section 4). |
@@ -95,10 +95,21 @@ is why a playable has an `id` of its own beside its `part`.
 | `valve` | a brass valve | none | any |
 | `slide` | a trombone slide | none | any |
 | `tone_hole` | a wind instrument's hole | none | `fixed` |
+| `air_inlet` | lip, mouthpiece or air-channel entrance | none | `fixed` |
+| `aerial` | non-contact reference on a field sensor | none | `fixed` |
+
+**Continuous input (1.1).** A breath stream can start a wind voice without any finger
+holes. Mark its entrance with `air_inlet`, `played_by: ["breath"]`. A theremin has two
+independent control fields. Give each antenna its own `aerial` using `palm` or `finger`.
+For an aerial `contact` marks the zero-distance reference **on the antenna**. The hand
+moves in free space, the antenna stays still. The positive normal points into the
+playing space. Neither role specifies a note. Breath, distance and tuning belong to the
+instrument's voice. A reader that understands only discrete notes can skip these targets.
+Both roles require a declaration of 1.1 or later.
 
 A valve, a slide and a tone hole sound nothing by themselves: the note depends on the others
-and on the breath. How a set of them makes a note is not in 1.0, and neither is an accordion
-button that sounds one note on the push and another on the pull. Both are later minors.
+and on the breath. The voice determines fingering, pressure and whether an accordion
+button sounds a different note on the push and the pull.
 
 ## 2. Sound
 
@@ -127,6 +138,19 @@ tolerance of an assembly mate) from `d(n)` is a failure.
 declared the same way; the fretless one's cartridge declares no `fret`. Strings that fan out
 toward the saddle need nothing special: frets are measured along `nut.toward_saddle`, and a
 straight fret divides every string it crosses in the same ratio.
+
+### Short strings on a shared board (1.2)
+
+An optional positive integer `sound.nut_fret` (1 through 36) on a `string` identifies
+the board fret where that string starts. Use a separate nut-bearing component with
+its own `nut` and its own shorter `scale_length`. A banjo fifth string starting at
+board fret 5 uses the projected board scale times `2^(-5/12)`. Its `open_note` is
+the pitch at that shortened nut. Omit the field for full strings.
+
+The twin builder checks the nut fret, all earlier positions projected backwards
+and all reachable frets. The named nut fret must exist. Only the reachable
+crossings enter the playing data. The string ending at the saddle and the board
+must still agree to within 0.05 mm.
 
 ## 3. Movement
 

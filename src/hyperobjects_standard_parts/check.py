@@ -336,7 +336,7 @@ def _envelope_problems(part: Mapping) -> list[str]:
         for key in ("min", "max", "base"):
             for component in solid.get(key) or []:
                 read |= _names_read(component)
-        for key in ("radius", "length"):
+        for key in ("radius", "bore_radius", "length"):
             if key in solid:
                 read |= _names_read(solid[key])
     listed = set(envelope.get("parameters") or [])

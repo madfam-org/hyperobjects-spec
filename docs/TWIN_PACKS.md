@@ -58,11 +58,30 @@ the files. With no `--preset` the pack is built at the source's own defaults and
   component, or `<component>__<part>` when the component has several.
 - Every node under the root is in the twin's frame, in **millimetres**. A node's own frame is its
   component's, so a consumer can move a string across its own axis.
-- Positions are 16-bit integers with a step of 0.01 mm and normals are 8-bit
+- By default, positions are 16-bit integers with a step of 0.01 mm and normals are 8-bit
   (`KHR_mesh_quantization`, which three.js reads with no decoder). A part too long for that is
   centred on its node, and stepped twice as coarsely until it fits.
 - Equal shapes share one mesh. There is no material: the page sets its own.
 - `--tolerance` (0.2 mm) and `--angular-tolerance` (0.5 rad) set how finely curves are cut.
+
+### Models for dimensional analysis
+
+An instrument can be metres long and still have vibrating features a fraction of a
+millimetre thick. Use `--analysis --tolerance 0.02 --angular-tolerance 0.09` to request
+a mesh for dimensional analysis. With `--analysis`, the CAD mesher uses absolute
+deflection in millimetres. The writer preserves the exported single-precision positions,
+uses float normals and omits `KHR_mesh_quantization`. Vertices shared by two faces still
+weld when their attributes agree. Before welding, components below 1e-12 in absolute
+value (mm for positions, unitless for normalized directions) become positive zero.
+This removes sign and roundoff differences near the coordinate planes. The source
+solid is unchanged. The tessellation entry
+in `PROVENANCE.json` records the profile and requested settings. The compact profile
+remains the default for previews.
+
+The angular limit is in radians. Both settings are requests to the mesher. Verify
+critical dimensions against the source and check convergence before using a mesh for
+physics. Increasing mesh density cannot establish that a physical instrument matches a
+design.
 
 ## The data
 
@@ -88,9 +107,14 @@ evaluated at the preset and placed in the twin's frame:
 - **`node`** is what to light, move or vibrate. When an assembly mates a component at the interface a
   playable touches, that component is the node: the bought string, not the neck it runs over.
 - **`id`** with `component` is unique in the twin. A twin of one cartridge has no `component`.
-- **A string lists every fret** of the twin: its distance from the nut along that string, the point where
+- **A string lists every reachable fret** of the twin, with its distance from the nut, the point where
   the string crosses it, and the note it gives. The frets may come from another cartridge than the
   strings. A fretless instrument's strings have an empty list.
+  For a short string, `sound.nut_fret` gives the absolute board index of the
+  string’s starting fret. `crossing.fret` still names the physical fret and
+  `crossing.index` is the positive semitone count above the string’s open note.
+  Board fret 6 on a fifth string beginning at fret 5 is crossing 1. A full
+  string omits `nut_fret` and its indices remain unchanged.
 - **`movement`** always has a `mode`. A part that moves along an axis has `travel`, with the direction
   as a vector.
 
