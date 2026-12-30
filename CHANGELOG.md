@@ -16,6 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `graph-census` checks each sound graph as one voice and includes it in the native count.
 - Sound pack 1.1.0 adds `excite` for free-frequency modal studies. Its `probe` role
   keeps these studies out of instrument banks.
+- Sound pack 1.3.0 adds physical elements, gesture routing and spatial modes.
+  `ho-sound program` exports the resolved graph and can verify the link to a
+  local assembly. Existing graph, probe and instrument bank formats stay valid.
 
 ### Solid graph source names
 

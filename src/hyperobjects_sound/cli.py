@@ -9,9 +9,11 @@ from pathlib import Path
 from hyperobjects_schemas.generator_output import canonical_json
 
 from . import build_bank, iter_catalog, voice_for
+from .graph import compile_program
+from .performance import check_geometry
 from .render import render_wav
 from .synthesis import audition
-from .twin import read_object
+from .twin import load_twin, read_object
 
 
 def _write(path: Path, content: bytes, pack: Path) -> None:
@@ -25,6 +27,10 @@ def _write(path: Path, content: bytes, pack: Path) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="ho-sound", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
+    cmd = commands.add_parser("program", help="compile typed graph sockets to portable JSON")
+    cmd.add_argument("graph", type=Path, help="sound.graph.json")
+    cmd.add_argument("--out", type=Path, required=True, help="new JSON program file")
+    cmd.add_argument("--twin", type=Path, help="also verify physical links against this twin pack")
     cmd = commands.add_parser("audition", help="synthesize a graph at its reference Hz")
     cmd.add_argument("graph", type=Path, help="sound.graph.json")
     cmd.add_argument("--out", type=Path, required=True, help="new 24-bit WAV file")
@@ -51,6 +57,13 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     try:
+        if args.command == "program":
+            program = compile_program(read_object(args.graph.read_bytes()))
+            if args.twin is not None:
+                check_geometry(program, *load_twin(args.twin))
+            _write(args.out, canonical_json(program) + b"\n", args.twin or args.graph)
+            print("compiled graph" + (" and verified assembly" if args.twin else ""))
+            return 0
         if args.command == "audition":
             wav = audition(read_object(args.graph.read_bytes()))
             _write(args.out, wav, args.graph)

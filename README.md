@@ -995,8 +995,10 @@ the saddle changes the mix of harmonics. Any graph can be inspected at a frequen
 in Hz without a twin. The `excite` node is for studies that use only this frequency,
 such as a simulated vowel or water drop. For time-varying studies,
 `ho-sound audition sound.graph.json --out study.wav` synthesizes a mono or stereo
-preview from the connected graph alone. See
-[Sound complexes](docs/SOUND_COMPLEXES.md) for a two-file cartridge and a listening example.
+preview from the connected graph alone. For physical instruments,
+`ho-sound program sound.graph.json --twin pack/ --out instrument.json` compiles
+the playing contacts, vibrating elements and spatial fields, and checks their
+assembly identity. See [Sound complexes](docs/SOUND_COMPLEXES.md) for a two-file cartridge and a listening example.
 
 ---
 
