@@ -80,6 +80,9 @@ NODES: dict[str, NodeSpec] = {
     "polyline": _node("curve", points=("points", [[0, 0], [100, 0]])),
     "bezier": _node("curve", start=("point", _ORIGIN), control_1=("point", [30, 0]),
                     control_2=("point", [70, 0]), end=("point", [100, 0])),
+    "bezier_run": _node("curve", start=("point", _ORIGIN), control_1=("point", [30, 0]),
+                        control_2=("point", [70, 0]), end=("point", [100, 0]),
+                        flatness=("number", 0.2)),
     "curve_through": _node("curve", start=("point", _ORIGIN), end=("point", [100, 0]),
                            bulge=("number", 0.25), side=("number", 1)),
     # The parts of a piece
@@ -330,6 +333,21 @@ def _solve(unknown, moving, low, high, steps, raise_when, take):
 '''
 
 
+_BEZIER_RUN = '''
+def _bezier_run(a, b, c, d, flatness):
+    """Bound the control box before subdividing, then check the actual line count."""
+    if not 0.01 <= flatness <= 1:
+        raise ValueError("a bezier run needs flatness between 0.01 and 1 mm")
+    for axis in ((a.x, b.x, c.x, d.x), (a.y, b.y, c.y, d.y)):
+        if not all(math.isfinite(x) for x in axis) or max(axis) - min(axis) > 8192 * flatness:
+            raise ValueError("a bezier run needs a finite control box within 8192 flatness units")
+    points = fc.Bezier(a, b, c, d).flatten(flatness)
+    if not 2 <= len(points) <= 129:
+        raise ValueError("a bezier run needs between 1 and 128 lines")
+    return _run(points)
+'''
+
+
 def plain_number(value: float) -> str:
     """A number as the expression dialect writes it: digits, no exponent."""
     if float(value) == int(value) and abs(value) < 1e15:
@@ -505,8 +523,10 @@ def _program_of(w: _Writer, kind: str, moving: list[str]) -> str:
         return f"[fc.Line({w.point(v('start'))}, {w.point(v('end'))})]"
     if kind == "polyline":
         return f"_run({w.points(v('points'))})"
-    if kind == "bezier":
+    if kind in ("bezier", "bezier_run"):
         corners = ", ".join(w.point(v(p)) for p in ("start", "control_1", "control_2", "end"))
+        if kind == "bezier_run":
+            return f"_bezier_run({corners}, {w.number('flatness')})"
         return f"[fc.Bezier({corners})]"
     if kind == "curve_through":
         return (f"[fc.curve_through({w.point(v('start'))}, {w.point(v('end'))}, "
@@ -638,6 +658,8 @@ def transpile(pack_doc: dict, bindings: dict, source_name: str = "graph") -> str
 
     lines = [repr(f"Written from {source_name} by the soft node pack. Edit the graph."),
              _PRELUDE]
+    if any(node["type"] == "bezier_run" for node in nodes.values()):
+        lines.append(_BEZIER_RUN)
     for name, spec in (pack_doc.get("parameters") or {}).items():
         read = f"PARAM(lambda: {name}, {spec['default']!r})"
         table = spec.get("map")
@@ -675,7 +697,7 @@ class SoftPack:
 
     kernel = "soft"
     name = "fashion-cabinet-soft"
-    version = "1.1.0"
+    version = "1.2.0"
     socket_types = frozenset(s.output for s in NODES.values())
     output_types = frozenset({"piece", "pattern"})
     fan_out: dict[str, int] = {}

@@ -145,6 +145,55 @@ def test_every_node_type_is_published():
     assert "expr" in published["param_kinds"]["points"]
 
 
+@pytest.mark.parametrize(("span", "flatness", "count", "refusal"), [
+    (80, 0.01, 1, None), (100, 0.2, 19, None), (8192, 1, 128, None),
+    (100, 0, 4, "flatness"), (100, 0.009, 4, "flatness"), (100, 1.01, 4, "flatness"),
+    (8193, 1, 4, "control box"), (float("nan"), 1, 4, "control box"),
+    (float("inf"), 1, 4, "control box"), (100, 0.2, 0, "lines"), (100, 0.2, 129, "lines"),
+])
+def test_bezier_run_bounds_and_order(monkeypatch, span, flatness, count, refusal):
+    import sys
+    from collections import namedtuple
+    from types import SimpleNamespace
+
+    from commons_sandbox import build_sandbox_builtins
+
+    doc = copy.deepcopy(SQUARE)
+    doc["nodes"][0].update(type="bezier_run", params={"flatness": flatness,
+                                                     "end": [{"expr": "side"}, 0]})
+    doc["nodes"].pop(2)
+    doc["nodes"][2].update(inputs={"edge_1": "edge"}, params={"name": "square"})
+    assert not core.validate(doc, SOFT_PACK)
+    assert "_bezier_run" not in core.transpile(SQUARE, SOFT_PACK)
+    program = core.transpile(doc, SOFT_PACK)
+    # Test the generated program without a kernel. The stand-in records exactly
+    # when subdivision happened and which pairs the program connected.
+    calls, lines, edges = [], [], []
+
+    def flatten(tolerance):
+        calls.append(tolerance)
+        return list(range(count + 1))
+
+    fc = SimpleNamespace(
+        P=namedtuple("Point", ("x", "y")),
+        Bezier=lambda *points: SimpleNamespace(flatten=flatten),
+        Line=lambda a, b: lines.append((a, b)) or (a, b),
+        Edge=lambda name, segments: segments, Piece=lambda name, outline, **kw: outline,
+        PatternSet=lambda name: SimpleNamespace(add=edges.extend),
+    )
+    monkeypatch.setitem(sys.modules, "fc", fc)
+    env = {"__builtins__": build_sandbox_builtins("run"), "side": span}
+    if refusal:
+        with pytest.raises(ValueError, match=refusal):
+            exec(program, env)  # noqa: S102 - generated from the constant fixture
+        assert calls == ([flatness] if refusal == "lines" else [])
+        assert not lines and not edges
+    else:
+        exec(program, env)  # noqa: S102 - generated from the constant fixture
+        assert calls == [flatness]
+        assert edges == [lines] == [[(i, i + 1) for i in range(count)]]
+
+
 @pytest.mark.parametrize(("text", "values", "answer"), [
     ("a + b * 2", (1, 2), 5), ("(a + b) * 2", (1, 2), 6), ("a - b - 1", (5, 2), 2),
     ("a < b ? a : b", (3, 2), 2), ("a && !b || b > 1", (0, 2), True),
