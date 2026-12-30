@@ -126,13 +126,15 @@
         ],
         "axis": "z",
         "radius": 11,
+        "bore_radius": 4,
         "length": 7,
         "from": [
+          "bore",
           "outside_diameter",
           "width"
         ]
       }
     ],
-    "note": "Outside diameter over the width; the bore is not hollowed, so its shaft overlaps it."
+    "note": "The full annulus between the cited bore and outside diameter, over the width. Race grooves, rolling elements and seals share this envelope."
   }
 }

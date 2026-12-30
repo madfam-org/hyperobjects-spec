@@ -327,6 +327,10 @@
             "base": { "$ref": "#/$defs/frameVector" },
             "axis": { "type": "string", "enum": ["x", "y", "z"] },
             "radius": { "$ref": "#/$defs/frameComponent" },
+            "bore_radius": {
+              "$ref": "#/$defs/frameComponent",
+              "description": "Radius of an optional concentric through-bore, strictly between zero and radius. The solid must cite the dimension that bounds this opening."
+            },
             "length": { "$ref": "#/$defs/frameComponent" },
             "from": { "type": "array", "minItems": 1, "items": { "type": "string" } },
             "note": { "type": "string", "minLength": 4 }

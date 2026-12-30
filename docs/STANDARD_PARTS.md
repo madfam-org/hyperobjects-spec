@@ -477,9 +477,16 @@ back 13 + 2 × `back_side_offset` (15.028 and 14.012 for the 2 mm GT2 section).
 
 ## Envelopes (ASM-1 §3.7, `--collision`)
 
+A catalogue cylinder with `bore_radius` has a concentric through-bore over its full
+length. Cite the opening in `from`. The radius must be positive and strictly less
+than the outer radius at every parameter point. The cut applies to that cylinder
+before the union. Omitting the field preserves the solid cylinder and its digest.
+The 608 entry changes digest because its two mating surfaces now have distinct
+geometry. Check existing assemblies with the same catalogue revision they pinned.
+
 `envelope: {solids, parameters?, note}` is the part's collision body: a union of
 axis-aligned boxes (`min`, `max`) and cylinders (`base`, `axis` x|y|z, `radius`,
-`length`) in the model frame, in the frame grammar over the entry's parameters. Every
+`length` and optional `bore_radius`) in the model frame, in the frame grammar over the entry's parameters. Every
 solid names the cited `dimensions` it is built from in `from` (catalog rule 10). A shape
 no cited dimension bounds is left out and `note` says so — never guessed.
 
@@ -489,7 +496,8 @@ no cited dimension bounds is left out and `note` says so — never guessed.
 | `mgn12-rail` | the 12 × 8 section over `length_mm` | counterbores |
 | `mgn12h-carriage` | a top slab and two skirts that leave the 12 mm rail channel open (`rail_width` now cited on the entry, HIWIN WR) | end seals, grease nipple |
 | `nema-17-48mm` | body, pilot, shaft | — (a pulley on the shaft is a declared overlap) |
-| `gt2-pulley-20t-5mm`, `gt2-idler-20t-9mm`, `bearing-608`, `bearing-f695`, `shim-5x10`, `shaft-8mm` | cylinders at the cited diameters and widths | bores (a union has no holes) |
+| `bearing-608` | Ø22 × 7 mm annulus with an Ø8 mm through-bore | details inside the races |
+| `gt2-pulley-20t-5mm`, `gt2-idler-20t-9mm`, `bearing-f695`, `shim-5x10`, `shaft-8mm` | cylinders at the cited diameters and widths | bores |
 | `bhcs-m5x30`, `shcs-m5x40` | head and shank | sockets |
 | `bearing-625`, `shaft-5mm` (over `length_mm`) | cylinders at the cited diameters and widths | bores, the shaft's D cut |
 | `bhcs-m5x10`, `bhcs-m5x16` | head and shank | sockets |

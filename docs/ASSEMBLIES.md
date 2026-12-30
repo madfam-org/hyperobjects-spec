@@ -763,8 +763,10 @@ limit and each Halton sample. It needs the geometry extra (CadQuery).
 - **What envelopes leave out, and why it shows up as declared overlaps.** An envelope is
   built only from cited dimensions. A 2020 extrusion is its 20 × 20 profile: no source the
   catalog cites gives the slot depth, so a key or a T-nut seated in a slot overlaps the
-  profile. Bores are not hollowed (a union of solids has no holes), so a shaft in a
-  pulley, bearing or idler overlaps it. Each is a designed overlap the assembly declares
+  profile. A catalogue cylinder can carry a cited `bore_radius`, as in the 608 bearing.
+  A correctly aligned shaft clears this hole. A larger or displaced shaft intrudes into the
+  annulus and still fails. For a solid envelope without the field (e.g. an idler), a shaft
+  through the omitted bore overlaps the envelope. Each is a designed overlap the assembly declares
   with its reason; the measured volumes match the phase-4 probes (the roller-bracket key
   in the slot 208.8 mm³; the M5 axle in the Ø4.2 pilot 57.8 mm³).
 - **Cost.** Assembly A (29 components) runs in about 7 s, B in about 3 s, on a laptop.

@@ -276,7 +276,8 @@ def envelope_solids(envelope: object, values: Mapping[str, float] | None = None,
     """An `envelope` (`{"solids": [...]}`) evaluated at `values`: every box as
     `{"shape": "box", "min": (x, y, z), "max": (x, y, z)}` and every cylinder as
     `{"shape": "cylinder", "base": (x, y, z), "axis": "x"|"y"|"z", "radius": r,
-    "length": l}`, in mm in the part's model frame. None when there is no envelope.
+    "length": l}`, in mm in the part's model frame. A through-bore adds
+    `"bore_radius": b` with 0 < b < r. None when there is no envelope.
     Raises FrameEvaluationError or ValueError naming the solid that does not evaluate
     or is degenerate (min ≥ max, radius or length ≤ 0)."""
     if not isinstance(envelope, Mapping):
@@ -299,8 +300,17 @@ def envelope_solids(envelope: object, values: Mapping[str, float] | None = None,
             if solid.get("axis") not in ("x", "y", "z") or radius <= 0 or length <= 0:
                 raise ValueError(f"{at}: a cylinder needs axis x|y|z and a positive radius "
                                  f"and length (got {solid.get('axis')!r}, {radius:g}, {length:g})")
-            out.append({"shape": "cylinder", "base": base, "axis": solid["axis"],
-                        "radius": radius, "length": length})
+            cylinder = {"shape": "cylinder", "base": base, "axis": solid["axis"],
+                        "radius": radius, "length": length}
+            if "bore_radius" in solid:
+                bore = evaluate_expression(solid["bore_radius"], values, set(values))
+                if not 0 < bore < radius:
+                    raise ValueError(
+                        f"{at}: bore_radius must be positive and smaller than radius "
+                        f"(got {bore:g}, {radius:g})"
+                    )
+                cylinder["bore_radius"] = bore
+            out.append(cylinder)
         else:
             raise ValueError(f"{at}: shape {shape!r} is not one of {', '.join(ENVELOPE_SHAPES)}")
     return out
