@@ -543,6 +543,22 @@ def test_analysis_welds_roundoff_at_the_origin_before_computing_bounds_and_hashe
     assert len(points_of(exact[0])["seat"]) == 4
 
 
+def test_analysis_orders_faces_and_vertices_without_changing_topology():
+    a, b, c, d = (0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)
+
+    def mesh(faces, analysis=True):
+        return glb.pack(raw_glb({"rim": faces}), "thing", "twin", floating=analysis)[0]
+
+    original = [(a, b, c), (a, c, d)]
+    permuted = [(d, a, c), (c, a, b)]
+    model = mesh(original)
+    assert mesh(permuted) == model
+    assert mesh(original, False) != mesh(permuted, False)
+    assert mesh([(a, c, b), (a, c, d)]) != model  # reversed winding
+    assert mesh([(a, b, d), (b, c, d)]) != model  # flipped diagonal
+    assert mesh([*original, original[0]]) != model  # facet multiplicity
+
+
 def test_analysis_profile_resolves_a_thin_reed_and_keeps_identical_parts_shared():
     reed = [((0, 0, 0), (2000, 0, 0), (2000, 0.135, 0)),
             ((0, 0, 0), (2000, 0.135, 0), (0, 0.135, 0))]

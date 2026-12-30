@@ -152,7 +152,23 @@ def _weld(doc: dict, binary: bytes, node: dict, *, floating: bool = False) -> di
             tri = (local[ix[k]], local[ix[k + 1]], local[ix[k + 2]])
             if len(set(tri)) == 3:  # a triangle welded flat is dropped
                 index.extend(tri)
-    return {"positions": [v[:3] for v in verts], "normals": [v[3:] for v in verts],
+    if floating:
+        # A fixed OCCT version can enumerate identical facets in different
+        # orders. Preserve every face, sharp edge, winding and diagonal.
+        # The compact profile keeps its historic traversal order.
+        ordered = sorted(verts)
+        remap = [0] * len(ordered)
+        for dest, vertex in enumerate(ordered):
+            remap[verts[vertex]] = dest
+        faces_by_index = []
+        for start in range(0, len(index), 3):
+            a, b, c = (remap[index[start + i]] for i in range(3))
+            faces_by_index.append(min((a, b, c), (b, c, a), (c, a, b)))
+        index = [i for tri in sorted(faces_by_index) for i in tri]
+        vertices = ordered
+    else:
+        vertices = list(verts)
+    return {"positions": [v[:3] for v in vertices], "normals": [v[3:] for v in vertices],
             "index": index, "centre": centre, "step": step, "vertices_in": len(points)}
 
 
