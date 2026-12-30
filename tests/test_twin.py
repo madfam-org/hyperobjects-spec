@@ -531,6 +531,18 @@ def test_a_remote_address_never_carries_a_credential(monkeypatch):
     assert math.isfinite(twin.TOLERANCE_MM)
 
 
+def test_analysis_welds_roundoff_at_the_origin_before_computing_bounds_and_hashes():
+    def mesh(z):
+        pieces = [((0, 0, z), (1, 0, 0), (1, 1, 0)),
+                  ((0, 0, 0), (1, 1, 0), (0, 1, 0))]
+        return glb.pack(raw_glb({"seat": pieces}), "thing", "twin", floating=True)
+
+    exact = mesh(0)
+    assert mesh(-0.0) == mesh(-(2**-53)) == mesh(2**-53) == exact
+    assert mesh(2e-12)[0] != exact[0]
+    assert len(points_of(exact[0])["seat"]) == 4
+
+
 def test_analysis_profile_resolves_a_thin_reed_and_keeps_identical_parts_shared():
     reed = [((0, 0, 0), (2000, 0, 0), (2000, 0.135, 0)),
             ((0, 0, 0), (2000, 0.135, 0), (0, 0.135, 0))]

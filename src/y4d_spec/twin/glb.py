@@ -140,8 +140,10 @@ def _weld(doc: dict, binary: bytes, node: dict, *, floating: bool = False) -> di
         for point, normal in zip(p, n, strict=True):
             length = math.sqrt(sum(v * v for v in normal)) or 1.0
             if floating:
-                q = tuple(point)
-                m = tuple(v / length for v in normal)
+                # OCCT can return either zero or a few ulps from a plane through
+                # the origin. Canonicalize before welding, bounds and hashing.
+                q = tuple(0.0 if abs(v) < 1e-12 else v for v in point)
+                m = tuple(0.0 if abs(v / length) < 1e-12 else v / length for v in normal)
             else:
                 q = tuple(round((v - c) / step) for v, c in zip(point, centre, strict=True))
                 m = tuple(max(-127, min(127, round(v / length * 127))) for v in normal)

@@ -71,7 +71,10 @@ millimetre thick. Use `--analysis --tolerance 0.02 --angular-tolerance 0.09` to 
 a mesh for dimensional analysis. With `--analysis`, the CAD mesher uses absolute
 deflection in millimetres. The writer preserves the exported single-precision positions,
 uses float normals and omits `KHR_mesh_quantization`. Vertices shared by two faces still
-weld when their attributes agree. The source solid is unchanged. The tessellation entry
+weld when their attributes agree. Before welding, components below 1e-12 in absolute
+value (mm for positions, unitless for normalized directions) become positive zero.
+This removes sign and roundoff differences near the coordinate planes. The source
+solid is unchanged. The tessellation entry
 in `PROVENANCE.json` records the profile and requested settings. The compact profile
 remains the default for previews.
 
