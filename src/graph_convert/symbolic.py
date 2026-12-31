@@ -106,7 +106,8 @@ def _evaluate(op, args, samples):
 class Tracer:
     """One conversion: its expression table and the branch being followed."""
 
-    def __init__(self, samples: int):
+    def __init__(self, samples: int, keep_limit=None):
+        self.keep_limit = keep_limit
         self.table = Table(samples)
         #: The branch sites whose two sides could not be joined, so each is run apart.
         self.unjoined: set[int] = set()
@@ -303,23 +304,48 @@ def compare(t: Tracer, op: str, a, b) -> Num:
     return Num(t, t.table.make(op, expr_of(t, a), expr_of(t, b)))
 
 
+def _variables(expr: Expr) -> frozenset[str]:
+    variables, seen, stack = set(), set(), [expr]
+    while stack:
+        current = stack.pop()
+        if current not in seen:
+            seen.add(current)
+            if current.op == "var":
+                variables.add(current.args[0])
+            else:
+                stack.extend(a for a in current.args if isinstance(a, Expr))
+    return frozenset(variables)
+
+
+def _ordered(t: Tracer, low: Expr, high: Expr) -> bool:
+    """Check the sampled rows, then the overlap of independently adjustable inputs."""
+    if not (low.vals <= high.vals).all():
+        return False
+    if t.keep_limit is None or low.loops or high.loops:
+        return True
+    if low.vals.max() <= high.vals.min():
+        return True
+    # A narrow opening and a wide rim may never occur in the same sample.
+    # If either uses the other's input we cannot recombine them freely.
+    a, b = _variables(low), _variables(high)
+    return not a.isdisjoint(b) or not t.keep_limit(low, high, a, b)
+
+
 def call(t: Tracer, name: str, *args):
     exprs = [expr_of(t, a) for a in args]
     if all(e.op == "num" for e in exprs):
         with np.errstate(all="ignore"):
             return Num(t, t.table.num(float(FUNCTIONS[name](*(e.args[0] for e in exprs)))))
     if name in ("min", "max"):
-        # Dropped when one side always wins, so a guard that never bites leaves no trace.
         a, b = exprs
-        with np.errstate(all="ignore"):
-            wins = (a.vals <= b.vals) if name == "min" else (a.vals >= b.vals)
-            loses = (a.vals >= b.vals) if name == "min" else (a.vals <= b.vals)
         if a is b:
             return Num(t, a)
-        if wins.all() and not b.op == "num":
-            return Num(t, a)
-        if loses.all() and not a.op == "num":
-            return Num(t, b)
+        low, high = (a, b) if name == "min" else (b, a)
+        with np.errstate(all="ignore"):
+            if b.op != "num" and _ordered(t, low, high):
+                return Num(t, a)
+            if a.op != "num" and _ordered(t, high, low):
+                return Num(t, b)
     return Num(t, t.table.make(name, *exprs))
 
 
